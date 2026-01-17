@@ -2,95 +2,118 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
+/* ============= PontoWeb Pro - Design System Secullum ============= */
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /* Cores principais - Estilo Secullum */
+    --background: 210 20% 98%;
+    --foreground: 215 25% 15%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 215 25% 15%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
+    --popover-foreground: 215 25% 15%;
 
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
+    /* Primary - Azul Secullum */
+    --primary: 199 98% 46%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
+    /* Secondary - Cinza azulado */
+    --secondary: 210 20% 96%;
+    --secondary-foreground: 215 25% 25%;
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 210 15% 93%;
+    --muted-foreground: 215 15% 50%;
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
+    /* Accent - Azul claro */
+    --accent: 199 90% 94%;
+    --accent-foreground: 199 98% 30%;
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
+    /* Success - Verde */
+    --success: 142 76% 36%;
+    --success-foreground: 0 0% 100%;
 
-    --radius: 0.5rem;
+    /* Warning - Amarelo */
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 100%;
 
-    --sidebar-background: 0 0% 98%;
+    /* Info */
+    --info: 199 98% 46%;
+    --info-foreground: 0 0% 100%;
 
-    --sidebar-foreground: 240 5.3% 26.1%;
+    --border: 214 20% 88%;
+    --input: 214 20% 88%;
+    --ring: 199 98% 46%;
 
-    --sidebar-primary: 240 5.9% 10%;
+    --radius: 0.375rem;
 
-    --sidebar-primary-foreground: 0 0% 98%;
+    /* Sidebar - Secullum style */
+    --sidebar-background: 215 28% 17%;
+    --sidebar-foreground: 210 20% 85%;
+    --sidebar-primary: 199 98% 46%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 215 25% 23%;
+    --sidebar-accent-foreground: 210 20% 90%;
+    --sidebar-border: 215 20% 25%;
+    --sidebar-ring: 199 98% 46%;
 
-    --sidebar-accent: 240 4.8% 95.9%;
+    /* Kiosk mode */
+    --kiosk-background: 215 28% 12%;
+    --kiosk-foreground: 0 0% 100%;
 
-    --sidebar-accent-foreground: 240 5.9% 10%;
-
-    --sidebar-border: 220 13% 91%;
-
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    /* Cartão ponto cores */
+    --day-sunday: 0 84% 95%;
+    --day-saturday: 38 92% 95%;
+    --day-holiday: 0 84% 92%;
+    --day-absence: 0 84% 60%;
+    --day-extra: 142 76% 90%;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+    --background: 215 28% 10%;
+    --foreground: 210 20% 95%;
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
+    --card: 215 28% 14%;
+    --card-foreground: 210 20% 95%;
 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 215 28% 14%;
+    --popover-foreground: 210 20% 95%;
 
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
+    --primary: 199 98% 50%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 215 25% 20%;
+    --secondary-foreground: 210 20% 90%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 215 25% 18%;
+    --muted-foreground: 215 15% 55%;
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 199 60% 20%;
+    --accent-foreground: 199 98% 70%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --success: 142 70% 40%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 92% 55%;
+    --warning-foreground: 0 0% 100%;
+
+    --border: 215 20% 22%;
+    --input: 215 20% 22%;
+    --ring: 199 98% 50%;
+
+    --sidebar-background: 215 28% 8%;
+    --sidebar-foreground: 210 20% 80%;
+    --sidebar-accent: 215 25% 15%;
+    --sidebar-accent-foreground: 210 20% 90%;
+    --sidebar-border: 215 20% 18%;
   }
 }
 
@@ -100,6 +123,117 @@ All colors MUST be HSL.
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+}
+
+/* ============= Custom Scrollbar ============= */
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.3);
+    border-radius: 3px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.5);
+  }
+}
+
+/* ============= Kiosk Mode Styles ============= */
+@layer components {
+  .kiosk-mode {
+    @apply fixed inset-0 bg-gradient-to-br from-[hsl(var(--kiosk-background))] to-[hsl(215_28%_8%)] text-[hsl(var(--kiosk-foreground))];
+  }
+
+  .kiosk-card {
+    @apply bg-white/10 backdrop-blur-md border border-white/20 rounded-xl;
+  }
+
+  .pulse-ring {
+    animation: pulse-ring 2s ease-out infinite;
+  }
+
+  @keyframes pulse-ring {
+    0% {
+      transform: scale(0.9);
+      opacity: 0.7;
+    }
+    50% {
+      transform: scale(1);
+      opacity: 0.3;
+    }
+    100% {
+      transform: scale(0.9);
+      opacity: 0.7;
+    }
+  }
+
+  .face-overlay {
+    animation: face-pulse 3s ease-in-out infinite;
+  }
+
+  @keyframes face-pulse {
+    0%, 100% {
+      stroke-opacity: 0.5;
+      stroke-dashoffset: 0;
+    }
+    50% {
+      stroke-opacity: 1;
+      stroke-dashoffset: 50;
+    }
+  }
+}
+
+/* ============= Table Styles (Cartão Ponto) ============= */
+@layer components {
+  .timecard-table {
+    @apply w-full text-sm border-collapse;
+  }
+
+  .timecard-table th {
+    @apply bg-primary text-primary-foreground font-medium py-2 px-3 text-center border border-border;
+  }
+
+  .timecard-table td {
+    @apply py-1.5 px-2 text-center border border-border;
+  }
+
+  .timecard-table tr:nth-child(even) td {
+    @apply bg-muted/30;
+  }
+
+  .timecard-table tr.sunday td {
+    @apply bg-[hsl(var(--day-sunday))];
+  }
+
+  .timecard-table tr.saturday td {
+    @apply bg-[hsl(var(--day-saturday))];
+  }
+
+  .timecard-table tr.holiday td {
+    @apply bg-[hsl(var(--day-holiday))];
+  }
+
+  .timecard-table tr td.absence {
+    @apply text-destructive font-medium;
+  }
+
+  .timecard-table tr td.extra {
+    @apply text-[hsl(var(--success))] font-medium;
   }
 }

@@ -1,0 +1,129 @@
+// ============= PontoWeb Pro - Types =============
+
+export interface Employee {
+  id: string;
+  nome: string;
+  cpf: string;
+  matricula: string;
+  empresa_id: string;
+  horario_id: string;
+  departamento?: string;
+  foto_base64?: string;
+  facial_enabled: boolean;
+  ativo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Company {
+  id: string;
+  nome: string;
+  cnpj: string;
+  endereco?: string;
+  rep_config?: RepConfig;
+  created_at: string;
+}
+
+export interface RepConfig {
+  permitir_foto: boolean;
+  permitir_geolocalizacao: boolean;
+  tolerancia_minutos: number;
+}
+
+export interface Punch {
+  id: string;
+  employee_id: string;
+  timestamp: string;
+  type: PunchType;
+  lat?: number;
+  lng?: number;
+  hash: string;
+  foto_base64?: string;
+  synced: boolean;
+  device_id?: string;
+  created_at: string;
+}
+
+export type PunchType = 'ENTRADA' | 'SAIDA' | 'INICIO_INTERVALO' | 'FIM_INTERVALO';
+
+export interface Schedule {
+  id: string;
+  descricao: string;
+  tipo: ScheduleType;
+  carga_diaria_minutos: number;
+  config: ScheduleConfig;
+  created_at: string;
+}
+
+export type ScheduleType = 'SEMANAL' | 'CICLICO' | 'MENSAL';
+
+export interface ScheduleConfig {
+  dias_trabalho?: number[]; // 0-6 (Dom-Sáb)
+  ciclo?: { trabalho: number; folga: number }; // ex: 12x36
+  horarios?: DaySchedule[];
+}
+
+export interface DaySchedule {
+  dia: number;
+  entrada1: string;
+  saida1: string;
+  entrada2?: string;
+  saida2?: string;
+}
+
+export interface PointRow {
+  dateObj: string; // YYYY-MM-DD
+  day: string;
+  weekday: string;
+  e1: string;
+  s1: string;
+  e2: string;
+  s2: string;
+  e3: string;
+  s3: string;
+  folga: boolean;
+  isSpecialDay: boolean;
+  specialDayName?: string;
+}
+
+export interface CalculatedRow extends PointRow {
+  normais: string;
+  faltas: string;
+  ex50: string;
+  ex70: string;
+  ex100: string;
+}
+
+export interface ExtraConfig {
+  [key: string]: { coluna: string }[];
+}
+
+export interface KioskState {
+  step: 'IDENTIFY' | 'CAMERA' | 'PROCESSING' | 'SUCCESS' | 'ERROR';
+  employee?: Employee;
+  errorMessage?: string;
+  lastPunch?: Punch;
+}
+
+export interface SyncStatus {
+  pending: number;
+  lastSync?: string;
+  isOnline: boolean;
+}
+
+export interface Holiday {
+  id: string;
+  data: string; // YYYY-MM-DD
+  descricao: string;
+  empresa_id?: string; // null = nacional
+}
+
+export interface AuditLog {
+  id: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  user_id?: string;
+  details: Record<string, unknown>;
+  timestamp: string;
+}
