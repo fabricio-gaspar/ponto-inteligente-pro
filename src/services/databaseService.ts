@@ -1,0 +1,308 @@
+import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig } from '../types';
+import { generatePunchHash, defaultExtraConfig } from './calculationEngine';
+
+// Simulação de banco de dados com LocalStorage
+const STORAGE_KEYS = {
+  EMPLOYEES: 'pontoweb_employees',
+  COMPANIES: 'pontoweb_companies',
+  SCHEDULES: 'pontoweb_schedules',
+  PUNCHES: 'pontoweb_punches',
+  HOLIDAYS: 'pontoweb_holidays',
+  EXTRA_CONFIG: 'pontoweb_extra_config'
+};
+
+// Helpers
+const getStorage = <T>(key: string): T[] => {
+  const data = localStorage.getItem(key);
+  return data ? JSON.parse(data) : [];
+};
+
+const setStorage = <T>(key: string, data: T[]): void => {
+  localStorage.setItem(key, JSON.stringify(data));
+};
+
+const generateId = (): string => {
+  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+};
+
+// ============= EMPLOYEES =============
+
+export const getEmployees = (): Employee[] => {
+  return getStorage<Employee>(STORAGE_KEYS.EMPLOYEES);
+};
+
+export const getEmployeeById = (id: string): Employee | undefined => {
+  return getEmployees().find(e => e.id === id);
+};
+
+export const getEmployeeByMatricula = (matricula: string): Employee | undefined => {
+  return getEmployees().find(e => e.matricula === matricula);
+};
+
+export const getEmployeeByCPF = (cpf: string): Employee | undefined => {
+  const cleanCPF = cpf.replace(/\D/g, '');
+  return getEmployees().find(e => e.cpf.replace(/\D/g, '') === cleanCPF);
+};
+
+export const createEmployee = (data: Omit<Employee, 'id' | 'created_at' | 'updated_at'>): Employee => {
+  const employees = getEmployees();
+  const newEmployee: Employee = {
+    ...data,
+    id: generateId(),
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+  employees.push(newEmployee);
+  setStorage(STORAGE_KEYS.EMPLOYEES, employees);
+  return newEmployee;
+};
+
+export const updateEmployee = (id: string, data: Partial<Employee>): Employee | null => {
+  const employees = getEmployees();
+  const index = employees.findIndex(e => e.id === id);
+  if (index === -1) return null;
+  
+  employees[index] = {
+    ...employees[index],
+    ...data,
+    updated_at: new Date().toISOString()
+  };
+  setStorage(STORAGE_KEYS.EMPLOYEES, employees);
+  return employees[index];
+};
+
+export const deleteEmployee = (id: string): boolean => {
+  const employees = getEmployees();
+  const filtered = employees.filter(e => e.id !== id);
+  if (filtered.length === employees.length) return false;
+  setStorage(STORAGE_KEYS.EMPLOYEES, filtered);
+  return true;
+};
+
+// ============= COMPANIES =============
+
+export const getCompanies = (): Company[] => {
+  return getStorage<Company>(STORAGE_KEYS.COMPANIES);
+};
+
+export const getCompanyById = (id: string): Company | undefined => {
+  return getCompanies().find(c => c.id === id);
+};
+
+export const createCompany = (data: Omit<Company, 'id' | 'created_at'>): Company => {
+  const companies = getCompanies();
+  const newCompany: Company = {
+    ...data,
+    id: generateId(),
+    created_at: new Date().toISOString()
+  };
+  companies.push(newCompany);
+  setStorage(STORAGE_KEYS.COMPANIES, companies);
+  return newCompany;
+};
+
+// ============= SCHEDULES =============
+
+export const getSchedules = (): Schedule[] => {
+  return getStorage<Schedule>(STORAGE_KEYS.SCHEDULES);
+};
+
+export const getScheduleById = (id: string): Schedule | undefined => {
+  return getSchedules().find(s => s.id === id);
+};
+
+export const createSchedule = (data: Omit<Schedule, 'id' | 'created_at'>): Schedule => {
+  const schedules = getSchedules();
+  const newSchedule: Schedule = {
+    ...data,
+    id: generateId(),
+    created_at: new Date().toISOString()
+  };
+  schedules.push(newSchedule);
+  setStorage(STORAGE_KEYS.SCHEDULES, schedules);
+  return newSchedule;
+};
+
+// ============= PUNCHES =============
+
+export const getPunches = (): Punch[] => {
+  return getStorage<Punch>(STORAGE_KEYS.PUNCHES);
+};
+
+export const getPunchesByEmployee = (employeeId: string, startDate?: string, endDate?: string): Punch[] => {
+  let punches = getPunches().filter(p => p.employee_id === employeeId);
+  
+  if (startDate) {
+    punches = punches.filter(p => p.timestamp >= startDate);
+  }
+  if (endDate) {
+    punches = punches.filter(p => p.timestamp <= endDate);
+  }
+  
+  return punches.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+};
+
+export const getTodayPunchesByEmployee = (employeeId: string): Punch[] => {
+  const today = new Date().toISOString().split('T')[0];
+  return getPunchesByEmployee(employeeId).filter(p => 
+    p.timestamp.startsWith(today)
+  );
+};
+
+export const createPunch = async (data: {
+  employee_id: string;
+  type: Punch['type'];
+  lat?: number;
+  lng?: number;
+  foto_base64?: string;
+  device_id?: string;
+}): Promise<Punch> => {
+  const punches = getPunches();
+  const timestamp = new Date().toISOString();
+  
+  // Gera hash de integridade
+  const hashData = `${data.employee_id}|${timestamp}|${data.type}|${data.lat || ''}|${data.lng || ''}`;
+  const hash = await generatePunchHash(hashData);
+  
+  const newPunch: Punch = {
+    id: generateId(),
+    employee_id: data.employee_id,
+    timestamp,
+    type: data.type,
+    lat: data.lat,
+    lng: data.lng,
+    hash,
+    foto_base64: data.foto_base64,
+    synced: true, // No modo local, já está "sincronizado"
+    device_id: data.device_id,
+    created_at: timestamp
+  };
+  
+  punches.push(newPunch);
+  setStorage(STORAGE_KEYS.PUNCHES, punches);
+  return newPunch;
+};
+
+// ============= HOLIDAYS =============
+
+export const getHolidays = (year?: number): Holiday[] => {
+  const holidays = getStorage<Holiday>(STORAGE_KEYS.HOLIDAYS);
+  if (!year) return holidays;
+  return holidays.filter(h => h.data.startsWith(year.toString()));
+};
+
+export const isHoliday = (date: string, empresaId?: string): Holiday | undefined => {
+  const holidays = getHolidays();
+  return holidays.find(h => 
+    h.data === date && (!h.empresa_id || h.empresa_id === empresaId)
+  );
+};
+
+export const createHoliday = (data: Omit<Holiday, 'id'>): Holiday => {
+  const holidays = getHolidays();
+  const newHoliday: Holiday = {
+    ...data,
+    id: generateId()
+  };
+  holidays.push(newHoliday);
+  setStorage(STORAGE_KEYS.HOLIDAYS, holidays);
+  return newHoliday;
+};
+
+// ============= EXTRA CONFIG =============
+
+export const getExtraConfig = (): ExtraConfig => {
+  const config = localStorage.getItem(STORAGE_KEYS.EXTRA_CONFIG);
+  return config ? JSON.parse(config) : defaultExtraConfig;
+};
+
+export const saveExtraConfig = (config: ExtraConfig): void => {
+  localStorage.setItem(STORAGE_KEYS.EXTRA_CONFIG, JSON.stringify(config));
+};
+
+// ============= SEED DATA =============
+
+export const seedDemoData = (): void => {
+  // Verifica se já tem dados
+  if (getEmployees().length > 0) return;
+  
+  // Cria empresa demo
+  const company = createCompany({
+    nome: 'Empresa Demonstração LTDA',
+    cnpj: '12.345.678/0001-90',
+    endereco: 'Rua das Flores, 123 - Centro',
+    rep_config: {
+      permitir_foto: true,
+      permitir_geolocalizacao: true,
+      tolerancia_minutos: 10
+    }
+  });
+  
+  // Cria horário padrão
+  const schedule = createSchedule({
+    descricao: 'Horário Comercial 08:00-17:00',
+    tipo: 'SEMANAL',
+    carga_diaria_minutos: 480,
+    config: {
+      dias_trabalho: [1, 2, 3, 4, 5],
+      horarios: [
+        { dia: 1, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' },
+        { dia: 2, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' },
+        { dia: 3, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' },
+        { dia: 4, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' },
+        { dia: 5, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' },
+      ]
+    }
+  });
+  
+  // Cria funcionários demo
+  createEmployee({
+    nome: 'João Silva',
+    cpf: '123.456.789-00',
+    matricula: '001',
+    empresa_id: company.id,
+    horario_id: schedule.id,
+    departamento: 'Administrativo',
+    facial_enabled: true,
+    ativo: true
+  });
+  
+  createEmployee({
+    nome: 'Maria Santos',
+    cpf: '987.654.321-00',
+    matricula: '002',
+    empresa_id: company.id,
+    horario_id: schedule.id,
+    departamento: 'Financeiro',
+    facial_enabled: true,
+    ativo: true
+  });
+  
+  createEmployee({
+    nome: 'Pedro Oliveira',
+    cpf: '456.789.123-00',
+    matricula: '003',
+    empresa_id: company.id,
+    horario_id: schedule.id,
+    departamento: 'Operacional',
+    facial_enabled: false,
+    ativo: true
+  });
+  
+  // Cria feriados nacionais
+  const year = new Date().getFullYear();
+  const feriados = [
+    { data: `${year}-01-01`, descricao: 'Confraternização Universal' },
+    { data: `${year}-04-21`, descricao: 'Tiradentes' },
+    { data: `${year}-05-01`, descricao: 'Dia do Trabalho' },
+    { data: `${year}-09-07`, descricao: 'Independência do Brasil' },
+    { data: `${year}-10-12`, descricao: 'Nossa Senhora Aparecida' },
+    { data: `${year}-11-02`, descricao: 'Finados' },
+    { data: `${year}-11-15`, descricao: 'Proclamação da República' },
+    { data: `${year}-12-25`, descricao: 'Natal' }
+  ];
+  
+  feriados.forEach(f => createHoliday(f));
+  
+  console.log('📦 Dados de demonstração criados com sucesso!');
+};

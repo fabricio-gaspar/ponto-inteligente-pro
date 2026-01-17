@@ -1,0 +1,222 @@
+import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { cn } from '@/lib/utils';
+import {
+  Building2,
+  Users,
+  Clock,
+  LayoutDashboard,
+  FileText,
+  Settings,
+  ChevronDown,
+  MonitorSmartphone,
+  Calendar,
+  BarChart3,
+  Shield,
+  HelpCircle,
+  LogOut
+} from 'lucide-react';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
+
+interface MenuItem {
+  title: string;
+  icon: React.ElementType;
+  href?: string;
+  children?: { title: string; href: string }[];
+}
+
+const menuItems: MenuItem[] = [
+  {
+    title: 'Dashboard',
+    icon: LayoutDashboard,
+    href: '/dashboard'
+  },
+  {
+    title: 'Quiosque',
+    icon: MonitorSmartphone,
+    href: '/kiosk'
+  },
+  {
+    title: 'Cadastros',
+    icon: Building2,
+    children: [
+      { title: 'Empresas', href: '/cadastros/empresas' },
+      { title: 'Funcionários', href: '/cadastros/funcionarios' },
+      { title: 'Horários', href: '/cadastros/horarios' },
+      { title: 'Departamentos', href: '/cadastros/departamentos' },
+      { title: 'Feriados', href: '/cadastros/feriados' },
+    ]
+  },
+  {
+    title: 'Movimentações',
+    icon: Clock,
+    children: [
+      { title: 'Batidas', href: '/movimentacoes/batidas' },
+      { title: 'Justificativas', href: '/movimentacoes/justificativas' },
+      { title: 'Abonos', href: '/movimentacoes/abonos' },
+    ]
+  },
+  {
+    title: 'Cartão Ponto',
+    icon: Calendar,
+    href: '/cartao-ponto'
+  },
+  {
+    title: 'Relatórios',
+    icon: BarChart3,
+    children: [
+      { title: 'Espelho de Ponto', href: '/relatorios/espelho' },
+      { title: 'Resumo Mensal', href: '/relatorios/resumo' },
+      { title: 'Horas Extras', href: '/relatorios/extras' },
+      { title: 'Auditoria IA', href: '/relatorios/auditoria' },
+    ]
+  },
+  {
+    title: 'Configurações',
+    icon: Settings,
+    children: [
+      { title: 'Cálculo de Extras', href: '/config/extras' },
+      { title: 'REP-P', href: '/config/rep' },
+      { title: 'Integrações', href: '/config/integracoes' },
+    ]
+  },
+];
+
+interface AppSidebarProps {
+  collapsed?: boolean;
+  onToggle?: () => void;
+}
+
+export function AppSidebar({ collapsed = false }: AppSidebarProps) {
+  const location = useLocation();
+  const [openMenus, setOpenMenus] = React.useState<string[]>(['Cadastros']);
+
+  const isActive = (href: string) => location.pathname === href;
+  const isParentActive = (children?: { href: string }[]) => 
+    children?.some(child => location.pathname.startsWith(child.href));
+
+  const toggleMenu = (title: string) => {
+    setOpenMenus(prev => 
+      prev.includes(title) 
+        ? prev.filter(m => m !== title)
+        : [...prev, title]
+    );
+  };
+
+  return (
+    <aside 
+      className={cn(
+        "flex flex-col h-screen bg-sidebar text-sidebar-foreground border-r border-sidebar-border transition-all duration-300",
+        collapsed ? "w-16" : "w-64"
+      )}
+    >
+      {/* Logo */}
+      <div className="flex items-center h-16 px-4 border-b border-sidebar-border">
+        <Link to="/" className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-sidebar-primary flex items-center justify-center">
+            <Clock className="w-5 h-5 text-sidebar-primary-foreground" />
+          </div>
+          {!collapsed && (
+            <div className="flex flex-col">
+              <span className="font-semibold text-sidebar-primary-foreground text-sm">
+                PontoWeb Pro
+              </span>
+              <span className="text-[10px] text-sidebar-foreground/60">
+                REP-P Digital
+              </span>
+            </div>
+          )}
+        </Link>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 overflow-y-auto py-4 px-2 scrollbar-thin">
+        <ul className="space-y-1">
+          {menuItems.map((item) => (
+            <li key={item.title}>
+              {item.children ? (
+                <Collapsible
+                  open={openMenus.includes(item.title)}
+                  onOpenChange={() => toggleMenu(item.title)}
+                >
+                  <CollapsibleTrigger
+                    className={cn(
+                      "flex items-center w-full gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
+                      "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      isParentActive(item.children) && "bg-sidebar-accent text-sidebar-accent-foreground"
+                    )}
+                  >
+                    <item.icon className="w-5 h-5 flex-shrink-0" />
+                    {!collapsed && (
+                      <>
+                        <span className="flex-1 text-left">{item.title}</span>
+                        <ChevronDown 
+                          className={cn(
+                            "w-4 h-4 transition-transform",
+                            openMenus.includes(item.title) && "rotate-180"
+                          )}
+                        />
+                      </>
+                    )}
+                  </CollapsibleTrigger>
+                  {!collapsed && (
+                    <CollapsibleContent className="pl-8 mt-1 space-y-1">
+                      {item.children.map((child) => (
+                        <Link
+                          key={child.href}
+                          to={child.href}
+                          className={cn(
+                            "block px-3 py-2 rounded-md text-sm transition-colors",
+                            "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                            isActive(child.href) && "bg-sidebar-primary text-sidebar-primary-foreground"
+                          )}
+                        >
+                          {child.title}
+                        </Link>
+                      ))}
+                    </CollapsibleContent>
+                  )}
+                </Collapsible>
+              ) : (
+                <Link
+                  to={item.href || '/'}
+                  className={cn(
+                    "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
+                    "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    isActive(item.href || '') && "bg-sidebar-primary text-sidebar-primary-foreground"
+                  )}
+                >
+                  <item.icon className="w-5 h-5 flex-shrink-0" />
+                  {!collapsed && <span>{item.title}</span>}
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {/* Footer */}
+      <div className="border-t border-sidebar-border p-2">
+        <Link
+          to="/ajuda"
+          className="flex items-center gap-3 px-3 py-2 rounded-md text-sm hover:bg-sidebar-accent transition-colors"
+        >
+          <HelpCircle className="w-5 h-5" />
+          {!collapsed && <span>Ajuda</span>}
+        </Link>
+        <button
+          className="flex items-center gap-3 px-3 py-2 rounded-md text-sm w-full hover:bg-sidebar-accent transition-colors text-destructive"
+        >
+          <LogOut className="w-5 h-5" />
+          {!collapsed && <span>Sair</span>}
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+export default AppSidebar;
