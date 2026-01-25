@@ -33,7 +33,7 @@ export const calcDiff = (start: string, end: string): number => {
  * Calcula uma linha completa do cartão ponto.
  * Prioridade de Extras: Feriado > Domingo > Sábado > Folga > Útil.
  */
-export const calculateRow = (row: PointRow, extraConfig: ExtraConfig, cargaDiaria = 480): CalculatedRow => {
+export const calculateRow = (row: PointRow, cargaDiaria: number, tipoExtra: 'UTIL' | 'SABADO' | 'DOMINGO' | 'FERIADO' | 'FOLGA' = 'UTIL', extraConfig: ExtraConfig = defaultExtraConfig): CalculatedRow => {
   // Calcula tempo trabalhado em cada período
   const t1 = calcDiff(row.e1, row.s1);
   const t2 = calcDiff(row.e2, row.s2);
@@ -62,18 +62,23 @@ export const calculateRow = (row: PointRow, extraConfig: ExtraConfig, cargaDiari
   
   if (extras > 0) {
     let percent = '50';
-    const date = new Date(row.dateObj + 'T00:00:00');
-    const day = date.getDay(); // 0 = Domingo, 6 = Sábado
 
-    // Prioridade de extras: Feriado > Domingo > Sábado > Folga > Útil
-    if (row.isSpecialDay) {
-      percent = extraConfig['Feriados']?.[0]?.coluna || '100';
-    } else if (day === 0) {
-      percent = extraConfig['Domingos']?.[0]?.coluna || '100';
-    } else if (day === 6) {
-      percent = extraConfig['Sábados']?.[0]?.coluna || '70';
-    } else if (row.folga) {
-      percent = extraConfig['Folgas']?.[0]?.coluna || '100';
+    // Usa tipoExtra para determinar percentual
+    switch (tipoExtra) {
+      case 'FERIADO':
+        percent = extraConfig['Feriados']?.[0]?.coluna || '100';
+        break;
+      case 'DOMINGO':
+        percent = extraConfig['Domingos']?.[0]?.coluna || '100';
+        break;
+      case 'SABADO':
+        percent = extraConfig['Sábados']?.[0]?.coluna || '70';
+        break;
+      case 'FOLGA':
+        percent = extraConfig['Folgas']?.[0]?.coluna || '100';
+        break;
+      default:
+        percent = extraConfig['Dias Úteis']?.[0]?.coluna || '50';
     }
 
     if (percent === '100') ex100 = toHHMM(extras);

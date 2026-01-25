@@ -101,6 +101,27 @@ export const createCompany = (data: Omit<Company, 'id' | 'created_at'>): Company
   return newCompany;
 };
 
+export const updateCompany = (id: string, data: Partial<Company>): Company | null => {
+  const companies = getCompanies();
+  const index = companies.findIndex(c => c.id === id);
+  if (index === -1) return null;
+  
+  companies[index] = {
+    ...companies[index],
+    ...data
+  };
+  setStorage(STORAGE_KEYS.COMPANIES, companies);
+  return companies[index];
+};
+
+export const deleteCompany = (id: string): boolean => {
+  const companies = getCompanies();
+  const filtered = companies.filter(c => c.id !== id);
+  if (filtered.length === companies.length) return false;
+  setStorage(STORAGE_KEYS.COMPANIES, filtered);
+  return true;
+};
+
 // ============= SCHEDULES =============
 
 export const getSchedules = (): Schedule[] => {
@@ -226,11 +247,25 @@ export const seedDemoData = (): void => {
   // Verifica se já tem dados
   if (getEmployees().length > 0) return;
   
-  // Cria empresa demo
+  // Cria empresa demo completa (conforme Secullum)
   const company = createCompany({
     nome: 'Empresa Demonstração LTDA',
+    tipo_documento: 'CNPJ',
     cnpj: '12.345.678/0001-90',
-    endereco: 'Rua das Flores, 123 - Centro',
+    inscricao: 'ISENTO',
+    endereco: 'Rua das Flores, 123',
+    bairro: 'Centro',
+    cidade: 'São Paulo',
+    cep: '01234-567',
+    estado: 'SP',
+    pais: 'Brasil',
+    telefone: '(11) 3456-7890',
+    responsavel_nome: 'João da Silva',
+    responsavel_cargo: 'Diretor Administrativo',
+    responsavel_email: 'joao@empresa.com.br',
+    rep_c: false,
+    rep_a: false,
+    rep_p: true,
     rep_config: {
       permitir_foto: true,
       permitir_geolocalizacao: true,
