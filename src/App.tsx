@@ -6,6 +6,23 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Dashboard from "./pages/Dashboard";
 import Kiosk from "./pages/Kiosk";
 import NotFound from "./pages/NotFound";
+import Empresas from "./pages/cadastros/Empresas";
+import Funcionarios from "./pages/cadastros/Funcionarios";
+import Horarios from "./pages/cadastros/Horarios";
+import Departamentos from "./pages/cadastros/Departamentos";
+import Feriados from "./pages/cadastros/Feriados";
+import Batidas from "./pages/movimentacoes/Batidas";
+import Justificativas from "./pages/movimentacoes/Justificativas";
+import Abonos from "./pages/movimentacoes/Abonos";
+import CartaoPonto from "./pages/CartaoPonto";
+import Espelho from "./pages/relatorios/Espelho";
+import Resumo from "./pages/relatorios/Resumo";
+import Extras from "./pages/relatorios/Extras";
+import Auditoria from "./pages/relatorios/Auditoria";
+import ExtrasConfig from "./pages/config/ExtrasConfig";
+import RepConfig from "./pages/config/RepConfig";
+import Integracoes from "./pages/config/Integracoes";
+import Ajuda from "./pages/Ajuda";
 
 const queryClient = new QueryClient();
 
@@ -19,7 +36,23 @@ const App = () => (
           <Route path="/" element={<Dashboard />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/kiosk" element={<Kiosk />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+          <Route path="/cadastros/empresas" element={<Empresas />} />
+          <Route path="/cadastros/funcionarios" element={<Funcionarios />} />
+          <Route path="/cadastros/horarios" element={<Horarios />} />
+          <Route path="/cadastros/departamentos" element={<Departamentos />} />
+          <Route path="/cadastros/feriados" element={<Feriados />} />
+          <Route path="/movimentacoes/batidas" element={<Batidas />} />
+          <Route path="/movimentacoes/justificativas" element={<Justificativas />} />
+          <Route path="/movimentacoes/abonos" element={<Abonos />} />
+          <Route path="/cartao-ponto" element={<CartaoPonto />} />
+          <Route path="/relatorios/espelho" element={<Espelho />} />
+          <Route path="/relatorios/resumo" element={<Resumo />} />
+          <Route path="/relatorios/extras" element={<Extras />} />
+          <Route path="/relatorios/auditoria" element={<Auditoria />} />
+          <Route path="/config/extras" element={<ExtrasConfig />} />
+          <Route path="/config/rep" element={<RepConfig />} />
+          <Route path="/config/integracoes" element={<Integracoes />} />
+          <Route path="/ajuda" element={<Ajuda />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

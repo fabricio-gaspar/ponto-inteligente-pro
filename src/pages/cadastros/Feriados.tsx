@@ -1,0 +1,234 @@
+import React, { useState, useEffect } from 'react';
+import { AppLayout } from '@/components/layout';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { CalendarDays, Plus, Search, Pencil, Trash2 } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+import { getHolidays, createHoliday } from '@/services/databaseService';
+import { Holiday } from '@/types';
+import { useToast } from '@/hooks/use-toast';
+
+export default function Feriados() {
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [formData, setFormData] = useState({
+    data: '',
+    descricao: '',
+    tipo: 'NACIONAL',
+  });
+  const { toast } = useToast();
+
+  useEffect(() => {
+    loadHolidays();
+  }, []);
+
+  const loadHolidays = () => {
+    setHolidays(getHolidays());
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      createHoliday({
+        data: formData.data,
+        descricao: formData.descricao,
+      });
+      toast({
+        title: 'Feriado cadastrado',
+        description: 'O feriado foi cadastrado com sucesso.',
+      });
+      setIsDialogOpen(false);
+      setFormData({ data: '', descricao: '', tipo: 'NACIONAL' });
+      loadHolidays();
+    } catch (error) {
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível cadastrar o feriado.',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const formatDate = (dateStr: string) => {
+    try {
+      return format(parseISO(dateStr), "dd 'de' MMMM", { locale: ptBR });
+    } catch {
+      return dateStr;
+    }
+  };
+
+  const filteredHolidays = holidays
+    .filter((h) => h.descricao.toLowerCase().includes(searchTerm.toLowerCase()))
+    .sort((a, b) => a.data.localeCompare(b.data));
+
+  return (
+    <AppLayout>
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Feriados</h1>
+            <p className="text-muted-foreground">
+              Gerencie os feriados nacionais, estaduais e municipais
+            </p>
+          </div>
+          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="w-4 h-4 mr-2" />
+                Novo Feriado
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Cadastrar Feriado</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="data">Data</Label>
+                  <Input
+                    id="data"
+                    type="date"
+                    value={formData.data}
+                    onChange={(e) =>
+                      setFormData({ ...formData, data: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="descricao">Descrição</Label>
+                  <Input
+                    id="descricao"
+                    value={formData.descricao}
+                    onChange={(e) =>
+                      setFormData({ ...formData, descricao: e.target.value })
+                    }
+                    placeholder="Nome do feriado"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="tipo">Tipo</Label>
+                  <Select
+                    value={formData.tipo}
+                    onValueChange={(value) =>
+                      setFormData({ ...formData, tipo: value })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NACIONAL">Nacional</SelectItem>
+                      <SelectItem value="ESTADUAL">Estadual</SelectItem>
+                      <SelectItem value="MUNICIPAL">Municipal</SelectItem>
+                      <SelectItem value="FACULTATIVO">Ponto Facultativo</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex justify-end gap-2 pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsDialogOpen(false)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button type="submit">Salvar</Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="relative max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar feriado..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Data</TableHead>
+                  <TableHead>Descrição</TableHead>
+                  <TableHead>Tipo</TableHead>
+                  <TableHead className="w-[100px]">Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredHolidays.length === 0 ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={4}
+                      className="text-center text-muted-foreground py-8"
+                    >
+                      <CalendarDays className="w-12 h-12 mx-auto mb-2 opacity-20" />
+                      Nenhum feriado encontrado
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredHolidays.map((holiday) => (
+                    <TableRow key={holiday.id}>
+                      <TableCell className="font-medium">
+                        {formatDate(holiday.data)}
+                      </TableCell>
+                      <TableCell>{holiday.descricao}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline">Nacional</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          <Button variant="ghost" size="icon">
+                            <Pencil className="w-4 h-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon">
+                            <Trash2 className="w-4 h-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      </div>
+    </AppLayout>
+  );
+}
