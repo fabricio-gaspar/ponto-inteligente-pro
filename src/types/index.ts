@@ -17,10 +17,40 @@ export interface Employee {
 
 export interface Company {
   id: string;
+  // DADOS DE IDENTIFICAÇÃO
   nome: string;
-  cnpj: string;
-  endereco?: string;
+  tipo_documento: 'CNPJ' | 'CPF';
+  cnpj: string; // ou CPF dependendo do tipo_documento
+  inscricao: string;
+  
+  // DADOS GENÉRICOS
+  endereco: string;
+  bairro: string;
+  cidade: string;
+  cep: string;
+  estado: string;
+  pais: string;
+  telefone?: string;
+  fax?: string;
+  cei?: string;
+  numero_folha?: string;
+  
+  // RESPONSÁVEL
+  responsavel_nome: string;
+  responsavel_cargo: string;
+  responsavel_email?: string;
+  
+  // LOGOTIPO
+  logotipo_base64?: string;
+  
+  // PORTARIA 671
+  rep_c: boolean;
+  rep_a: boolean;
+  rep_p: boolean;
+  
+  // CONFIG REP-P (detalhes)
   rep_config?: RepConfig;
+  
   created_at: string;
 }
 

@@ -7,6 +7,7 @@ import Dashboard from "./pages/Dashboard";
 import Kiosk from "./pages/Kiosk";
 import NotFound from "./pages/NotFound";
 import Empresas from "./pages/cadastros/Empresas";
+import EmpresaForm from "./pages/cadastros/EmpresaForm";
 import Funcionarios from "./pages/cadastros/Funcionarios";
 import Horarios from "./pages/cadastros/Horarios";
 import Departamentos from "./pages/cadastros/Departamentos";
@@ -37,6 +38,8 @@ const App = () => (
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/kiosk" element={<Kiosk />} />
           <Route path="/cadastros/empresas" element={<Empresas />} />
+          <Route path="/cadastros/empresas/nova" element={<EmpresaForm />} />
+          <Route path="/cadastros/empresas/:id" element={<EmpresaForm />} />
           <Route path="/cadastros/funcionarios" element={<Funcionarios />} />
           <Route path="/cadastros/horarios" element={<Horarios />} />
           <Route path="/cadastros/departamentos" element={<Departamentos />} />
