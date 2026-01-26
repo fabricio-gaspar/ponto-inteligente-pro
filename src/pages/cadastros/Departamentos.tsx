@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Table,
   TableBody,
@@ -12,137 +12,453 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Layers, Plus, Search, Pencil, Trash2 } from 'lucide-react';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { 
+  Network, 
+  Plus, 
+  Trash2, 
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  ArrowUpDown,
+} from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
 interface Department {
   id: string;
-  nome: string;
-  centro_custo: string;
-  empresa: string;
+  codigo: number;
+  descricao: string;
+  nFolha: string;
 }
 
 const mockDepartments: Department[] = [
-  { id: '1', nome: 'Administrativo', centro_custo: 'CC-001', empresa: 'Empresa Demo' },
-  { id: '2', nome: 'Financeiro', centro_custo: 'CC-002', empresa: 'Empresa Demo' },
-  { id: '3', nome: 'Operacional', centro_custo: 'CC-003', empresa: 'Empresa Demo' },
-  { id: '4', nome: 'RH', centro_custo: 'CC-004', empresa: 'Empresa Demo' },
+  { id: '1', codigo: 1, descricao: 'ADMINISTRATIVO', nFolha: '' },
+  { id: '2', codigo: 2, descricao: 'INDUSTRIAL', nFolha: '' },
+  { id: '3', codigo: 3, descricao: 'COMERCIAL', nFolha: '' },
+  { id: '4', codigo: 4, descricao: 'RECURSOS HUMANOS', nFolha: '' },
+  { id: '5', codigo: 5, descricao: 'FINANCEIRO', nFolha: '' },
 ];
 
 export default function Departamentos() {
-  const [departments] = useState<Department[]>(mockDepartments);
+  const [departments, setDepartments] = useState<Department[]>(mockDepartments);
   const [searchTerm, setSearchTerm] = useState('');
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [itemsPerPage, setItemsPerPage] = useState('10');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [sortColumn, setSortColumn] = useState<'codigo' | 'descricao'>('codigo');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingDepartment, setEditingDepartment] = useState<Department | null>(null);
+  const { toast } = useToast();
 
-  const filteredDepartments = departments.filter(
-    (d) =>
-      d.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      d.centro_custo.toLowerCase().includes(searchTerm.toLowerCase())
+  // Form state
+  const [formData, setFormData] = useState({
+    descricao: '',
+    nFolha: '',
+    codigo: 0,
+  });
+
+  useEffect(() => {
+    if (editingDepartment) {
+      setFormData({
+        descricao: editingDepartment.descricao,
+        nFolha: editingDepartment.nFolha,
+        codigo: editingDepartment.codigo,
+      });
+    } else {
+      // Calculate next código
+      const maxCodigo = departments.reduce((max, d) => Math.max(max, d.codigo), 0);
+      setFormData({
+        descricao: '',
+        nFolha: '',
+        codigo: maxCodigo + 1,
+      });
+    }
+  }, [editingDepartment, isFormOpen, departments]);
+
+  const filteredDepartments = departments
+    .filter((d) =>
+      d.descricao.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      d.codigo.toString().includes(searchTerm)
+    )
+    .sort((a, b) => {
+      const aVal = sortColumn === 'codigo' ? a.codigo : a.descricao;
+      const bVal = sortColumn === 'codigo' ? b.codigo : b.descricao;
+      if (sortDirection === 'asc') {
+        return aVal > bVal ? 1 : -1;
+      }
+      return aVal < bVal ? 1 : -1;
+    });
+
+  const totalPages = Math.ceil(filteredDepartments.length / parseInt(itemsPerPage));
+  const paginatedDepartments = filteredDepartments.slice(
+    (currentPage - 1) * parseInt(itemsPerPage),
+    currentPage * parseInt(itemsPerPage)
   );
 
-  return (
-    <AppLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Departamentos</h1>
-            <p className="text-muted-foreground">
-              Gerencie os departamentos e centros de custo
-            </p>
-          </div>
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="w-4 h-4 mr-2" />
-                Novo Departamento
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Cadastrar Departamento</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="nome">Nome</Label>
-                  <Input id="nome" placeholder="Nome do departamento" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="cc">Centro de Custo</Label>
-                  <Input id="cc" placeholder="Ex: CC-001" />
-                </div>
-                <div className="flex justify-end gap-2 pt-4">
-                  <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
-                    Cancelar
-                  </Button>
-                  <Button>Salvar</Button>
-                </div>
-              </div>
-            </DialogContent>
-          </Dialog>
-        </div>
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(paginatedDepartments.map((d) => d.id));
+    } else {
+      setSelectedIds([]);
+    }
+  };
 
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="relative max-w-sm">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+  const handleSelectOne = (id: string, checked: boolean) => {
+    if (checked) {
+      setSelectedIds([...selectedIds, id]);
+    } else {
+      setSelectedIds(selectedIds.filter((s) => s !== id));
+    }
+  };
+
+  const handleSort = (column: 'codigo' | 'descricao') => {
+    if (sortColumn === column) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortColumn(column);
+      setSortDirection('asc');
+    }
+  };
+
+  const handleNew = () => {
+    setEditingDepartment(null);
+    setIsFormOpen(true);
+  };
+
+  const handleEdit = (dept: Department) => {
+    setEditingDepartment(dept);
+    setIsFormOpen(true);
+  };
+
+  const handleDelete = () => {
+    if (selectedIds.length === 0) return;
+    setDepartments(departments.filter((d) => !selectedIds.includes(d.id)));
+    setSelectedIds([]);
+    toast({
+      title: 'Departamentos excluídos',
+      description: `${selectedIds.length} departamento(s) excluído(s) com sucesso.`,
+    });
+  };
+
+  const handleSave = () => {
+    if (!formData.descricao.trim()) {
+      toast({
+        title: 'Erro',
+        description: 'O campo Descrição é obrigatório.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (editingDepartment) {
+      // Update
+      setDepartments(departments.map((d) =>
+        d.id === editingDepartment.id
+          ? { ...d, descricao: formData.descricao, nFolha: formData.nFolha }
+          : d
+      ));
+      toast({
+        title: 'Departamento atualizado',
+        description: 'Departamento atualizado com sucesso.',
+      });
+    } else {
+      // Create
+      const newDept: Department = {
+        id: Date.now().toString(),
+        codigo: formData.codigo,
+        descricao: formData.descricao,
+        nFolha: formData.nFolha,
+      };
+      setDepartments([...departments, newDept]);
+      toast({
+        title: 'Departamento criado',
+        description: 'Departamento criado com sucesso.',
+      });
+    }
+
+    setIsFormOpen(false);
+    setEditingDepartment(null);
+  };
+
+  const handleCancel = () => {
+    setIsFormOpen(false);
+    setEditingDepartment(null);
+  };
+
+  // List View
+  if (!isFormOpen) {
+    return (
+      <AppLayout>
+        <div className="h-full flex flex-col bg-white">
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50">
+            <div className="flex items-center gap-2">
+              <Network className="w-5 h-5 text-primary" />
+              <h1 className="text-sm font-bold text-slate-700 uppercase tracking-wide">
+                Departamentos
+              </h1>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button 
+                variant="default" 
+                size="sm" 
+                className="h-8"
+                onClick={handleNew}
+              >
+                <Plus className="w-4 h-4 mr-1" />
+                Adicionar
+              </Button>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="h-8"
+                onClick={handleDelete}
+                disabled={selectedIds.length === 0}
+              >
+                <Trash2 className="w-4 h-4 mr-1" />
+                Excluir
+              </Button>
+            </div>
+          </div>
+
+          {/* Toolbar */}
+          <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-white">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">Itens por página:</span>
+                <Select value={itemsPerPage} onValueChange={setItemsPerPage}>
+                  <SelectTrigger className="h-7 w-16 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="10">10</SelectItem>
+                    <SelectItem value="25">25</SelectItem>
+                    <SelectItem value="50">50</SelectItem>
+                    <SelectItem value="100">100</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 w-7 p-0"
+                  onClick={() => setCurrentPage(1)}
+                  disabled={currentPage === 1}
+                >
+                  <ChevronsLeft className="w-3 h-3" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 w-7 p-0"
+                  onClick={() => setCurrentPage(currentPage - 1)}
+                  disabled={currentPage === 1}
+                >
+                  <ChevronLeft className="w-3 h-3" />
+                </Button>
+                <span className="text-xs text-slate-600 mx-2">
+                  Página {currentPage} de {totalPages || 1}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 w-7 p-0"
+                  onClick={() => setCurrentPage(currentPage + 1)}
+                  disabled={currentPage >= totalPages}
+                >
+                  <ChevronRight className="w-3 h-3" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 w-7 p-0"
+                  onClick={() => setCurrentPage(totalPages)}
+                  disabled={currentPage >= totalPages}
+                >
+                  <ChevronsRight className="w-3 h-3" />
+                </Button>
+              </div>
+            </div>
+
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400" />
               <Input
-                placeholder="Buscar departamento..."
+                placeholder="Pesquisar..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9"
+                className="h-7 w-48 pl-7 text-xs"
               />
             </div>
-          </CardHeader>
-          <CardContent>
+          </div>
+
+          {/* Table */}
+          <div className="flex-1 overflow-auto">
             <Table>
               <TableHeader>
-                <TableRow>
-                  <TableHead>Departamento</TableHead>
-                  <TableHead>Centro de Custo</TableHead>
-                  <TableHead>Empresa</TableHead>
-                  <TableHead className="w-[100px]">Ações</TableHead>
+                <TableRow className="bg-slate-100">
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={
+                        paginatedDepartments.length > 0 &&
+                        paginatedDepartments.every((d) => selectedIds.includes(d.id))
+                      }
+                      onCheckedChange={handleSelectAll}
+                    />
+                  </TableHead>
+                  <TableHead 
+                    className="cursor-pointer hover:bg-slate-200"
+                    onClick={() => handleSort('codigo')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Código
+                      <ArrowUpDown className="w-3 h-3" />
+                    </div>
+                  </TableHead>
+                  <TableHead 
+                    className="cursor-pointer hover:bg-slate-200"
+                    onClick={() => handleSort('descricao')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Descrição
+                      <ArrowUpDown className="w-3 h-3" />
+                    </div>
+                  </TableHead>
+                  <TableHead>Nº Folha</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredDepartments.length === 0 ? (
+                {paginatedDepartments.length === 0 ? (
                   <TableRow>
                     <TableCell
                       colSpan={4}
-                      className="text-center text-muted-foreground py-8"
+                      className="text-center text-slate-500 py-8"
                     >
-                      <Layers className="w-12 h-12 mx-auto mb-2 opacity-20" />
+                      <Network className="w-12 h-12 mx-auto mb-2 opacity-20" />
                       Nenhum departamento encontrado
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredDepartments.map((dept) => (
-                    <TableRow key={dept.id}>
-                      <TableCell className="font-medium">{dept.nome}</TableCell>
-                      <TableCell>{dept.centro_custo}</TableCell>
-                      <TableCell>{dept.empresa}</TableCell>
+                  paginatedDepartments.map((dept) => (
+                    <TableRow
+                      key={dept.id}
+                      className={cn(
+                        'cursor-pointer hover:bg-slate-50',
+                        selectedIds.includes(dept.id) && 'bg-primary/5'
+                      )}
+                      onDoubleClick={() => handleEdit(dept)}
+                    >
                       <TableCell>
-                        <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="icon">
-                            <Pencil className="w-4 h-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon">
-                            <Trash2 className="w-4 h-4 text-destructive" />
-                          </Button>
-                        </div>
+                        <Checkbox
+                          checked={selectedIds.includes(dept.id)}
+                          onCheckedChange={(checked) =>
+                            handleSelectOne(dept.id, checked as boolean)
+                          }
+                        />
                       </TableCell>
+                      <TableCell className="font-medium">{dept.codigo}</TableCell>
+                      <TableCell>{dept.descricao}</TableCell>
+                      <TableCell>{dept.nFolha || '-'}</TableCell>
                     </TableRow>
                   ))
                 )}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
+          </div>
+
+          {/* Footer */}
+          <div className="px-4 py-2 border-t border-slate-200 bg-slate-50 text-xs text-slate-500">
+            {filteredDepartments.length} registro(s) encontrado(s)
+            {selectedIds.length > 0 && ` • ${selectedIds.length} selecionado(s)`}
+          </div>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  // Form View
+  return (
+    <AppLayout>
+      <div className="h-full flex flex-col bg-white">
+        {/* Header */}
+        <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-200 bg-slate-50">
+          <Network className="w-5 h-5 text-primary" />
+          <h1 className="text-sm font-bold text-slate-700 uppercase tracking-wide">
+            Departamento
+          </h1>
+        </div>
+
+        {/* Form Content */}
+        <div className="flex-1 overflow-auto p-6">
+          <div className="max-w-4xl space-y-4">
+            {/* Descrição */}
+            <div className="grid grid-cols-[100px_1fr] items-center gap-4">
+              <label className="text-sm text-slate-600 text-right">
+                Descrição
+              </label>
+              <div className="flex items-center gap-1">
+                <span className="text-red-500">*</span>
+                <Input
+                  value={formData.descricao}
+                  onChange={(e) => setFormData({ ...formData, descricao: e.target.value })}
+                  className="h-8 text-sm max-w-2xl"
+                  placeholder="Digite a descrição do departamento"
+                />
+              </div>
+            </div>
+
+            {/* Nº Folha */}
+            <div className="grid grid-cols-[100px_1fr] items-center gap-4">
+              <label className="text-sm text-slate-600 text-right">
+                Nº Folha
+              </label>
+              <Input
+                value={formData.nFolha}
+                onChange={(e) => setFormData({ ...formData, nFolha: e.target.value })}
+                className="h-8 text-sm w-48"
+              />
+            </div>
+
+            {/* Código */}
+            <div className="grid grid-cols-[100px_1fr] items-center gap-4">
+              <label className="text-sm text-slate-600 text-right">
+                Código
+              </label>
+              <Input
+                value={formData.codigo}
+                disabled
+                className="h-8 text-sm w-24 bg-slate-100 text-slate-600"
+              />
+            </div>
+
+            {/* Required note */}
+            <div className="pt-4">
+              <span className="text-xs text-red-500">* Preenchimento obrigatório.</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-3 border-t border-slate-200 bg-slate-50">
+          <div className="flex items-center gap-2">
+            <Button onClick={handleSave} className="px-6">
+              Salvar
+            </Button>
+            <Button variant="outline" onClick={handleCancel} className="px-6">
+              Cancelar
+            </Button>
+          </div>
+        </div>
       </div>
     </AppLayout>
   );
