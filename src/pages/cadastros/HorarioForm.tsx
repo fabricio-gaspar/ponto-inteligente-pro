@@ -43,7 +43,6 @@ import {
   isScheduleMonthlyConfig,
 } from '@/types';
 import { useToast } from '@/hooks/use-toast';
-import { TipoDiaEditor, PaletaTiposDia, GridEscalaMensal } from '@/components/horarios';
 import { cn } from '@/lib/utils';
 
 const DIAS_SEMANA = [
@@ -118,7 +117,7 @@ const createDefaultCicloConfig = (index: number): CicloConfig => ({
   tempo_mais_menos: '',
   tolerancia_extra: 5,
   tolerancia_falta: 5,
-  almoco_livre: index < 5,
+  almoco_livre: false,
   compensado: false,
   neutro: index < 5,
   fechamento: '0',
@@ -143,17 +142,11 @@ export default function HorarioForm() {
     descricao: '',
     tipo: 'SEMANAL' as ScheduleType,
     desativado: false,
-    dataBase: '',
+    dataBase: '01/11/2025',
   });
 
   const [diasConfig, setDiasConfig] = useState<ScheduleDayConfig[]>(createDefaultWeekConfig());
   const [ciclosConfig, setCiclosConfig] = useState<CicloConfig[]>(createDefaultCiclos());
-  
-  // Estado para configuração mensal
-  const [tiposDia, setTiposDia] = useState<TipoDia[]>([]);
-  const [escalaPadrao, setEscalaPadrao] = useState<string[]>(Array(31).fill(''));
-  const [tipoDiaEditorOpen, setTipoDiaEditorOpen] = useState(false);
-  const [editingTipoDia, setEditingTipoDia] = useState<TipoDia | null>(null);
   
   // Horário padrão para mensal
   const [horarioPadrao, setHorarioPadrao] = useState<ScheduleDayConfig>({
@@ -186,14 +179,13 @@ export default function HorarioForm() {
           descricao: schedule.descricao,
           tipo: schedule.tipo,
           desativado: schedule.desativado || false,
-          dataBase: '',
+          dataBase: '01/11/2025',
         });
         
         if (isScheduleWeekConfig(schedule.config) && schedule.config.dias) {
           setDiasConfig(schedule.config.dias);
         } else if (isScheduleMonthlyConfig(schedule.config)) {
-          setTiposDia(schedule.config.tipos_dia || []);
-          setEscalaPadrao(schedule.config.escala_padrao || Array(31).fill(''));
+          // Handle monthly config if needed
         }
       }
     }
@@ -310,9 +302,10 @@ export default function HorarioForm() {
       
       if (formData.tipo === 'MENSAL') {
         config = {
-          tipos_dia: tiposDia,
-          escala_padrao: escalaPadrao,
-        } as ScheduleMonthlyConfig;
+          tipos_dia: [],
+          escala_padrao: Array(31).fill(''),
+          horario_padrao: horarioPadrao,
+        };
       } else if (formData.tipo === 'CICLICO') {
         config = {
           dias: ciclosConfig.map((c, i) => ({
@@ -362,116 +355,69 @@ export default function HorarioForm() {
   const getDayLabel = (dia: number): string => {
     return DIAS_SEMANA.find(d => d.value === dia)?.label || '';
   };
-  
-  // Handlers para tipos de dia (mensal)
-  const handleAddTipoDia = () => {
-    setEditingTipoDia(null);
-    setTipoDiaEditorOpen(true);
-  };
-  
-  const handleEditTipoDia = (tipo: TipoDia) => {
-    setEditingTipoDia(tipo);
-    setTipoDiaEditorOpen(true);
-  };
-  
-  const handleSaveTipoDia = (tipo: Omit<TipoDia, 'id'> & { id?: string }) => {
-    if (editingTipoDia) {
-      setTiposDia(prev => prev.map(t => t.id === tipo.id ? tipo as TipoDia : t));
-    } else {
-      setTiposDia(prev => [...prev, tipo as TipoDia]);
-    }
-  };
-  
-  const handleDeleteTipoDia = (id: string) => {
-    if (window.confirm('Tem certeza que deseja excluir este tipo de dia?')) {
-      setTiposDia(prev => prev.filter(t => t.id !== id));
-      setEscalaPadrao(prev => prev.map(d => d === id ? '' : d));
-    }
-  };
 
-  // Renderiza linha de tabela com inputs
-  const renderTimeInput = (value: string, onChange: (val: string) => void, disabled?: boolean, isFolga?: boolean) => (
-    <TableCell className="py-1 px-1">
-      {isFolga ? (
-        <span className="text-xs text-muted-foreground block text-center">Folga</span>
-      ) : disabled ? (
-        <span className="text-xs text-muted-foreground block text-center">Extra</span>
-      ) : (
-        <Input
-          type="time"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-7 text-xs px-1 text-center"
-        />
-      )}
-    </TableCell>
-  );
-
-  const renderCheckboxCell = (checked: boolean, onChange: (val: boolean) => void) => (
-    <TableCell className="py-1 px-1 text-center">
-      <Checkbox checked={checked} onCheckedChange={(c) => onChange(c as boolean)} />
-    </TableCell>
-  );
+  // Estilo de input padrão para a tabela
+  const inputStyle = "h-7 text-xs px-1 text-center border-0 bg-transparent focus:bg-white focus:border focus:border-input";
 
   return (
     <AppLayout>
-      <div className="space-y-0">
+      <div className="flex flex-col h-full bg-background">
         {/* Header */}
-        <div className="flex items-center justify-between border-b bg-card px-4 py-3">
+        <div className="flex items-center justify-between border-b bg-card px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-muted-foreground" />
-            <h1 className="text-base font-semibold text-foreground">HORÁRIO</h1>
+            <Clock className="w-4 h-4 text-muted-foreground" />
+            <h1 className="text-sm font-semibold text-foreground uppercase tracking-wide">HORÁRIO</h1>
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" className="h-8 w-8">
+            <Button variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30">
               <Settings className="w-4 h-4" />
             </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8">
+            <Button variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30">
               <Monitor className="w-4 h-4" />
             </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8">
+            <Button variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30">
               <Grid3X3 className="w-4 h-4" />
             </Button>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 space-y-6">
+        <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-hidden">
           {/* Campos principais */}
-          <div className="space-y-4 max-w-xl">
-            <div className="grid grid-cols-[120px_1fr] gap-4 items-center">
-              <Label className="text-right text-sm">
-                Número <span className="text-destructive">*</span>
+          <div className="p-4 space-y-3 bg-card">
+            <div className="grid grid-cols-[100px_1fr] gap-2 items-center max-w-lg">
+              <Label className="text-right text-xs">
+                Número <span className="text-red-500">★</span>
               </Label>
               <Input
                 value={formData.numero}
                 onChange={(e) => setFormData({ ...formData, numero: e.target.value })}
-                className="h-8 max-w-[200px]"
+                className="h-8 max-w-[200px] text-xs"
                 required
               />
             </div>
 
-            <div className="grid grid-cols-[120px_1fr] gap-4 items-center">
-              <Label className="text-right text-sm">
-                Descrição <span className="text-destructive">*</span>
+            <div className="grid grid-cols-[100px_1fr] gap-2 items-center max-w-lg">
+              <Label className="text-right text-xs">
+                Descrição <span className="text-red-500">★</span>
               </Label>
               <Input
                 value={formData.descricao}
                 onChange={(e) => setFormData({ ...formData, descricao: e.target.value })}
                 placeholder="HORARIO - 08:00 as 18:00"
-                className="h-8"
+                className="h-8 text-xs"
                 required
               />
             </div>
 
-            <div className="grid grid-cols-[120px_1fr] gap-4 items-center">
-              <Label className="text-right text-sm">
-                Tipo de Horário <span className="text-destructive">*</span>
+            <div className="grid grid-cols-[100px_1fr] gap-2 items-center max-w-lg">
+              <Label className="text-right text-xs">
+                Tipo de Horário <span className="text-red-500">★</span>
               </Label>
               <Select
                 value={formData.tipo}
                 onValueChange={(v) => setFormData({ ...formData, tipo: v as ScheduleType })}
               >
-                <SelectTrigger className="h-8 max-w-[300px]">
+                <SelectTrigger className="h-8 max-w-[280px] text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -484,25 +430,41 @@ export default function HorarioForm() {
 
             {/* Data Base para Cíclico */}
             {formData.tipo === 'CICLICO' && (
-              <div className="grid grid-cols-[120px_1fr] gap-4 items-center">
-                <Label className="text-right text-sm">
-                  Data Base <span className="text-destructive">*</span>
+              <div className="grid grid-cols-[100px_1fr] gap-2 items-center max-w-lg">
+                <Label className="text-right text-xs">
+                  Data Base <span className="text-red-500">★</span>
                 </Label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1">
                   <Input
-                    type="date"
                     value={formData.dataBase}
                     onChange={(e) => setFormData({ ...formData, dataBase: e.target.value })}
-                    className="h-8 w-40"
+                    className="h-8 w-28 text-xs"
+                    placeholder="01/11/2025"
                   />
                   <Button type="button" variant="outline" size="icon" className="h-8 w-8">
                     <Calendar className="w-4 h-4" />
                   </Button>
+                  {/* Botões + e - para ciclos */}
+                  <div className="ml-auto flex gap-1">
+                    <Button type="button" variant="outline" size="icon" className="h-8 w-8" onClick={addCiclo}>
+                      <Plus className="w-4 h-4" />
+                    </Button>
+                    <Button 
+                      type="button" 
+                      variant="outline" 
+                      size="icon" 
+                      className="h-8 w-8" 
+                      onClick={removeCiclo}
+                      disabled={ciclosConfig.length <= 1}
+                    >
+                      <Minus className="w-4 h-4" />
+                    </Button>
+                  </div>
                 </div>
               </div>
             )}
 
-            <div className="grid grid-cols-[120px_1fr] gap-4 items-center">
+            <div className="grid grid-cols-[100px_1fr] gap-2 items-center max-w-lg">
               <div />
               <div className="flex items-center gap-2">
                 <Checkbox
@@ -512,119 +474,188 @@ export default function HorarioForm() {
                     setFormData({ ...formData, desativado: checked as boolean })
                   }
                 />
-                <Label htmlFor="desativado" className="text-sm font-normal cursor-pointer">
+                <Label htmlFor="desativado" className="text-xs font-normal cursor-pointer">
                   Horário desativado
                 </Label>
               </div>
             </div>
           </div>
 
-          {/* Botões + / - para Cíclico */}
-          {formData.tipo === 'CICLICO' && (
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" size="icon" className="h-8 w-8" onClick={addCiclo}>
-                <Plus className="w-4 h-4" />
-              </Button>
-              <Button 
-                type="button" 
-                variant="outline" 
-                size="icon" 
-                className="h-8 w-8" 
-                onClick={removeCiclo}
-                disabled={ciclosConfig.length <= 1}
-              >
-                <Minus className="w-4 h-4" />
-              </Button>
-            </div>
-          )}
-
-          {/* Tabela de configuração semanal */}
-          {formData.tipo === 'SEMANAL' && (
-            <div className="border rounded-lg overflow-hidden">
+          {/* Tabela de configuração */}
+          <div className="flex-1 overflow-auto border-t">
+            {/* Tabela Semanal */}
+            {formData.tipo === 'SEMANAL' && (
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-muted/30">
-                      <TableHead className="w-[100px] font-medium text-xs py-2 px-2"></TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Entrada 1</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Saída 1</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Entrada 2</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Saída 2</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Entrada 3</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Saída 3</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[65px]">Tempo +/-</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Tol. de Extra</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Tol. de Falta</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Almoço Livre</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Compensado</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[55px]">Neutro</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Fechamento</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Grupo Extra</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[55px]">Somar T</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[65px] bg-yellow-50 dark:bg-yellow-900/20">Carga</TableHead>
+                    <TableRow className="bg-muted/30 hover:bg-muted/30 border-b">
+                      <TableHead className="w-[100px] font-medium text-[11px] py-2 px-2 border-r"></TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Entrada 1</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Saída 1</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Entrada 2</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Saída 2</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Entrada 3</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Saída 3</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[60px] border-r">Tempo +/-</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[70px] border-r">Tol. de Extra</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[70px] border-r">Tol. de Falta</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r bg-muted/50">Almoço Livre</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Compensado</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[55px] border-r">Neutro</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Fechamento</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Grupo Extra</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[55px] border-r">Somar T</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[60px] bg-amber-50 dark:bg-amber-900/30">Carga</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {diasConfig.map((dia, index) => {
                       const isWeekend = dia.dia === 0 || dia.dia === 6;
                       return (
-                        <TableRow key={dia.dia} className={cn(isWeekend && 'bg-muted/20')}>
-                          <TableCell className="font-medium text-xs py-1 px-2">
+                        <TableRow key={dia.dia} className={cn("border-b hover:bg-muted/20", isWeekend && 'bg-muted/10')}>
+                          <TableCell className="font-medium text-xs py-1 px-2 border-r">
                             {getDayLabel(dia.dia)}
                           </TableCell>
-                          {renderTimeInput(dia.entrada1, (v) => updateDayConfig(index, 'entrada1', v), dia.is_extra)}
-                          {renderTimeInput(dia.saida1, (v) => updateDayConfig(index, 'saida1', v), dia.is_extra)}
-                          {renderTimeInput(dia.entrada2, (v) => updateDayConfig(index, 'entrada2', v), dia.is_extra)}
-                          {renderTimeInput(dia.saida2, (v) => updateDayConfig(index, 'saida2', v), dia.is_extra)}
-                          {renderTimeInput(dia.entrada3, (v) => updateDayConfig(index, 'entrada3', v), dia.is_extra)}
-                          {renderTimeInput(dia.saida3, (v) => updateDayConfig(index, 'saida3', v), dia.is_extra)}
-                          <TableCell className="py-1 px-1">
+                          <TableCell className="py-0.5 px-0.5 border-r">
+                            {isWeekend ? (
+                              <span className="text-[11px] text-muted-foreground block text-center">Extra</span>
+                            ) : (
+                              <Input
+                                type="time"
+                                value={dia.entrada1}
+                                onChange={(e) => updateDayConfig(index, 'entrada1', e.target.value)}
+                                className={inputStyle}
+                              />
+                            )}
+                          </TableCell>
+                          <TableCell className="py-0.5 px-0.5 border-r">
+                            {isWeekend ? (
+                              <span className="text-[11px] text-muted-foreground block text-center">Extra</span>
+                            ) : (
+                              <Input
+                                type="time"
+                                value={dia.saida1}
+                                onChange={(e) => updateDayConfig(index, 'saida1', e.target.value)}
+                                className={inputStyle}
+                              />
+                            )}
+                          </TableCell>
+                          <TableCell className="py-0.5 px-0.5 border-r">
+                            {isWeekend ? (
+                              <span className="text-[11px] text-muted-foreground block text-center">Extra</span>
+                            ) : (
+                              <Input
+                                type="time"
+                                value={dia.entrada2}
+                                onChange={(e) => updateDayConfig(index, 'entrada2', e.target.value)}
+                                className={inputStyle}
+                              />
+                            )}
+                          </TableCell>
+                          <TableCell className="py-0.5 px-0.5 border-r">
+                            {isWeekend ? (
+                              <span className="text-[11px] text-muted-foreground block text-center">Extra</span>
+                            ) : (
+                              <Input
+                                type="time"
+                                value={dia.saida2}
+                                onChange={(e) => updateDayConfig(index, 'saida2', e.target.value)}
+                                className={inputStyle}
+                              />
+                            )}
+                          </TableCell>
+                          <TableCell className="py-0.5 px-0.5 border-r">
+                            {isWeekend ? (
+                              <span className="text-[11px] text-muted-foreground block text-center">Extra</span>
+                            ) : (
+                              <Input
+                                type="time"
+                                value={dia.entrada3}
+                                onChange={(e) => updateDayConfig(index, 'entrada3', e.target.value)}
+                                className={inputStyle}
+                              />
+                            )}
+                          </TableCell>
+                          <TableCell className="py-0.5 px-0.5 border-r">
+                            {isWeekend ? (
+                              <span className="text-[11px] text-muted-foreground block text-center">Extra</span>
+                            ) : (
+                              <Input
+                                type="time"
+                                value={dia.saida3}
+                                onChange={(e) => updateDayConfig(index, 'saida3', e.target.value)}
+                                className={inputStyle}
+                              />
+                            )}
+                          </TableCell>
+                          <TableCell className="py-0.5 px-0.5 border-r">
                             <Input
                               type="text"
                               value={dia.tempo_mais_menos}
                               onChange={(e) => updateDayConfig(index, 'tempo_mais_menos', e.target.value)}
-                              className="h-7 text-xs px-1 text-center w-14"
+                              className={cn(inputStyle, "w-12")}
                             />
                           </TableCell>
-                          <TableCell className="py-1 px-1">
+                          <TableCell className="py-0.5 px-0.5 border-r">
                             <Input
                               type="number"
                               value={dia.tolerancia_extra}
                               onChange={(e) => updateDayConfig(index, 'tolerancia_extra', parseInt(e.target.value) || 0)}
-                              className="h-7 text-xs px-1 text-center w-10"
+                              className={cn(inputStyle, "w-10")}
                               min={0}
                             />
                           </TableCell>
-                          <TableCell className="py-1 px-1">
+                          <TableCell className="py-0.5 px-0.5 border-r">
                             <Input
                               type="number"
                               value={dia.tolerancia_falta}
                               onChange={(e) => updateDayConfig(index, 'tolerancia_falta', parseInt(e.target.value) || 0)}
-                              className="h-7 text-xs px-1 text-center w-10"
+                              className={cn(inputStyle, "w-10")}
                               min={0}
                             />
                           </TableCell>
-                          {renderCheckboxCell(dia.almoco_livre, (v) => updateDayConfig(index, 'almoco_livre', v))}
-                          {renderCheckboxCell(dia.compensado, (v) => updateDayConfig(index, 'compensado', v))}
-                          {renderCheckboxCell(dia.neutro, (v) => updateDayConfig(index, 'neutro', v))}
-                          <TableCell className="py-1 px-1">
+                          <TableCell className="py-0.5 px-0.5 border-r text-center bg-muted/30">
+                            <Checkbox 
+                              checked={dia.almoco_livre} 
+                              onCheckedChange={(c) => updateDayConfig(index, 'almoco_livre', c as boolean)}
+                              className="data-[state=checked]:bg-cyan-500 data-[state=checked]:border-cyan-500"
+                            />
+                          </TableCell>
+                          <TableCell className="py-0.5 px-0.5 border-r text-center">
+                            <Checkbox 
+                              checked={dia.compensado} 
+                              onCheckedChange={(c) => updateDayConfig(index, 'compensado', c as boolean)} 
+                            />
+                          </TableCell>
+                          <TableCell className="py-0.5 px-0.5 border-r text-center">
+                            <Checkbox 
+                              checked={dia.neutro} 
+                              onCheckedChange={(c) => updateDayConfig(index, 'neutro', c as boolean)} 
+                            />
+                          </TableCell>
+                          <TableCell className="py-0.5 px-0.5 border-r">
                             <Input
                               type="text"
                               value={dia.fechamento}
                               onChange={(e) => updateDayConfig(index, 'fechamento', e.target.value)}
-                              className="h-7 text-xs px-1 text-center w-14"
+                              className={cn(inputStyle, "w-10")}
                             />
                           </TableCell>
-                          <TableCell className="py-1 px-1">
+                          <TableCell className="py-0.5 px-0.5 border-r">
                             <Input
                               type="text"
                               value={dia.grupo_extra}
                               onChange={(e) => updateDayConfig(index, 'grupo_extra', e.target.value)}
-                              className="h-7 text-xs px-1 text-center w-14"
+                              className={cn(inputStyle, "w-12")}
                             />
                           </TableCell>
-                          {renderCheckboxCell(dia.somar_t, (v) => updateDayConfig(index, 'somar_t', v))}
-                          <TableCell className="py-1 px-1 bg-yellow-50 dark:bg-yellow-900/20">
+                          <TableCell className="py-0.5 px-0.5 border-r text-center">
+                            <Checkbox 
+                              checked={dia.somar_t} 
+                              onCheckedChange={(c) => updateDayConfig(index, 'somar_t', c as boolean)} 
+                            />
+                          </TableCell>
+                          <TableCell className="py-0.5 px-0.5 bg-amber-50 dark:bg-amber-900/30">
                             <span className="text-xs font-medium block text-center">{dia.carga}</span>
                           </TableCell>
                         </TableRow>
@@ -633,100 +664,185 @@ export default function HorarioForm() {
                   </TableBody>
                 </Table>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Tabela de configuração cíclica */}
-          {formData.tipo === 'CICLICO' && (
-            <div className="border rounded-lg overflow-hidden">
+            {/* Tabela Cíclica */}
+            {formData.tipo === 'CICLICO' && (
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-muted/30">
-                      <TableHead className="w-[80px] font-medium text-xs py-2 px-2"></TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[60px]">Duração</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Entrada 1</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Saída 1</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Entrada 2</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Saída 2</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Entrada 3</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Saída 3</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[65px]">Tempo +/-</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Tol. de Extra</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Tol. de Falta</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Almoço Livre</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Compensado</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[55px]">Neutro</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Fechamento</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Grupo Extra</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[55px]">Somar T</TableHead>
-                      <TableHead className="font-medium text-xs py-2 text-center min-w-[65px] bg-yellow-50 dark:bg-yellow-900/20">Carga</TableHead>
+                    <TableRow className="bg-muted/30 hover:bg-muted/30 border-b">
+                      <TableHead className="w-[70px] font-medium text-[11px] py-2 px-2 border-r"></TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[55px] border-r">Duração</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Entrada 1</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Saída 1</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Entrada 2</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Saída 2</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Entrada 3</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Saída 3</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[60px] border-r">Tempo +/-</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[70px] border-r">Tol. de Extra</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[70px] border-r">Tol. de Falta</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Almoço Livre</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Compensado</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[55px] border-r bg-cyan-50 dark:bg-cyan-900/30">Neutro</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Fechamento</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Grupo Extra</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[55px] border-r">Somar T</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[60px] bg-amber-50 dark:bg-amber-900/30">Carga</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {ciclosConfig.map((ciclo, index) => (
-                      <TableRow key={ciclo.id} className={cn(ciclo.is_folga && 'bg-muted/20')}>
-                        <TableCell className="font-medium text-xs py-1 px-2">
+                      <TableRow key={ciclo.id} className={cn("border-b hover:bg-muted/20", ciclo.is_folga && 'bg-muted/10')}>
+                        <TableCell className="font-medium text-xs py-1 px-2 border-r">
                           {index + 1}° Ciclo
                         </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <span className="text-xs text-primary font-medium block text-center cursor-pointer hover:underline">
+                        <TableCell className="py-0.5 px-0.5 border-r text-center">
+                          <span className="text-xs text-primary font-medium cursor-pointer hover:underline">
                             {ciclo.duracao}
                           </span>
                         </TableCell>
-                        {renderTimeInput(ciclo.entrada1, (v) => updateCicloConfig(index, 'entrada1', v), false, ciclo.is_folga)}
-                        {renderTimeInput(ciclo.saida1, (v) => updateCicloConfig(index, 'saida1', v), false, ciclo.is_folga)}
-                        {renderTimeInput(ciclo.entrada2, (v) => updateCicloConfig(index, 'entrada2', v), false, ciclo.is_folga)}
-                        {renderTimeInput(ciclo.saida2, (v) => updateCicloConfig(index, 'saida2', v), false, ciclo.is_folga)}
-                        {renderTimeInput(ciclo.entrada3, (v) => updateCicloConfig(index, 'entrada3', v), false, ciclo.is_folga)}
-                        {renderTimeInput(ciclo.saida3, (v) => updateCicloConfig(index, 'saida3', v), false, ciclo.is_folga)}
-                        <TableCell className="py-1 px-1">
+                        <TableCell className="py-0.5 px-0.5 border-r">
+                          {ciclo.is_folga ? (
+                            <span className="text-[11px] text-muted-foreground block text-center">Folga</span>
+                          ) : (
+                            <Input
+                              type="time"
+                              value={ciclo.entrada1}
+                              onChange={(e) => updateCicloConfig(index, 'entrada1', e.target.value)}
+                              className={inputStyle}
+                            />
+                          )}
+                        </TableCell>
+                        <TableCell className="py-0.5 px-0.5 border-r">
+                          {ciclo.is_folga ? (
+                            <span className="text-[11px] text-muted-foreground block text-center">Folga</span>
+                          ) : (
+                            <Input
+                              type="time"
+                              value={ciclo.saida1}
+                              onChange={(e) => updateCicloConfig(index, 'saida1', e.target.value)}
+                              className={inputStyle}
+                            />
+                          )}
+                        </TableCell>
+                        <TableCell className="py-0.5 px-0.5 border-r">
+                          {ciclo.is_folga ? (
+                            <span className="text-[11px] text-muted-foreground block text-center">Folga</span>
+                          ) : (
+                            <Input
+                              type="time"
+                              value={ciclo.entrada2}
+                              onChange={(e) => updateCicloConfig(index, 'entrada2', e.target.value)}
+                              className={inputStyle}
+                            />
+                          )}
+                        </TableCell>
+                        <TableCell className="py-0.5 px-0.5 border-r">
+                          {ciclo.is_folga ? (
+                            <span className="text-[11px] text-muted-foreground block text-center">Folga</span>
+                          ) : (
+                            <Input
+                              type="time"
+                              value={ciclo.saida2}
+                              onChange={(e) => updateCicloConfig(index, 'saida2', e.target.value)}
+                              className={inputStyle}
+                            />
+                          )}
+                        </TableCell>
+                        <TableCell className="py-0.5 px-0.5 border-r">
+                          {ciclo.is_folga ? (
+                            <span className="text-[11px] text-muted-foreground block text-center">Folga</span>
+                          ) : (
+                            <Input
+                              type="time"
+                              value={ciclo.entrada3}
+                              onChange={(e) => updateCicloConfig(index, 'entrada3', e.target.value)}
+                              className={inputStyle}
+                            />
+                          )}
+                        </TableCell>
+                        <TableCell className="py-0.5 px-0.5 border-r">
+                          {ciclo.is_folga ? (
+                            <span className="text-[11px] text-muted-foreground block text-center">Folga</span>
+                          ) : (
+                            <Input
+                              type="time"
+                              value={ciclo.saida3}
+                              onChange={(e) => updateCicloConfig(index, 'saida3', e.target.value)}
+                              className={inputStyle}
+                            />
+                          )}
+                        </TableCell>
+                        <TableCell className="py-0.5 px-0.5 border-r">
                           <Input
                             type="text"
                             value={ciclo.tempo_mais_menos}
                             onChange={(e) => updateCicloConfig(index, 'tempo_mais_menos', e.target.value)}
-                            className="h-7 text-xs px-1 text-center w-14"
+                            className={cn(inputStyle, "w-12")}
                           />
                         </TableCell>
-                        <TableCell className="py-1 px-1">
+                        <TableCell className="py-0.5 px-0.5 border-r">
                           <Input
                             type="number"
                             value={ciclo.tolerancia_extra}
                             onChange={(e) => updateCicloConfig(index, 'tolerancia_extra', parseInt(e.target.value) || 0)}
-                            className="h-7 text-xs px-1 text-center w-10"
+                            className={cn(inputStyle, "w-10")}
                             min={0}
                           />
                         </TableCell>
-                        <TableCell className="py-1 px-1">
+                        <TableCell className="py-0.5 px-0.5 border-r">
                           <Input
                             type="number"
                             value={ciclo.tolerancia_falta}
                             onChange={(e) => updateCicloConfig(index, 'tolerancia_falta', parseInt(e.target.value) || 0)}
-                            className="h-7 text-xs px-1 text-center w-10"
+                            className={cn(inputStyle, "w-10")}
                             min={0}
                           />
                         </TableCell>
-                        {renderCheckboxCell(ciclo.almoco_livre, (v) => updateCicloConfig(index, 'almoco_livre', v))}
-                        {renderCheckboxCell(ciclo.compensado, (v) => updateCicloConfig(index, 'compensado', v))}
-                        {renderCheckboxCell(ciclo.neutro, (v) => updateCicloConfig(index, 'neutro', v))}
-                        <TableCell className="py-1 px-1">
+                        <TableCell className="py-0.5 px-0.5 border-r text-center">
+                          <Checkbox 
+                            checked={ciclo.almoco_livre} 
+                            onCheckedChange={(c) => updateCicloConfig(index, 'almoco_livre', c as boolean)} 
+                          />
+                        </TableCell>
+                        <TableCell className="py-0.5 px-0.5 border-r text-center">
+                          <Checkbox 
+                            checked={ciclo.compensado} 
+                            onCheckedChange={(c) => updateCicloConfig(index, 'compensado', c as boolean)} 
+                          />
+                        </TableCell>
+                        <TableCell className="py-0.5 px-0.5 border-r text-center bg-cyan-50/50 dark:bg-cyan-900/20">
+                          <Checkbox 
+                            checked={ciclo.neutro} 
+                            onCheckedChange={(c) => updateCicloConfig(index, 'neutro', c as boolean)}
+                            className="data-[state=checked]:bg-cyan-500 data-[state=checked]:border-cyan-500"
+                          />
+                        </TableCell>
+                        <TableCell className="py-0.5 px-0.5 border-r">
                           <Input
                             type="text"
                             value={ciclo.fechamento}
                             onChange={(e) => updateCicloConfig(index, 'fechamento', e.target.value)}
-                            className="h-7 text-xs px-1 text-center w-14"
+                            className={cn(inputStyle, "w-10")}
                           />
                         </TableCell>
-                        <TableCell className="py-1 px-1">
+                        <TableCell className="py-0.5 px-0.5 border-r">
                           <Input
                             type="text"
                             value={ciclo.grupo_extra}
                             onChange={(e) => updateCicloConfig(index, 'grupo_extra', e.target.value)}
-                            className="h-7 text-xs px-1 text-center w-14"
+                            className={cn(inputStyle, "w-12")}
                           />
                         </TableCell>
-                        {renderCheckboxCell(ciclo.somar_t, (v) => updateCicloConfig(index, 'somar_t', v))}
-                        <TableCell className="py-1 px-1 bg-yellow-50 dark:bg-yellow-900/20">
+                        <TableCell className="py-0.5 px-0.5 border-r text-center">
+                          <Checkbox 
+                            checked={ciclo.somar_t} 
+                            onCheckedChange={(c) => updateCicloConfig(index, 'somar_t', c as boolean)} 
+                          />
+                        </TableCell>
+                        <TableCell className="py-0.5 px-0.5 bg-amber-50 dark:bg-amber-900/30">
                           <span className="text-xs font-medium block text-center">{ciclo.carga}</span>
                         </TableCell>
                       </TableRow>
@@ -734,198 +850,194 @@ export default function HorarioForm() {
                   </TableBody>
                 </Table>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Configuração Mensal - Horário Padrão único */}
-          {formData.tipo === 'MENSAL' && (
-            <div className="space-y-4">
-              <div className="border rounded-lg overflow-hidden">
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-muted/30">
-                        <TableHead className="w-[100px] font-medium text-xs py-2 px-2"></TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Entrada 1</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Saída 1</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Entrada 2</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Saída 2</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Entrada 3</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Saída 3</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[65px]">Tempo +/-</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Tol. de Extra</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[70px]">Tol. de Falta</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Almoço Livre</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Compensado</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[55px]">Neutro</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Fechamento</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[75px]">Grupo Extra</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[55px]">Somar T</TableHead>
-                        <TableHead className="font-medium text-xs py-2 text-center min-w-[65px] bg-yellow-50 dark:bg-yellow-900/20">Carga</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <TableRow>
-                        <TableCell className="font-medium text-xs py-1 px-2">Horário Padrão</TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="time"
-                            value={horarioPadrao.entrada1}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, entrada1: e.target.value }))}
-                            className="h-7 text-xs px-1 text-center"
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="time"
-                            value={horarioPadrao.saida1}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, saida1: e.target.value }))}
-                            className="h-7 text-xs px-1 text-center"
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="time"
-                            value={horarioPadrao.entrada2}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, entrada2: e.target.value }))}
-                            className="h-7 text-xs px-1 text-center"
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="time"
-                            value={horarioPadrao.saida2}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, saida2: e.target.value }))}
-                            className="h-7 text-xs px-1 text-center"
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="time"
-                            value={horarioPadrao.entrada3}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, entrada3: e.target.value }))}
-                            className="h-7 text-xs px-1 text-center"
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="time"
-                            value={horarioPadrao.saida3}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, saida3: e.target.value }))}
-                            className="h-7 text-xs px-1 text-center"
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="text"
-                            value={horarioPadrao.tempo_mais_menos}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, tempo_mais_menos: e.target.value }))}
-                            className="h-7 text-xs px-1 text-center w-14"
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="number"
-                            value={horarioPadrao.tolerancia_extra}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, tolerancia_extra: parseInt(e.target.value) || 0 }))}
-                            className="h-7 text-xs px-1 text-center w-10"
-                            min={0}
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="number"
-                            value={horarioPadrao.tolerancia_falta}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, tolerancia_falta: parseInt(e.target.value) || 0 }))}
-                            className="h-7 text-xs px-1 text-center w-10"
-                            min={0}
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1 text-center">
-                          <Checkbox
-                            checked={horarioPadrao.almoco_livre}
-                            onCheckedChange={(c) => setHorarioPadrao(prev => ({ ...prev, almoco_livre: c as boolean }))}
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1 text-center">
-                          <Checkbox
-                            checked={horarioPadrao.compensado}
-                            onCheckedChange={(c) => setHorarioPadrao(prev => ({ ...prev, compensado: c as boolean }))}
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1 text-center">
-                          <Checkbox
-                            checked={horarioPadrao.neutro}
-                            onCheckedChange={(c) => setHorarioPadrao(prev => ({ ...prev, neutro: c as boolean }))}
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="text"
-                            value={horarioPadrao.fechamento}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, fechamento: e.target.value }))}
-                            className="h-7 text-xs px-1 text-center w-14"
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1">
-                          <Input
-                            type="text"
-                            value={horarioPadrao.grupo_extra}
-                            onChange={(e) => setHorarioPadrao(prev => ({ ...prev, grupo_extra: e.target.value }))}
-                            className="h-7 text-xs px-1 text-center w-14"
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1 text-center">
-                          <Checkbox
-                            checked={horarioPadrao.somar_t}
-                            onCheckedChange={(c) => setHorarioPadrao(prev => ({ ...prev, somar_t: c as boolean }))}
-                          />
-                        </TableCell>
-                        <TableCell className="py-1 px-1 bg-yellow-50 dark:bg-yellow-900/20">
-                          <span className="text-xs font-medium block text-center">{horarioPadrao.carga}</span>
-                        </TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </div>
+            {/* Tabela Mensal - Horário Padrão único */}
+            {formData.tipo === 'MENSAL' && (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/30 hover:bg-muted/30 border-b">
+                      <TableHead className="w-[100px] font-medium text-[11px] py-2 px-2 border-r"></TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Entrada 1</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Saída 1</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Entrada 2</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Saída 2</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Entrada 3</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[65px] border-r">Saída 3</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[60px] border-r">Tempo +/-</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[70px] border-r">Tol. de Extra</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[70px] border-r">Tol. de Falta</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Almoço Livre</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Compensado</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[55px] border-r">Neutro</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Fechamento</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[75px] border-r">Grupo Extra</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[55px] border-r">Somar T</TableHead>
+                      <TableHead className="font-medium text-[11px] py-2 text-center min-w-[60px] bg-amber-50 dark:bg-amber-900/30">Carga</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow className="border-b hover:bg-muted/20">
+                      <TableCell className="font-medium text-xs py-1 px-2 border-r">Horário Padrão</TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="time"
+                          value={horarioPadrao.entrada1}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, entrada1: e.target.value }))}
+                          className={inputStyle}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="time"
+                          value={horarioPadrao.saida1}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, saida1: e.target.value }))}
+                          className={inputStyle}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="time"
+                          value={horarioPadrao.entrada2}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, entrada2: e.target.value }))}
+                          className={inputStyle}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="time"
+                          value={horarioPadrao.saida2}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, saida2: e.target.value }))}
+                          className={inputStyle}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="time"
+                          value={horarioPadrao.entrada3}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, entrada3: e.target.value }))}
+                          className={inputStyle}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="time"
+                          value={horarioPadrao.saida3}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, saida3: e.target.value }))}
+                          className={inputStyle}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="text"
+                          value={horarioPadrao.tempo_mais_menos}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, tempo_mais_menos: e.target.value }))}
+                          className={cn(inputStyle, "w-12")}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="number"
+                          value={horarioPadrao.tolerancia_extra}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, tolerancia_extra: parseInt(e.target.value) || 0 }))}
+                          className={cn(inputStyle, "w-10")}
+                          min={0}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="number"
+                          value={horarioPadrao.tolerancia_falta}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, tolerancia_falta: parseInt(e.target.value) || 0 }))}
+                          className={cn(inputStyle, "w-10")}
+                          min={0}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r text-center">
+                        <Checkbox 
+                          checked={horarioPadrao.almoco_livre} 
+                          onCheckedChange={(c) => setHorarioPadrao(prev => ({ ...prev, almoco_livre: c as boolean }))} 
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r text-center">
+                        <Checkbox 
+                          checked={horarioPadrao.compensado} 
+                          onCheckedChange={(c) => setHorarioPadrao(prev => ({ ...prev, compensado: c as boolean }))} 
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r text-center">
+                        <Checkbox 
+                          checked={horarioPadrao.neutro} 
+                          onCheckedChange={(c) => setHorarioPadrao(prev => ({ ...prev, neutro: c as boolean }))} 
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="text"
+                          value={horarioPadrao.fechamento}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, fechamento: e.target.value }))}
+                          className={cn(inputStyle, "w-10")}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r">
+                        <Input
+                          type="text"
+                          value={horarioPadrao.grupo_extra}
+                          onChange={(e) => setHorarioPadrao(prev => ({ ...prev, grupo_extra: e.target.value }))}
+                          className={cn(inputStyle, "w-12")}
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 border-r text-center">
+                        <Checkbox 
+                          checked={horarioPadrao.somar_t} 
+                          onCheckedChange={(c) => setHorarioPadrao(prev => ({ ...prev, somar_t: c as boolean }))} 
+                        />
+                      </TableCell>
+                      <TableCell className="py-0.5 px-0.5 bg-amber-50 dark:bg-amber-900/30">
+                        <span className="text-xs font-medium block text-center">{horarioPadrao.carga}</span>
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between border-t pt-4">
-            <p className="text-sm text-destructive">* Preenchimento obrigatório.</p>
-            <div className="flex items-center gap-2">
-              {/* Action buttons like in image */}
-              <div className="flex items-center gap-1 mr-4">
-                <Button type="button" variant="outline" size="icon" className="h-8 w-8">
+          <div className="border-t bg-card p-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-red-500">* Preenchimento obrigatório.</span>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="icon" className="h-8 w-8">
                   <ArrowLeftRight className="w-4 h-4" />
                 </Button>
-                <Button type="button" variant="outline" size="icon" className="h-8 w-8">
+                <Button variant="outline" size="icon" className="h-8 w-8">
                   <PenLine className="w-4 h-4" />
                 </Button>
-                <Button type="button" variant="outline" size="icon" className="h-8 w-8">
+                <Button variant="outline" size="icon" className="h-8 w-8">
                   <ListFilter className="w-4 h-4" />
                 </Button>
-                <Button type="button" variant="outline" size="icon" className="h-8 w-8">
+                <Button variant="outline" size="icon" className="h-8 w-8">
                   <Grid3X3 className="w-4 h-4" />
                 </Button>
               </div>
             </div>
-          </div>
-          
-          {/* Main action buttons */}
-          <div className="flex items-center gap-2">
-            <Button type="submit" className="bg-primary hover:bg-primary/90">
-              Salvar
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate('/cadastros/horarios')}
-            >
-              Cancelar
-            </Button>
+            <div className="flex items-center gap-2 mt-4">
+              <Button 
+                type="submit" 
+                className="bg-cyan-500 hover:bg-cyan-600 text-white px-6"
+              >
+                Salvar
+              </Button>
+              <Button 
+                type="button" 
+                variant="outline"
+                onClick={() => navigate('/cadastros/horarios')}
+              >
+                Cancelar
+              </Button>
+            </div>
           </div>
         </form>
       </div>

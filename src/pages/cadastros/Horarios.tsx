@@ -38,7 +38,7 @@ export default function Horarios() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pageSize, setPageSize] = useState('50');
   const [currentPage, setCurrentPage] = useState(1);
-  const [sortColumn, setSortColumn] = useState<'numero' | 'descricao' | 'tipo'>('numero');
+  const [sortColumn, setSortColumn] = useState<'numero' | 'descricao' | 'tipo' | 'desativado'>('numero');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const { toast } = useToast();
 
@@ -81,7 +81,7 @@ export default function Horarios() {
     }
   };
 
-  const handleSort = (column: 'numero' | 'descricao' | 'tipo') => {
+  const handleSort = (column: 'numero' | 'descricao' | 'tipo' | 'desativado') => {
     if (sortColumn === column) {
       setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
     } else {
@@ -106,6 +106,9 @@ export default function Horarios() {
       } else if (sortColumn === 'tipo') {
         valueA = a.tipo;
         valueB = b.tipo;
+      } else if (sortColumn === 'desativado') {
+        valueA = a.desativado ? '1' : '0';
+        valueB = b.desativado ? '1' : '0';
       }
       const comparison = valueA.localeCompare(valueB, 'pt-BR', { numeric: true });
       return sortDirection === 'asc' ? comparison : -comparison;
@@ -118,7 +121,9 @@ export default function Horarios() {
   );
 
   const SortIcon = ({ column }: { column: string }) => {
-    if (sortColumn !== column) return null;
+    if (sortColumn !== column) {
+      return <span className="inline-block ml-1 text-muted-foreground/50">⇅</span>;
+    }
     return sortDirection === 'asc' 
       ? <ChevronUp className="w-3 h-3 inline ml-1" />
       : <ChevronDown className="w-3 h-3 inline ml-1" />;
@@ -126,28 +131,31 @@ export default function Horarios() {
 
   return (
     <AppLayout>
-      <div className="space-y-0">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b bg-card px-4 py-3">
+      <div className="flex flex-col h-full bg-background">
+        {/* Header com título e botões */}
+        <div className="flex items-center justify-between border-b bg-card px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-muted-foreground" />
-            <h1 className="text-base font-semibold text-foreground">HORÁRIOS</h1>
+            <Clock className="w-4 h-4 text-muted-foreground" />
+            <h1 className="text-sm font-semibold text-foreground uppercase tracking-wide">HORÁRIOS</h1>
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" className="h-8 w-8">
+            <Button 
+              variant="outline" 
+              size="icon" 
+              className="h-8 w-8 border-muted-foreground/30"
+            >
               <Filter className="w-4 h-4" />
             </Button>
             <Button 
               size="icon" 
-              className="h-8 w-8 bg-green-500 hover:bg-green-600"
+              className="h-8 w-8 bg-emerald-500 hover:bg-emerald-600 text-white"
               onClick={() => navigate('/cadastros/horarios/novo')}
             >
               <Plus className="w-4 h-4" />
             </Button>
             <Button 
               size="icon" 
-              variant="destructive"
-              className="h-8 w-8"
+              className="h-8 w-8 bg-red-500 hover:bg-red-600 text-white"
               onClick={handleDeleteSelected}
               disabled={selectedIds.size === 0}
             >
@@ -156,12 +164,12 @@ export default function Horarios() {
           </div>
         </div>
 
-        {/* Toolbar */}
-        <div className="flex items-center justify-between px-4 py-2 bg-muted/30 border-b">
-          <div className="flex items-center gap-2 text-sm">
+        {/* Barra de ferramentas */}
+        <div className="flex items-center justify-between px-4 py-2 bg-card border-b">
+          <div className="flex items-center gap-2 text-xs">
             <span className="text-muted-foreground">Mostrar</span>
             <Select value={pageSize} onValueChange={(v) => { setPageSize(v); setCurrentPage(1); }}>
-              <SelectTrigger className="h-7 w-16">
+              <SelectTrigger className="h-7 w-16 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -174,23 +182,23 @@ export default function Horarios() {
             <span className="text-muted-foreground">resultados por página.</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground">Buscar</span>
+            <span className="text-xs text-muted-foreground">Buscar</span>
             <div className="relative">
               <Input
                 value={searchTerm}
                 onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                className="h-7 w-48 pr-8"
+                className="h-7 w-52 pr-8 text-xs"
               />
-              <Search className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Search className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
             </div>
           </div>
         </div>
 
-        {/* Table */}
-        <div className="border-b">
+        {/* Tabela */}
+        <div className="flex-1 overflow-auto">
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/30 hover:bg-muted/30">
+              <TableRow className="bg-muted/20 hover:bg-muted/20 border-b">
                 <TableHead className="w-10 py-2 px-3">
                   <Checkbox
                     checked={selectedIds.size === filteredSchedules.length && filteredSchedules.length > 0}
@@ -198,24 +206,29 @@ export default function Horarios() {
                   />
                 </TableHead>
                 <TableHead 
-                  className="w-20 py-2 px-3 cursor-pointer hover:bg-muted/50"
+                  className="w-20 py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
                   onClick={() => handleSort('numero')}
                 >
                   Número <SortIcon column="numero" />
                 </TableHead>
                 <TableHead 
-                  className="py-2 px-3 cursor-pointer hover:bg-muted/50"
+                  className="py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
                   onClick={() => handleSort('descricao')}
                 >
                   Descrição <SortIcon column="descricao" />
                 </TableHead>
                 <TableHead 
-                  className="w-32 py-2 px-3 cursor-pointer hover:bg-muted/50"
+                  className="w-32 py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
                   onClick={() => handleSort('tipo')}
                 >
                   Tipo de Horário <SortIcon column="tipo" />
                 </TableHead>
-                <TableHead className="w-24 py-2 px-3 text-center">Desativado</TableHead>
+                <TableHead 
+                  className="w-24 py-2 px-3 text-center cursor-pointer hover:bg-muted/40 text-xs font-medium"
+                  onClick={() => handleSort('desativado')}
+                >
+                  Desativado <SortIcon column="desativado" />
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -230,25 +243,25 @@ export default function Horarios() {
                 paginatedSchedules.map((schedule) => (
                   <TableRow 
                     key={schedule.id} 
-                    className="cursor-pointer hover:bg-muted/50"
+                    className="cursor-pointer hover:bg-muted/30 border-b"
                     onClick={() => navigate(`/cadastros/horarios/${schedule.id}`)}
                   >
-                    <TableCell className="py-2 px-3" onClick={(e) => e.stopPropagation()}>
+                    <TableCell className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         checked={selectedIds.has(schedule.id)}
                         onCheckedChange={(checked) => handleSelectOne(schedule.id, checked as boolean)}
                       />
                     </TableCell>
-                    <TableCell className="py-2 px-3 text-sm">
+                    <TableCell className="py-1.5 px-3 text-xs">
                       {schedule.numero || '-'}
                     </TableCell>
-                    <TableCell className="py-2 px-3 text-sm">
+                    <TableCell className="py-1.5 px-3 text-xs">
                       {schedule.descricao}
                     </TableCell>
-                    <TableCell className="py-2 px-3 text-sm">
+                    <TableCell className="py-1.5 px-3 text-xs">
                       {TIPO_LABELS[schedule.tipo] || schedule.tipo}
                     </TableCell>
-                    <TableCell className="py-2 px-3 text-center">
+                    <TableCell className="py-1.5 px-3 text-center">
                       <Checkbox checked={schedule.desativado} disabled />
                     </TableCell>
                   </TableRow>
@@ -258,16 +271,16 @@ export default function Horarios() {
           </Table>
         </div>
 
-        {/* Footer/Pagination */}
-        <div className="flex items-center justify-between px-4 py-2 bg-muted/30 text-sm">
+        {/* Rodapé com paginação */}
+        <div className="flex items-center justify-between px-4 py-2 bg-card border-t text-xs">
           <span className="text-muted-foreground">
-            Mostrando {((currentPage - 1) * parseInt(pageSize)) + 1} a {Math.min(currentPage * parseInt(pageSize), filteredSchedules.length)} de {filteredSchedules.length} resultados.
+            Mostrando {filteredSchedules.length === 0 ? 0 : ((currentPage - 1) * parseInt(pageSize)) + 1} a {Math.min(currentPage * parseInt(pageSize), filteredSchedules.length)} de {filteredSchedules.length} resultados.
           </span>
           <div className="flex items-center gap-1">
             <Button 
               variant="outline" 
               size="sm" 
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2.5 text-xs"
               onClick={() => setCurrentPage(1)}
               disabled={currentPage === 1}
             >
@@ -276,19 +289,19 @@ export default function Horarios() {
             <Button 
               variant="outline" 
               size="sm" 
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2.5 text-xs"
               onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
               disabled={currentPage === 1}
             >
               Anterior
             </Button>
-            <span className="px-3 py-1 bg-primary text-primary-foreground rounded text-xs font-medium">
+            <span className="px-3 py-1 bg-primary text-primary-foreground rounded text-xs font-medium min-w-[28px] text-center">
               {currentPage}
             </span>
             <Button 
               variant="outline" 
               size="sm" 
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2.5 text-xs"
               onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
               disabled={currentPage === totalPages || totalPages === 0}
             >
@@ -297,7 +310,7 @@ export default function Horarios() {
             <Button 
               variant="outline" 
               size="sm" 
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2.5 text-xs"
               onClick={() => setCurrentPage(totalPages)}
               disabled={currentPage === totalPages || totalPages === 0}
             >
