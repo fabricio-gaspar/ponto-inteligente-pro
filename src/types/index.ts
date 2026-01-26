@@ -89,6 +89,9 @@ export interface Punch {
   synced: boolean;
   device_id?: string;
   created_at: string;
+  // Portaria 671 - Imutabilidade
+  locked?: boolean;
+  locked_at?: string;
 }
 
 export type PunchType = 'ENTRADA' | 'SAIDA' | 'INICIO_INTERVALO' | 'FIM_INTERVALO';
@@ -231,4 +234,55 @@ export interface AuditLog {
   user_id?: string;
   details: Record<string, unknown>;
   timestamp: string;
+}
+
+// ============= ASSINATURA DIGITAL =============
+
+export interface AssinaturaEspelho {
+  id: string;
+  employee_id: string;
+  ano: number;
+  mes: number;
+  hash: string;
+  assinatura_base64?: string;
+  timestamp: string;
+  ip?: string;
+}
+
+// ============= DSR e BANCO DE HORAS =============
+
+export interface DSRResult {
+  valor: number;
+  perdido: boolean;
+  motivo?: string;
+}
+
+export interface WeekSummary {
+  semana: number;
+  dataInicio: string;
+  dataFim: string;
+  normais: string;
+  extras: string;
+  faltas: string;
+  dsr: DSRResult;
+}
+
+export interface MonthSummary {
+  normais: string;
+  faltas: string;
+  ex50: string;
+  ex70: string;
+  ex100: string;
+  totalExtras: string;
+  dsrTotal: number;
+  dsrPerdido: number;
+  bancoHorasSaldo: number;
+  bancoHorasSaldoFormatado: string;
+}
+
+export interface BancoHorasResult {
+  saldo: number;
+  creditos: number;
+  debitos: number;
+  saldoFormatado: string;
 }

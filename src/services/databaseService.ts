@@ -1,4 +1,4 @@
-import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, isScheduleMonthlyConfig } from '../types';
+import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, AuditLog, AssinaturaEspelho, isScheduleMonthlyConfig } from '../types';
 import { generatePunchHash, defaultExtraConfig } from './calculationEngine';
 
 // Simulação de banco de dados com LocalStorage
@@ -10,6 +10,8 @@ const STORAGE_KEYS = {
   HOLIDAYS: 'pontoweb_holidays',
   EXTRA_CONFIG: 'pontoweb_extra_config',
   ESCALAS_MENSAIS: 'pontoweb_escalas_mensais',
+  AUDIT_LOGS: 'pontoweb_audit_logs',
+  ASSINATURAS: 'pontoweb_assinaturas',
 };
 
 // Helpers
@@ -24,6 +26,31 @@ const setStorage = <T>(key: string, data: T[]): void => {
 
 const generateId = (): string => {
   return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+};
+
+// ============= AUDIT LOGS (Portaria 671) =============
+
+export const createAuditLog = (log: Omit<AuditLog, 'id' | 'timestamp'>): AuditLog => {
+  const logs = getStorage<AuditLog>(STORAGE_KEYS.AUDIT_LOGS);
+  const newLog: AuditLog = {
+    ...log,
+    id: generateId(),
+    timestamp: new Date().toISOString(),
+  };
+  logs.push(newLog);
+  setStorage(STORAGE_KEYS.AUDIT_LOGS, logs);
+  return newLog;
+};
+
+export const getAuditLogs = (entityType?: string, entityId?: string): AuditLog[] => {
+  let logs = getStorage<AuditLog>(STORAGE_KEYS.AUDIT_LOGS);
+  if (entityType) {
+    logs = logs.filter(l => l.entity_type === entityType);
+  }
+  if (entityId) {
+    logs = logs.filter(l => l.entity_id === entityId);
+  }
+  return logs.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 };
 
 // ============= EMPLOYEES =============
@@ -353,6 +380,125 @@ export const gerarEscalaMensalFromPadrao = (
     mes,
     dias: [...schedule.config.escala_padrao],
   });
+};
+
+// ============= LOCK PUNCH (Portaria 671 - Imutabilidade) =============
+
+/**
+ * Marca uma batida como imutável (período fechado)
+ * Conforme Portaria 671 - registros não podem ser alterados após fechamento
+ */
+export const lockPunch = (id: string): boolean => {
+  const punches = getPunches();
+  const index = punches.findIndex(p => p.id === id);
+  if (index === -1) return false;
+  
+  const punch = punches[index];
+  if (punch.locked) return true; // Já está travado
+  
+  punches[index] = {
+    ...punch,
+    locked: true,
+    locked_at: new Date().toISOString(),
+  };
+  
+  setStorage(STORAGE_KEYS.PUNCHES, punches);
+  
+  createAuditLog({
+    action: 'LOCK_PUNCH',
+    entity_type: 'punch',
+    entity_id: id,
+    details: { reason: 'Período fechado', timestamp: punch.timestamp },
+  });
+  
+  return true;
+};
+
+/**
+ * Trava todas as batidas de um período
+ */
+export const lockPunchesForPeriod = (
+  employeeId: string,
+  startDate: string,
+  endDate: string
+): number => {
+  const punches = getPunches().filter(p => 
+    p.employee_id === employeeId &&
+    p.timestamp >= startDate &&
+    p.timestamp <= endDate &&
+    !p.locked
+  );
+  
+  let locked = 0;
+  punches.forEach(p => {
+    if (lockPunch(p.id)) locked++;
+  });
+  
+  return locked;
+};
+
+// ============= ASSINATURAS DIGITAIS =============
+
+export const getAssinaturas = (): AssinaturaEspelho[] => {
+  return getStorage<AssinaturaEspelho>(STORAGE_KEYS.ASSINATURAS);
+};
+
+export const getAssinatura = (
+  employeeId: string,
+  ano: number,
+  mes: number
+): AssinaturaEspelho | undefined => {
+  return getAssinaturas().find(a => 
+    a.employee_id === employeeId && a.ano === ano && a.mes === mes
+  );
+};
+
+export const createAssinatura = (data: {
+  employee_id: string;
+  ano: number;
+  mes: number;
+  hash: string;
+  assinatura_base64?: string;
+  ip?: string;
+}): AssinaturaEspelho => {
+  const assinaturas = getAssinaturas();
+  
+  // Remove assinatura anterior se existir
+  const filtered = assinaturas.filter(a => 
+    !(a.employee_id === data.employee_id && a.ano === data.ano && a.mes === data.mes)
+  );
+  
+  const newAssinatura: AssinaturaEspelho = {
+    id: generateId(),
+    employee_id: data.employee_id,
+    ano: data.ano,
+    mes: data.mes,
+    hash: data.hash,
+    assinatura_base64: data.assinatura_base64,
+    timestamp: new Date().toISOString(),
+    ip: data.ip,
+  };
+  
+  filtered.push(newAssinatura);
+  setStorage(STORAGE_KEYS.ASSINATURAS, filtered);
+  
+  // Travar batidas do período
+  const startDate = `${data.ano}-${String(data.mes).padStart(2, '0')}-01`;
+  const endDate = `${data.ano}-${String(data.mes).padStart(2, '0')}-31`;
+  lockPunchesForPeriod(data.employee_id, startDate, endDate);
+  
+  createAuditLog({
+    action: 'SIGN_TIMECARD',
+    entity_type: 'assinatura',
+    entity_id: newAssinatura.id,
+    details: { 
+      employee_id: data.employee_id,
+      periodo: `${data.mes}/${data.ano}`,
+      hash: data.hash,
+    },
+  });
+  
+  return newAssinatura;
 };
 
 // ============= SEED DATA =============

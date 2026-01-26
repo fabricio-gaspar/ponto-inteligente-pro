@@ -16,6 +16,9 @@ import {
   Printer,
   Download,
   Calendar,
+  PenTool,
+  CheckCircle2,
+  FileText,
 } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -25,9 +28,14 @@ import {
   getHolidays,
   getScheduleById,
   getEscalaMensal,
+  getAssinatura,
+  createAssinatura,
 } from '@/services/databaseService';
 import { Employee, Punch, Holiday, CalculatedRow, isScheduleWeekConfig, isScheduleMonthlyConfig } from '@/types';
 import { calculateRow, calculateSummary, toMins } from '@/services/calculationEngine';
+import { exportEspelhoCSV } from '@/services/exportService';
+import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
+import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -38,6 +46,9 @@ export default function CartaoPonto() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [punches, setPunches] = useState<Punch[]>([]);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [showAssinatura, setShowAssinatura] = useState(false);
+  const [assinaturaExistente, setAssinaturaExistente] = useState<{ hash: string; timestamp: string } | null>(null);
+  const { toast } = useToast();
 
   const currentMonth = format(currentDate, 'yyyy-MM');
   const monthStart = startOfMonth(currentDate);
@@ -60,6 +71,14 @@ export default function CartaoPonto() {
         format(monthEnd, 'yyyy-MM-dd')
       );
       setPunches(monthPunches);
+      
+      // Verificar assinatura existente
+      const assinatura = getAssinatura(
+        selectedEmployeeId,
+        currentDate.getFullYear(),
+        currentDate.getMonth() + 1
+      );
+      setAssinaturaExistente(assinatura ? { hash: assinatura.hash, timestamp: assinatura.timestamp } : null);
     }
   }, [selectedEmployeeId, currentMonth]);
 
@@ -204,6 +223,39 @@ export default function CartaoPonto() {
     });
   };
 
+  const handleExportCSV = () => {
+    if (!selectedEmployeeId) return;
+    exportEspelhoCSV(
+      selectedEmployeeId,
+      currentDate.getMonth() + 1,
+      currentDate.getFullYear(),
+      gridRows
+    );
+    toast({
+      title: 'Exportado',
+      description: 'Espelho exportado com sucesso.',
+    });
+  };
+
+  const handleSign = (hash: string, assinaturaBase64?: string) => {
+    if (!selectedEmployeeId) return;
+    
+    createAssinatura({
+      employee_id: selectedEmployeeId,
+      ano: currentDate.getFullYear(),
+      mes: currentDate.getMonth() + 1,
+      hash,
+      assinatura_base64: assinaturaBase64,
+    });
+    
+    setAssinaturaExistente({ hash, timestamp: new Date().toISOString() });
+    
+    toast({
+      title: 'Espelho Assinado',
+      description: 'O espelho de ponto foi assinado digitalmente.',
+    });
+  };
+
   return (
     <AppLayout>
       <div className="space-y-4">
@@ -215,13 +267,29 @@ export default function CartaoPonto() {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {assinaturaExistente ? (
+              <Badge variant="outline" className="bg-success/10 text-success border-success/30">
+                <CheckCircle2 className="w-3 h-3 mr-1" />
+                Assinado em {format(parseISO(assinaturaExistente.timestamp), 'dd/MM/yyyy')}
+              </Badge>
+            ) : (
+              <Button 
+                variant="default" 
+                size="sm"
+                onClick={() => setShowAssinatura(true)}
+                disabled={!selectedEmployeeId}
+              >
+                <PenTool className="w-4 h-4 mr-2" />
+                Assinar Espelho
+              </Button>
+            )}
             <Button variant="outline" size="sm">
               <Printer className="w-4 h-4 mr-2" />
               Imprimir
             </Button>
-            <Button variant="outline" size="sm">
+            <Button variant="outline" size="sm" onClick={handleExportCSV}>
               <Download className="w-4 h-4 mr-2" />
-              Exportar
+              Exportar CSV
             </Button>
           </div>
         </div>
@@ -380,6 +448,18 @@ export default function CartaoPonto() {
           </Card>
         </div>
       </div>
+      
+      {/* Modal de Assinatura Digital */}
+      <AssinaturaDigital
+        open={showAssinatura}
+        onOpenChange={setShowAssinatura}
+        employeeId={selectedEmployeeId}
+        employeeName={selectedEmployee?.nome || ''}
+        mes={currentDate.getMonth() + 1}
+        ano={currentDate.getFullYear()}
+        espelhoData={JSON.stringify({ rows: gridRows, summary })}
+        onSign={handleSign}
+      />
     </AppLayout>
   );
 }

@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Camera, CheckCircle2, XCircle, Loader2, Clock, User, MapPin, Fingerprint } from 'lucide-react';
+import { Camera, CheckCircle2, XCircle, Loader2, Clock, User, MapPin, Fingerprint, Wifi, WifiOff, CloudOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { Employee, KioskState, Punch } from '@/types';
 import { getEmployeeByMatricula, createPunch, getTodayPunchesByEmployee } from '@/services/databaseService';
 import { compareFaces, captureFrame, requestCameraPermission } from '@/services/geminiService';
+import { getSyncStatus } from '@/services/offlineStorage';
 
 const BEEP_SUCCESS = () => {
   const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -31,12 +32,42 @@ export function KioskMode() {
   const [currentTime, setCurrentTime] = useState(new Date());
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [todayPunches, setTodayPunches] = useState<Punch[]>([]);
+  const [pendingSyncs, setPendingSyncs] = useState(0);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   // Clock update
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Sync status polling
+  useEffect(() => {
+    const checkSyncStatus = async () => {
+      try {
+        const status = await getSyncStatus();
+        setPendingSyncs(status.pending);
+        setIsOnline(status.isOnline);
+      } catch (e) {
+        console.error('Error checking sync status:', e);
+      }
+    };
+    
+    checkSyncStatus();
+    const interval = setInterval(checkSyncStatus, 5000);
+    
+    // Online/offline events
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
 
   // Cleanup camera on unmount
@@ -151,6 +182,25 @@ export function KioskMode() {
         <div>
           <h1 className="text-xl font-bold text-white">PontoWeb Pro</h1>
           <p className="text-sm text-white/60">REP-P Digital</p>
+        </div>
+      </div>
+
+      {/* Status badges - Top right */}
+      <div className="absolute top-8 right-8 flex items-center gap-3">
+        {pendingSyncs > 0 && (
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-warning/20 text-warning border border-warning/30">
+            <CloudOff className="w-4 h-4" />
+            <span className="text-sm font-medium">{pendingSyncs} pendente(s)</span>
+          </div>
+        )}
+        <div className={cn(
+          "flex items-center gap-2 px-3 py-1.5 rounded-full border",
+          isOnline 
+            ? "bg-success/20 text-success border-success/30" 
+            : "bg-destructive/20 text-destructive border-destructive/30"
+        )}>
+          {isOnline ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
+          <span className="text-sm font-medium">{isOnline ? 'Online' : 'Offline'}</span>
         </div>
       </div>
 
