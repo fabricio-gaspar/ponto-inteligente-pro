@@ -288,68 +288,78 @@ export default function EscalaMensal() {
                 </CardHeader>
                 <CardContent>
                   <div className="overflow-x-auto">
-                    <div className="flex gap-1 min-w-max">
-                      {Array.from({ length: 31 }, (_, i) => {
-                        const tipoId = dias[i] || '';
-                        const tipo = tiposDia.find(t => t.id === tipoId);
-                        
-                        return (
-                          <Popover key={i}>
-                            <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                className={cn(
-                                  "flex flex-col items-center justify-center w-10 h-12 rounded border transition-all cursor-pointer hover:scale-105",
-                                  !tipo && "border-dashed border-muted-foreground/30 bg-muted/20"
-                                )}
-                                style={tipo ? {
-                                  backgroundColor: tipo.cor,
-                                  borderColor: tipo.cor,
-                                } : undefined}
-                              >
-                                <span 
+                    <div className="flex min-w-max">
+                      {/* Sticky column for employee info */}
+                      <div className="sticky left-0 z-10 bg-card pr-3 flex items-center min-w-[120px] border-r border-border">
+                        <span className="text-xs font-medium text-muted-foreground truncate">
+                          {schedule.descricao}
+                        </span>
+                      </div>
+                      
+                      {/* Days grid */}
+                      <div className="flex gap-1 pl-3">
+                        {Array.from({ length: 31 }, (_, i) => {
+                          const tipoId = dias[i] || '';
+                          const tipo = tiposDia.find(t => t.id === tipoId);
+                          
+                          return (
+                            <Popover key={i}>
+                              <PopoverTrigger asChild>
+                                <button
+                                  type="button"
                                   className={cn(
-                                    "text-[9px] font-medium",
-                                    tipo ? (isLightColor(tipo.cor) ? 'text-gray-700' : 'text-white') : 'text-muted-foreground'
+                                    "flex flex-col items-center justify-center w-10 h-12 rounded border transition-all cursor-pointer hover:scale-105",
+                                    !tipo && "border-dashed border-muted-foreground/30 bg-muted/20"
                                   )}
+                                  style={tipo ? {
+                                    backgroundColor: tipo.cor,
+                                    borderColor: tipo.cor,
+                                  } : undefined}
                                 >
-                                  {i + 1}
-                                </span>
-                                {tipo ? (
                                   <span 
                                     className={cn(
-                                      "text-xs font-bold",
-                                      isLightColor(tipo.cor) ? 'text-gray-900' : 'text-white'
+                                      "text-[9px] font-medium",
+                                      tipo ? (isLightColor(tipo.cor) ? 'text-gray-700' : 'text-white') : 'text-muted-foreground'
                                     )}
                                   >
-                                    {tipo.sigla}
+                                    {i + 1}
                                   </span>
-                                ) : (
-                                  <span className="text-xs text-muted-foreground">-</span>
-                                )}
-                              </button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-auto p-2" align="center">
-                              <div className="flex flex-wrap gap-1 max-w-[180px]">
-                                {tiposDia.map(t => (
-                                  <button
-                                    key={t.id}
-                                    type="button"
-                                    className="flex items-center gap-1 px-2 py-1 rounded hover:bg-muted transition-colors"
-                                    onClick={() => handleDayChange(emp.id, i, t.id)}
-                                  >
-                                    <span
-                                      className="inline-block w-4 h-4 rounded-sm"
-                                      style={{ backgroundColor: t.cor }}
-                                    />
-                                    <span className="text-xs font-medium">{t.sigla}</span>
-                                  </button>
-                                ))}
-                              </div>
-                            </PopoverContent>
-                          </Popover>
-                        );
-                      })}
+                                  {tipo ? (
+                                    <span 
+                                      className={cn(
+                                        "text-xs font-bold",
+                                        isLightColor(tipo.cor) ? 'text-gray-900' : 'text-white'
+                                      )}
+                                    >
+                                      {tipo.sigla}
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">-</span>
+                                  )}
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-auto p-2" align="center">
+                                <div className="flex flex-wrap gap-1 max-w-[180px]">
+                                  {tiposDia.map(t => (
+                                    <button
+                                      key={t.id}
+                                      type="button"
+                                      className="flex items-center gap-1 px-2 py-1 rounded hover:bg-muted transition-colors"
+                                      onClick={() => handleDayChange(emp.id, i, t.id)}
+                                    >
+                                      <span
+                                        className="inline-block w-4 h-4 rounded-sm"
+                                        style={{ backgroundColor: t.cor }}
+                                      />
+                                      <span className="text-xs font-medium">{t.sigla}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </PopoverContent>
+                            </Popover>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                   

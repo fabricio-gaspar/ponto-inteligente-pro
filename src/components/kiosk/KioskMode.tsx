@@ -156,10 +156,10 @@ export function KioskMode() {
 
       {/* Clock */}
       <div className="text-center mb-12">
-        <div className="font-mono text-7xl font-bold text-white tracking-wider mb-2">
+        <div className="font-mono text-[128px] font-bold text-white tracking-tighter leading-none mb-2">
           {formatTime(currentTime)}
         </div>
-        <div className="text-xl text-white/70 capitalize">{formatDate(currentTime)}</div>
+        <div className="text-2xl text-white/70 capitalize">{formatDate(currentTime)}</div>
       </div>
 
       {/* Main Card */}
@@ -197,6 +197,10 @@ export function KioskMode() {
               <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <ellipse cx="50" cy="45" rx="25" ry="35" fill="none" stroke="currentColor" strokeWidth="0.5" className="text-primary face-overlay" strokeDasharray="5,3" />
               </svg>
+              {/* Scan line animation */}
+              <div className="absolute inset-0 overflow-hidden pointer-events-none">
+                <div className="scan-line absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent opacity-80" />
+              </div>
               {state.step === 'PROCESSING' && (
                 <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
                   <Loader2 className="w-16 h-16 text-primary animate-spin" />
