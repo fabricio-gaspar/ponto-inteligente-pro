@@ -95,27 +95,39 @@ export type PunchType = 'ENTRADA' | 'SAIDA' | 'INICIO_INTERVALO' | 'FIM_INTERVAL
 
 export interface Schedule {
   id: string;
+  numero: string;
   descricao: string;
   tipo: ScheduleType;
-  carga_diaria_minutos: number;
-  config: ScheduleConfig;
+  desativado: boolean;
+  config: ScheduleWeekConfig;
   created_at: string;
 }
 
 export type ScheduleType = 'SEMANAL' | 'CICLICO' | 'MENSAL';
 
-export interface ScheduleConfig {
-  dias_trabalho?: number[]; // 0-6 (Dom-Sáb)
-  ciclo?: { trabalho: number; folga: number }; // ex: 12x36
-  horarios?: DaySchedule[];
+export interface ScheduleWeekConfig {
+  dias: ScheduleDayConfig[];
 }
 
-export interface DaySchedule {
-  dia: number;
+export interface ScheduleDayConfig {
+  dia: number; // 0=Dom, 1=Seg, 2=Ter, 3=Qua, 4=Qui, 5=Sex, 6=Sab
   entrada1: string;
   saida1: string;
-  entrada2?: string;
-  saida2?: string;
+  entrada2: string;
+  saida2: string;
+  entrada3: string;
+  saida3: string;
+  tempo_mais_menos: string;
+  tolerancia_extra: number;
+  tolerancia_falta: number;
+  almoco_livre: boolean;
+  compensado: boolean;
+  neutro: boolean;
+  fechamento: string;
+  grupo_extra: string;
+  somar_t: boolean;
+  carga: string;
+  is_extra: boolean; // true = dia de hora extra (sábado/domingo típico)
 }
 
 export interface PointRow {

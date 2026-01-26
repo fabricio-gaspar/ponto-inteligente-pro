@@ -69,8 +69,20 @@ export default function CartaoPonto() {
     if (!selectedEmployee) return [];
 
     const schedule = getScheduleById(selectedEmployee.horario_id);
-    const cargaDiaria = schedule?.carga_diaria_minutos || 480;
-    const diasTrabalho = schedule?.config.dias_trabalho || [1, 2, 3, 4, 5];
+    // Calcular carga diária a partir da config de dias
+    const getDiasTrabalho = () => {
+      if (!schedule?.config.dias) return [1, 2, 3, 4, 5];
+      return schedule.config.dias.filter(d => !d.is_extra).map(d => d.dia);
+    };
+    const getCargaDiariaMinutos = () => {
+      if (!schedule?.config.dias) return 480;
+      const primeiroDiaTrabalho = schedule.config.dias.find(d => !d.is_extra);
+      if (!primeiroDiaTrabalho?.carga) return 480;
+      const [h, m] = primeiroDiaTrabalho.carga.split(':').map(Number);
+      return (h * 60) + (m || 0);
+    };
+    const cargaDiaria = getCargaDiariaMinutos();
+    const diasTrabalho = getDiasTrabalho();
 
     const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
