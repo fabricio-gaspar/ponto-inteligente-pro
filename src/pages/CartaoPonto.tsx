@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +20,8 @@ import {
   Users,
   Grid3X3,
   Pencil,
+  Trash2,
+  Monitor,
   Calendar as CalendarIcon,
 } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, parseISO } from 'date-fns';
@@ -45,6 +47,13 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
@@ -68,7 +77,7 @@ interface TimeCardRow {
   neutro: boolean;
   isFolga: boolean;
   refeicao: boolean;
-  // Editado
+  // Editado (manual = true)
   e1Edited: boolean;
   s1Edited: boolean;
   e2Edited: boolean;
@@ -83,6 +92,14 @@ interface TimeCardRow {
   ex100: string;
 }
 
+// Edição manual de horários
+interface ManualEdit {
+  dateObj: string;
+  field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3';
+  value: string;
+  isManual: boolean;
+}
+
 export default function CartaoPonto() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
@@ -92,6 +109,13 @@ export default function CartaoPonto() {
   const [showAssinatura, setShowAssinatura] = useState(false);
   const [assinaturaExistente, setAssinaturaExistente] = useState<{ hash: string; timestamp: string } | null>(null);
   const [numeroFolha, setNumeroFolha] = useState('72');
+  
+  // Estado para edições manuais (movido para o topo)
+  const [manualEdits, setManualEdits] = useState<ManualEdit[]>([]);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editingCell, setEditingCell] = useState<{ dateObj: string; field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3'; currentValue: string } | null>(null);
+  const [editValue, setEditValue] = useState('');
+  
   const { toast } = useToast();
 
   // Date range
@@ -330,27 +354,130 @@ export default function CartaoPonto() {
     });
   };
 
-  const renderTimeCell = (value: string, isEdited: boolean, isFolgaRow: boolean) => {
-    if (isFolgaRow) {
-      return (
-        <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1">
-          Folga
-        </td>
-      );
-    }
-    return (
-      <td className="border border-slate-200 text-center text-xs py-1 px-1 relative">
-        {value || ''}
-        {isEdited && value && (
-          <Pencil className="w-3 h-3 text-red-500 absolute right-1 top-1/2 -translate-y-1/2" />
-        )}
-      </td>
-    );
+  // Abre o dialog de edição
+  const openEditDialog = (dateObj: string, field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3', currentValue: string) => {
+    setEditingCell({ dateObj, field, currentValue });
+    setEditValue(currentValue);
+    setEditDialogOpen(true);
   };
+
+  // Salva a edição manual
+  const saveManualEdit = () => {
+    if (!editingCell) return;
+    
+    // Validar formato HH:MM
+    const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+    if (editValue && !timeRegex.test(editValue)) {
+      toast({
+        title: 'Formato inválido',
+        description: 'Use o formato HH:MM (ex: 08:00)',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setManualEdits(prev => {
+      const filtered = prev.filter(e => !(e.dateObj === editingCell.dateObj && e.field === editingCell.field));
+      if (editValue) {
+        return [...filtered, { dateObj: editingCell.dateObj, field: editingCell.field, value: editValue, isManual: true }];
+      }
+      return filtered;
+    });
+
+    toast({
+      title: 'Horário atualizado',
+      description: `Horário ${editValue || 'removido'} com sucesso.`,
+    });
+
+    setEditDialogOpen(false);
+    setEditingCell(null);
+    setEditValue('');
+  };
+
+  // Deleta um horário
+  const deleteTime = (dateObj: string, field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3') => {
+    setManualEdits(prev => {
+      const filtered = prev.filter(e => !(e.dateObj === dateObj && e.field === field));
+      return [...filtered, { dateObj, field, value: '', isManual: true }];
+    });
+    toast({
+      title: 'Horário excluído',
+      description: 'O horário foi removido.',
+    });
+  };
+
+  // Obtém o valor do horário considerando edições manuais
+  const getTimeValue = useCallback((dateObj: string, field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3', originalValue: string) => {
+    const edit = manualEdits.find(e => e.dateObj === dateObj && e.field === field);
+    return edit !== undefined ? edit.value : originalValue;
+  }, [manualEdits]);
+
+  // Verifica se o horário foi editado manualmente
+  const isManuallyEdited = useCallback((dateObj: string, field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3') => {
+    return manualEdits.some(e => e.dateObj === dateObj && e.field === field && e.isManual);
+  }, [manualEdits]);
 
   const formatDateLabel = (row: TimeCardRow) => {
     const dateFormatted = format(parseISO(row.dateObj), 'dd/MM/yyyy');
     return `${dateFormatted} - ${row.weekday}`;
+  };
+
+  // Renderiza célula de horário com ícone de edição/exclusão
+  const renderTimeCell = (
+    row: TimeCardRow, 
+    field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3', 
+    originalValue: string,
+    isFolgaCompleta: boolean
+  ) => {
+    if (isFolgaCompleta) {
+      return (
+        <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200">
+          Folga
+        </td>
+      );
+    }
+
+    const value = getTimeValue(row.dateObj, field, originalValue);
+    const isManual = isManuallyEdited(row.dateObj, field);
+    const hasValue = !!value;
+
+    return (
+      <td className="border border-slate-200 text-center py-1 px-1 group relative">
+        <div className="flex items-center justify-center gap-1">
+          {/* Ícone de batida automática (monitor) */}
+          {hasValue && !isManual && (
+            <Monitor className="w-3 h-3 text-sky-500" />
+          )}
+          
+          {/* Horário */}
+          <span 
+            className={cn(
+              "cursor-pointer hover:text-primary transition-colors",
+              hasValue ? "text-sky-600 font-medium" : "text-slate-400"
+            )}
+            onClick={() => openEditDialog(row.dateObj, field, value)}
+          >
+            {value || '--:--'}
+          </span>
+
+          {/* Ícone de edição manual (lápis vermelho) */}
+          {hasValue && isManual && (
+            <Pencil className="w-3 h-3 text-red-500" />
+          )}
+
+          {/* Botão de exclusão (aparece no hover) */}
+          {hasValue && (
+            <button
+              className="opacity-0 group-hover:opacity-100 transition-opacity ml-1"
+              onClick={() => deleteTime(row.dateObj, field)}
+              title="Excluir horário"
+            >
+              <Trash2 className="w-3 h-3 text-red-400 hover:text-red-600" />
+            </button>
+          )}
+        </div>
+      </td>
+    );
   };
 
   return (
@@ -518,77 +645,13 @@ export default function CartaoPonto() {
                       {formatDateLabel(row)}
                     </td>
                     
-                    {/* Entrada 1 */}
-                    {isFolgaCompleta ? (
-                      <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200">
-                        Folga
-                      </td>
-                    ) : (
-                      <td className="border border-slate-200 text-center py-1 px-1">
-                        <div className="flex items-center justify-center gap-1">
-                          <span>{row.e1 || ''}</span>
-                          <Checkbox className="h-3 w-3" />
-                        </div>
-                      </td>
-                    )}
-                    
-                    {/* Saída 1 */}
-                    {isFolgaCompleta ? (
-                      <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200">
-                        Folga
-                      </td>
-                    ) : (
-                      <td className="border border-slate-200 text-center py-1 px-1 relative">
-                        <div className="flex items-center justify-center gap-1">
-                          <span>{row.s1 || ''}</span>
-                          {row.s1Edited && row.s1 && (
-                            <Pencil className="w-3 h-3 text-red-500" />
-                          )}
-                          <Checkbox className="h-3 w-3" />
-                        </div>
-                      </td>
-                    )}
-                    
-                    {/* Entrada 2 */}
-                    {isFolgaCompleta ? (
-                      <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200">
-                        Folga
-                      </td>
-                    ) : (
-                      <td className="border border-slate-200 text-center py-1 px-1 relative">
-                        <div className="flex items-center justify-center gap-1">
-                          <span>{row.e2 || ''}</span>
-                          {row.e2Edited && row.e2 && (
-                            <Pencil className="w-3 h-3 text-red-500" />
-                          )}
-                          <Checkbox className="h-3 w-3" />
-                        </div>
-                      </td>
-                    )}
-                    
-                    {/* Saída 2 */}
-                    {isFolgaCompleta ? (
-                      <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200">
-                        Folga
-                      </td>
-                    ) : (
-                      <td className="border border-slate-200 text-center py-1 px-1">
-                        <div className="flex items-center justify-center gap-1">
-                          <span>{row.s2 || ''}</span>
-                          <Checkbox className="h-3 w-3" />
-                        </div>
-                      </td>
-                    )}
-                    
-                    {/* Entrada 3 */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
-                      {row.e3 || ''}
-                    </td>
-                    
-                    {/* Saída 3 */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
-                      {row.s3 || ''}
-                    </td>
+                    {/* Entrada 1 - Saída 3 usando renderTimeCell */}
+                    {renderTimeCell(row, 'e1', row.e1, isFolgaCompleta)}
+                    {renderTimeCell(row, 's1', row.s1, isFolgaCompleta)}
+                    {renderTimeCell(row, 'e2', row.e2, isFolgaCompleta)}
+                    {renderTimeCell(row, 's2', row.s2, isFolgaCompleta)}
+                    {renderTimeCell(row, 'e3', row.e3, false)}
+                    {renderTimeCell(row, 's3', row.s3, false)}
                     
                     {/* Ajuste */}
                     <td className="border border-slate-200 text-center py-1 px-1">
@@ -663,6 +726,41 @@ export default function CartaoPonto() {
         espelhoData={JSON.stringify({ rows: gridRows, summary })}
         onSign={handleSign}
       />
+
+      {/* Dialog de Edição Manual de Horário */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="sm:max-w-[320px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="w-4 h-4" />
+              Editar Horário
+            </DialogTitle>
+          </DialogHeader>
+          <div className="py-4">
+            <label className="text-sm font-medium text-slate-700 mb-2 block">
+              Horário (HH:MM)
+            </label>
+            <Input
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              placeholder="08:00"
+              className="text-center text-lg font-mono"
+              maxLength={5}
+            />
+            <p className="text-xs text-muted-foreground mt-2">
+              Deixe em branco para remover o horário
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={saveManualEdit}>
+              Salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }
