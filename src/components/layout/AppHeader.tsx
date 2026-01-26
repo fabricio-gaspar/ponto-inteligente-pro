@@ -57,7 +57,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
   };
 
   return (
-    <header className="h-16 bg-card border-b border-border flex items-center justify-between px-4 sticky top-0 z-40">
+    <header className="h-14 bg-card border-b border-border flex items-center justify-between px-4 sticky top-0 z-40">
       {/* Left section */}
       <div className="flex items-center gap-4">
         {showMenuButton && (
