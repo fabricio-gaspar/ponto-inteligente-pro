@@ -2,15 +2,32 @@
 
 export interface Employee {
   id: string;
+  // DADOS DE IDENTIFICAÇÃO
   nome: string;
   cpf: string;
-  matricula: string;
+  numero_folha?: string;
+  pis_pasep?: string;
+  numero_identificador?: string;
+  foto_base64?: string;
+  
+  // DADOS GENÉRICOS
   empresa_id: string;
   horario_id: string;
+  funcao?: string;
   departamento?: string;
-  foto_base64?: string;
+  estrutura?: string;
+  data_admissao?: string;
+  data_demissao?: string;
+  motivo_demissao?: string;
+  ctps?: string;
+  observacoes?: string;
+  
+  // DADOS ADICIONAIS
+  matricula: string;
   facial_enabled: boolean;
   ativo: boolean;
+  
+  // Metadados
   created_at: string;
   updated_at: string;
 }

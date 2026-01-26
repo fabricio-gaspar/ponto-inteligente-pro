@@ -128,6 +128,32 @@ export const getSchedules = (): Schedule[] => {
   return getStorage<Schedule>(STORAGE_KEYS.SCHEDULES);
 };
 
+// ============= DEPARTAMENTOS =============
+
+export const getDepartamentos = (): string[] => {
+  const employees = getEmployees();
+  const deptSet = new Set<string>();
+  employees.forEach(e => {
+    if (e.departamento) deptSet.add(e.departamento);
+  });
+  // Adiciona departamentos padrão
+  ['Administrativo', 'Financeiro', 'Operacional', 'RH', 'TI', 'Comercial'].forEach(d => deptSet.add(d));
+  return Array.from(deptSet).sort();
+};
+
+// ============= FUNÇÕES =============
+
+export const getFuncoes = (): string[] => {
+  const employees = getEmployees();
+  const funcSet = new Set<string>();
+  employees.forEach(e => {
+    if (e.funcao) funcSet.add(e.funcao);
+  });
+  // Adiciona funções padrão
+  ['Analista', 'Assistente', 'Coordenador', 'Diretor', 'Gerente', 'Operador', 'Supervisor', 'Técnico'].forEach(f => funcSet.add(f));
+  return Array.from(funcSet).sort();
+};
+
 export const getScheduleById = (id: string): Schedule | undefined => {
   return getSchedules().find(s => s.id === id);
 };

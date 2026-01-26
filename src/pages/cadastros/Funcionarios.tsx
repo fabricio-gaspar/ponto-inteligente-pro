@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,50 +13,29 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Users, Plus, Search, Pencil, Trash2, Camera } from 'lucide-react';
 import {
   getEmployees,
-  createEmployee,
+  deleteEmployee,
   getCompanies,
-  getSchedules,
 } from '@/services/databaseService';
-import { Employee, Company, Schedule } from '@/types';
+import { Employee, Company } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 
 export default function Funcionarios() {
+  const navigate = useNavigate();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [formData, setFormData] = useState({
-    nome: '',
-    cpf: '',
-    matricula: '',
-    empresa_id: '',
-    horario_id: '',
-    departamento: '',
-    facial_enabled: true,
-    ativo: true,
-  });
   const { toast } = useToast();
 
   useEffect(() => {
@@ -65,36 +45,21 @@ export default function Funcionarios() {
   const loadData = () => {
     setEmployees(getEmployees());
     setCompanies(getCompanies());
-    setSchedules(getSchedules());
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      createEmployee(formData);
+  const handleDelete = (id: string) => {
+    if (window.confirm('Tem certeza que deseja excluir este funcionário?')) {
+      deleteEmployee(id);
       toast({
-        title: 'Funcionário cadastrado',
-        description: 'O funcionário foi cadastrado com sucesso.',
-      });
-      setIsDialogOpen(false);
-      setFormData({
-        nome: '',
-        cpf: '',
-        matricula: '',
-        empresa_id: '',
-        horario_id: '',
-        departamento: '',
-        facial_enabled: true,
-        ativo: true,
+        title: 'Funcionário excluído',
+        description: 'O funcionário foi removido com sucesso.',
       });
       loadData();
-    } catch (error) {
-      toast({
-        title: 'Erro',
-        description: 'Não foi possível cadastrar o funcionário.',
-        variant: 'destructive',
-      });
     }
+  };
+
+  const getCompanyName = (id: string) => {
+    return companies.find((c) => c.id === id)?.nome || '-';
   };
 
   const getInitials = (name: string) => {
@@ -128,137 +93,10 @@ export default function Funcionarios() {
               Gerencie os funcionários cadastrados no sistema
             </p>
           </div>
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="w-4 h-4 mr-2" />
-                Novo Funcionário
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-lg">
-              <DialogHeader>
-                <DialogTitle>Cadastrar Funcionário</DialogTitle>
-              </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="col-span-2 space-y-2">
-                    <Label htmlFor="nome">Nome Completo</Label>
-                    <Input
-                      id="nome"
-                      value={formData.nome}
-                      onChange={(e) =>
-                        setFormData({ ...formData, nome: e.target.value })
-                      }
-                      placeholder="Nome do funcionário"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="cpf">CPF</Label>
-                    <Input
-                      id="cpf"
-                      value={formData.cpf}
-                      onChange={(e) =>
-                        setFormData({ ...formData, cpf: e.target.value })
-                      }
-                      placeholder="000.000.000-00"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="matricula">Matrícula</Label>
-                    <Input
-                      id="matricula"
-                      value={formData.matricula}
-                      onChange={(e) =>
-                        setFormData({ ...formData, matricula: e.target.value })
-                      }
-                      placeholder="Número da matrícula"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="empresa">Empresa</Label>
-                    <Select
-                      value={formData.empresa_id}
-                      onValueChange={(value) =>
-                        setFormData({ ...formData, empresa_id: value })
-                      }
-                    >
-                      <SelectTrigger id="empresa">
-                        <SelectValue placeholder="Selecione..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {companies.map((c) => (
-                          <SelectItem key={c.id} value={c.id}>
-                            {c.nome}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="horario">Horário</Label>
-                    <Select
-                      value={formData.horario_id}
-                      onValueChange={(value) =>
-                        setFormData({ ...formData, horario_id: value })
-                      }
-                    >
-                      <SelectTrigger id="horario">
-                        <SelectValue placeholder="Selecione..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {schedules.map((s) => (
-                          <SelectItem key={s.id} value={s.id}>
-                            {s.descricao}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="col-span-2 space-y-2">
-                    <Label htmlFor="departamento">Departamento</Label>
-                    <Input
-                      id="departamento"
-                      value={formData.departamento}
-                      onChange={(e) =>
-                        setFormData({ ...formData, departamento: e.target.value })
-                      }
-                      placeholder="Departamento ou setor"
-                    />
-                  </div>
-                </div>
-                <div className="border-t pt-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <Label htmlFor="facial">Biometria Facial</Label>
-                      <p className="text-sm text-muted-foreground">
-                        Permitir registro de ponto por reconhecimento facial
-                      </p>
-                    </div>
-                    <Switch
-                      id="facial"
-                      checked={formData.facial_enabled}
-                      onCheckedChange={(checked) =>
-                        setFormData({ ...formData, facial_enabled: checked })
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2 pt-4">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsDialogOpen(false)}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button type="submit">Salvar</Button>
-                </div>
-              </form>
-            </DialogContent>
-          </Dialog>
+          <Button onClick={() => navigate('/cadastros/funcionarios/novo')}>
+            <Plus className="w-4 h-4 mr-2" />
+            Novo Funcionário
+          </Button>
         </div>
 
         <Card>
@@ -292,6 +130,7 @@ export default function Funcionarios() {
                   <TableHead>Funcionário</TableHead>
                   <TableHead>Matrícula</TableHead>
                   <TableHead>CPF</TableHead>
+                  <TableHead>Empresa</TableHead>
                   <TableHead>Departamento</TableHead>
                   <TableHead>Biometria</TableHead>
                   <TableHead>Status</TableHead>
@@ -302,7 +141,7 @@ export default function Funcionarios() {
                 {filteredEmployees.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={7}
+                      colSpan={8}
                       className="text-center text-muted-foreground py-8"
                     >
                       <Users className="w-12 h-12 mx-auto mb-2 opacity-20" />
@@ -325,10 +164,11 @@ export default function Funcionarios() {
                       </TableCell>
                       <TableCell>{emp.matricula}</TableCell>
                       <TableCell>{emp.cpf}</TableCell>
+                      <TableCell>{getCompanyName(emp.empresa_id)}</TableCell>
                       <TableCell>{emp.departamento || '-'}</TableCell>
                       <TableCell>
                         {emp.facial_enabled ? (
-                          <Badge variant="outline" className="text-green-600 border-green-200">
+                          <Badge variant="outline" className="text-primary border-primary/30">
                             <Camera className="w-3 h-3 mr-1" />
                             Ativo
                           </Badge>
@@ -340,7 +180,7 @@ export default function Funcionarios() {
                       </TableCell>
                       <TableCell>
                         {emp.ativo ? (
-                          <Badge className="bg-green-100 text-green-700 hover:bg-green-100">
+                          <Badge className="bg-primary/10 text-primary hover:bg-primary/20">
                             Ativo
                           </Badge>
                         ) : (
@@ -349,10 +189,20 @@ export default function Funcionarios() {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="icon">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() =>
+                              navigate(`/cadastros/funcionarios/${emp.id}`)
+                            }
+                          >
                             <Pencil className="w-4 h-4" />
                           </Button>
-                          <Button variant="ghost" size="icon">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDelete(emp.id)}
+                          >
                             <Trash2 className="w-4 h-4 text-destructive" />
                           </Button>
                         </div>

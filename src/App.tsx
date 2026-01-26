@@ -9,6 +9,7 @@ import NotFound from "./pages/NotFound";
 import Empresas from "./pages/cadastros/Empresas";
 import EmpresaForm from "./pages/cadastros/EmpresaForm";
 import Funcionarios from "./pages/cadastros/Funcionarios";
+import FuncionarioForm from "./pages/cadastros/FuncionarioForm";
 import Horarios from "./pages/cadastros/Horarios";
 import Departamentos from "./pages/cadastros/Departamentos";
 import Feriados from "./pages/cadastros/Feriados";
@@ -40,7 +41,9 @@ const App = () => (
           <Route path="/cadastros/empresas" element={<Empresas />} />
           <Route path="/cadastros/empresas/nova" element={<EmpresaForm />} />
           <Route path="/cadastros/empresas/:id" element={<EmpresaForm />} />
-          <Route path="/cadastros/funcionarios" element={<Funcionarios />} />
+<Route path="/cadastros/funcionarios" element={<Funcionarios />} />
+          <Route path="/cadastros/funcionarios/novo" element={<FuncionarioForm />} />
+          <Route path="/cadastros/funcionarios/:id" element={<FuncionarioForm />} />
           <Route path="/cadastros/horarios" element={<Horarios />} />
           <Route path="/cadastros/departamentos" element={<Departamentos />} />
           <Route path="/cadastros/feriados" element={<Feriados />} />
