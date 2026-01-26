@@ -1,0 +1,748 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { AppLayout } from '@/components/layout';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { Settings, Plus, CalendarIcon, User, Table2 } from 'lucide-react';
+import {
+  getEmployeeById,
+  createEmployee,
+  updateEmployee,
+  getCompanies,
+  getSchedules,
+  getDepartamentos,
+  getFuncoes,
+} from '@/services/databaseService';
+import { Employee, Company, Schedule } from '@/types';
+import { useToast } from '@/hooks/use-toast';
+import { format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+import { cn } from '@/lib/utils';
+
+// Máscaras
+const formatCPF = (value: string) => {
+  const digits = value.replace(/\D/g, '').slice(0, 11);
+  return digits
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+};
+
+export default function FuncionarioForm() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const isEditing = Boolean(id);
+
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [departamentos, setDepartamentos] = useState<string[]>([]);
+  const [funcoes, setFuncoes] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState('dados-genericos');
+
+  const [formData, setFormData] = useState({
+    // Dados de Identificação
+    nome: '',
+    cpf: '',
+    numero_folha: '',
+    pis_pasep: '',
+    numero_identificador: '',
+    data_alteracao: '',
+    foto_base64: '',
+    // Dados Genéricos
+    empresa_id: '',
+    horario_id: '',
+    funcao: '',
+    departamento: '',
+    estrutura: '',
+    data_admissao: undefined as Date | undefined,
+    data_demissao: undefined as Date | undefined,
+    motivo_demissao: '',
+    ctps: '',
+    observacoes: '',
+    // Dados Adicionais
+    matricula: '',
+    facial_enabled: true,
+    ativo: true,
+  });
+
+  useEffect(() => {
+    loadRelatedData();
+    if (id) {
+      loadEmployee(id);
+    }
+  }, [id]);
+
+  const loadRelatedData = () => {
+    setCompanies(getCompanies());
+    setSchedules(getSchedules());
+    setDepartamentos(getDepartamentos());
+    setFuncoes(getFuncoes());
+  };
+
+  const loadEmployee = (employeeId: string) => {
+    const employee = getEmployeeById(employeeId);
+    if (employee) {
+      setFormData({
+        nome: employee.nome,
+        cpf: employee.cpf,
+        numero_folha: employee.numero_folha || '',
+        pis_pasep: employee.pis_pasep || '',
+        numero_identificador: employee.numero_identificador || '',
+        data_alteracao: employee.updated_at
+          ? format(new Date(employee.updated_at), "dd/MM/yyyy HH:mm:ss")
+          : '',
+        foto_base64: employee.foto_base64 || '',
+        empresa_id: employee.empresa_id,
+        horario_id: employee.horario_id,
+        funcao: employee.funcao || '',
+        departamento: employee.departamento || '',
+        estrutura: employee.estrutura || '',
+        data_admissao: employee.data_admissao
+          ? new Date(employee.data_admissao)
+          : undefined,
+        data_demissao: employee.data_demissao
+          ? new Date(employee.data_demissao)
+          : undefined,
+        motivo_demissao: employee.motivo_demissao || '',
+        ctps: employee.ctps || '',
+        observacoes: employee.observacoes || '',
+        matricula: employee.matricula,
+        facial_enabled: employee.facial_enabled,
+        ativo: employee.ativo,
+      });
+    }
+  };
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        toast({
+          title: 'Erro',
+          description: 'A foto deve ter no máximo 2MB.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setFormData({ ...formData, foto_base64: reader.result as string });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const generatePIS = () => {
+    // Gera um número PIS/PASEP aleatório válido
+    const base = Math.floor(Math.random() * 10000000000)
+      .toString()
+      .padStart(10, '0');
+    const weights = [3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    let sum = 0;
+    for (let i = 0; i < 10; i++) {
+      sum += parseInt(base[i]) * weights[i];
+    }
+    const remainder = sum % 11;
+    const digit = remainder < 2 ? 0 : 11 - remainder;
+    const pis = base + digit;
+    setFormData({ ...formData, pis_pasep: pis });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!formData.nome || !formData.cpf || !formData.numero_folha) {
+      toast({
+        title: 'Campos obrigatórios',
+        description: 'Preencha todos os campos obrigatórios.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (!formData.empresa_id || !formData.horario_id) {
+      toast({
+        title: 'Campos obrigatórios',
+        description: 'Selecione a empresa e o horário.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    try {
+      const employeeData = {
+        nome: formData.nome,
+        cpf: formData.cpf,
+        numero_folha: formData.numero_folha,
+        pis_pasep: formData.pis_pasep,
+        numero_identificador: formData.numero_identificador,
+        foto_base64: formData.foto_base64,
+        empresa_id: formData.empresa_id,
+        horario_id: formData.horario_id,
+        funcao: formData.funcao,
+        departamento: formData.departamento,
+        estrutura: formData.estrutura,
+        data_admissao: formData.data_admissao?.toISOString(),
+        data_demissao: formData.data_demissao?.toISOString(),
+        motivo_demissao: formData.motivo_demissao,
+        ctps: formData.ctps,
+        observacoes: formData.observacoes,
+        matricula: formData.matricula || formData.numero_folha,
+        facial_enabled: formData.facial_enabled,
+        ativo: formData.ativo,
+      };
+
+      if (isEditing && id) {
+        updateEmployee(id, employeeData);
+        toast({
+          title: 'Funcionário atualizado',
+          description: 'Os dados foram salvos com sucesso.',
+        });
+      } else {
+        createEmployee(employeeData);
+        toast({
+          title: 'Funcionário cadastrado',
+          description: 'O funcionário foi cadastrado com sucesso.',
+        });
+      }
+      navigate('/cadastros/funcionarios');
+    } catch (error) {
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível salvar os dados.',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  return (
+    <AppLayout>
+      <div className="max-w-5xl mx-auto">
+        {/* Header */}
+        <div className="flex items-center gap-3 mb-6 pb-4 border-b">
+          <Settings className="w-6 h-6 text-primary" />
+          <h1 className="text-xl font-semibold text-foreground uppercase tracking-wide">
+            Funcionário
+          </h1>
+        </div>
+
+        <form onSubmit={handleSubmit}>
+          {/* DADOS DE IDENTIFICAÇÃO */}
+          <div className="bg-card border rounded-lg p-6 mb-4">
+            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-6 pb-2 border-b">
+              Dados de Identificação
+            </h2>
+
+            <div className="relative">
+              {/* Foto - Canto direito */}
+              <div className="absolute top-0 right-0">
+                <div
+                  className="w-[130px] h-[160px] border-2 border-dashed border-muted-foreground/30 rounded-lg flex items-center justify-center bg-muted/30 cursor-pointer hover:border-primary/50 transition-colors overflow-hidden"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {formData.foto_base64 ? (
+                    <img
+                      src={formData.foto_base64}
+                      alt="Foto"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <User className="w-16 h-16 text-muted-foreground/40" />
+                  )}
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handlePhotoUpload}
+                />
+              </div>
+
+              {/* Campos - Grid 2 colunas */}
+              <div className="grid grid-cols-[160px_1fr] gap-y-3 gap-x-4 items-center max-w-[calc(100%-160px)]">
+                <Label className="text-right text-sm">
+                  Nome <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  value={formData.nome}
+                  onChange={(e) =>
+                    setFormData({ ...formData, nome: e.target.value })
+                  }
+                  className="h-9"
+                  placeholder="Nome completo do funcionário"
+                />
+
+                <Label className="text-right text-sm">
+                  CPF <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  value={formData.cpf}
+                  onChange={(e) =>
+                    setFormData({ ...formData, cpf: formatCPF(e.target.value) })
+                  }
+                  className="h-9 max-w-[180px]"
+                  placeholder="000.000.000-00"
+                />
+
+                <Label className="text-right text-sm">
+                  Nº Folha <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  value={formData.numero_folha}
+                  onChange={(e) =>
+                    setFormData({ ...formData, numero_folha: e.target.value })
+                  }
+                  className="h-9 max-w-[120px]"
+                  placeholder="001"
+                />
+
+                <Label className="text-right text-sm">Nº PIS/PASEP</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={formData.pis_pasep}
+                    onChange={(e) =>
+                      setFormData({ ...formData, pis_pasep: e.target.value })
+                    }
+                    className="h-9 max-w-[180px]"
+                    placeholder="00000000000"
+                  />
+                  <button
+                    type="button"
+                    onClick={generatePIS}
+                    className="text-sm text-primary hover:underline whitespace-nowrap"
+                  >
+                    Sugerir Nº PIS/PASEP
+                  </button>
+                </div>
+
+                <Label className="text-right text-sm">Nº Identificador</Label>
+                <Input
+                  value={formData.numero_identificador}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      numero_identificador: e.target.value,
+                    })
+                  }
+                  className="h-9 max-w-[120px]"
+                />
+
+                <Label className="text-right text-sm">Data Alteração</Label>
+                <Input
+                  value={formData.data_alteracao}
+                  readOnly
+                  disabled
+                  className="h-9 max-w-[200px] bg-muted/50"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* ABAS */}
+          <div className="bg-card border rounded-lg overflow-hidden">
+            <Tabs value={activeTab} onValueChange={setActiveTab}>
+              <TabsList className="w-full justify-start rounded-none border-b bg-muted/30 h-auto p-0">
+                <TabsTrigger
+                  value="dados-genericos"
+                  className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-3 text-sm"
+                >
+                  DADOS GENÉRICOS
+                </TabsTrigger>
+                <TabsTrigger
+                  value="dados-adicionais"
+                  className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-3 text-sm"
+                >
+                  DADOS ADICIONAIS
+                </TabsTrigger>
+                <TabsTrigger
+                  value="biometrias"
+                  className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-3 text-sm"
+                >
+                  BIOMETRIAS
+                </TabsTrigger>
+                <TabsTrigger
+                  value="central"
+                  className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-3 text-sm"
+                >
+                  CENTRAL DO FUNCIONÁRIO
+                </TabsTrigger>
+                <TabsTrigger
+                  value="equipamentos"
+                  className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-3 text-sm"
+                >
+                  EQUIPAMENTOS
+                </TabsTrigger>
+                <TabsTrigger
+                  value="afastamentos"
+                  className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-3 text-sm"
+                >
+                  AFASTAMENTOS
+                </TabsTrigger>
+                <TabsTrigger
+                  value="arquivos"
+                  className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-3 text-sm"
+                >
+                  ARQUIVOS
+                </TabsTrigger>
+              </TabsList>
+
+              {/* ABA DADOS GENÉRICOS */}
+              <TabsContent value="dados-genericos" className="p-6 mt-0">
+                <div className="grid grid-cols-[160px_1fr] gap-y-3 gap-x-4 items-center max-w-2xl">
+                  <Label className="text-right text-sm">
+                    Empresa <span className="text-destructive">*</span>
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={formData.empresa_id}
+                      onValueChange={(value) =>
+                        setFormData({ ...formData, empresa_id: value })
+                      }
+                    >
+                      <SelectTrigger className="h-9 flex-1">
+                        <SelectValue placeholder="Selecione..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {companies.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.nome}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-9 w-9 shrink-0"
+                      onClick={() => navigate('/cadastros/empresas/nova')}
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+
+                  <Label className="text-right text-sm">
+                    Horário <span className="text-destructive">*</span>
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={formData.horario_id}
+                      onValueChange={(value) =>
+                        setFormData({ ...formData, horario_id: value })
+                      }
+                    >
+                      <SelectTrigger className="h-9 flex-1">
+                        <SelectValue placeholder="Selecione..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {schedules.map((s) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.descricao}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-9 w-9 shrink-0"
+                      onClick={() => navigate('/cadastros/horarios')}
+                    >
+                      <Table2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+
+                  <Label className="text-right text-sm">
+                    Função <span className="text-destructive">*</span>
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={formData.funcao}
+                      onValueChange={(value) =>
+                        setFormData({ ...formData, funcao: value })
+                      }
+                    >
+                      <SelectTrigger className="h-9 flex-1">
+                        <SelectValue placeholder="Selecione..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {funcoes.map((f) => (
+                          <SelectItem key={f} value={f}>
+                            {f}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-9 w-9 shrink-0"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+
+                  <Label className="text-right text-sm">
+                    Departamento <span className="text-destructive">*</span>
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={formData.departamento}
+                      onValueChange={(value) =>
+                        setFormData({ ...formData, departamento: value })
+                      }
+                    >
+                      <SelectTrigger className="h-9 flex-1">
+                        <SelectValue placeholder="Selecione..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {departamentos.map((d) => (
+                          <SelectItem key={d} value={d}>
+                            {d}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-9 w-9 shrink-0"
+                      onClick={() => navigate('/cadastros/departamentos')}
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+
+                  <Label className="text-right text-sm">Estrutura</Label>
+                  <Select
+                    value={formData.estrutura}
+                    onValueChange={(value) =>
+                      setFormData({ ...formData, estrutura: value })
+                    }
+                  >
+                    <SelectTrigger className="h-9 max-w-xs">
+                      <SelectValue placeholder="Selecione..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="matriz">Matriz</SelectItem>
+                      <SelectItem value="filial">Filial</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  <Label className="text-right text-sm">
+                    Admissão <span className="text-destructive">*</span>
+                  </Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className={cn(
+                          'h-9 max-w-[180px] justify-start text-left font-normal',
+                          !formData.data_admissao && 'text-muted-foreground'
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {formData.data_admissao
+                          ? format(formData.data_admissao, 'dd/MM/yyyy')
+                          : 'Selecione...'}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={formData.data_admissao}
+                        onSelect={(date) =>
+                          setFormData({ ...formData, data_admissao: date })
+                        }
+                        locale={ptBR}
+                        className="pointer-events-auto"
+                      />
+                    </PopoverContent>
+                  </Popover>
+
+                  <Label className="text-right text-sm">Demissão</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className={cn(
+                          'h-9 max-w-[180px] justify-start text-left font-normal',
+                          !formData.data_demissao && 'text-muted-foreground'
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {formData.data_demissao
+                          ? format(formData.data_demissao, 'dd/MM/yyyy')
+                          : 'Selecione...'}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={formData.data_demissao}
+                        onSelect={(date) =>
+                          setFormData({ ...formData, data_demissao: date })
+                        }
+                        locale={ptBR}
+                        className="pointer-events-auto"
+                      />
+                    </PopoverContent>
+                  </Popover>
+
+                  <Label className="text-right text-sm">Motivo de Demissão</Label>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={formData.motivo_demissao}
+                      onValueChange={(value) =>
+                        setFormData({ ...formData, motivo_demissao: value })
+                      }
+                      disabled={!formData.data_demissao}
+                    >
+                      <SelectTrigger
+                        className={cn(
+                          'h-9 flex-1 max-w-xs',
+                          !formData.data_demissao && 'bg-muted/50'
+                        )}
+                      >
+                        <SelectValue placeholder="Selecione..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="pedido">Pedido de demissão</SelectItem>
+                        <SelectItem value="justa_causa">Justa causa</SelectItem>
+                        <SelectItem value="sem_justa_causa">
+                          Sem justa causa
+                        </SelectItem>
+                        <SelectItem value="acordo">Acordo mútuo</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-9 w-9 shrink-0"
+                      disabled={!formData.data_demissao}
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+
+                  <Label className="text-right text-sm">CTPS</Label>
+                  <Input
+                    value={formData.ctps}
+                    onChange={(e) =>
+                      setFormData({ ...formData, ctps: e.target.value })
+                    }
+                    className="h-9 max-w-xs"
+                    placeholder="Número da CTPS"
+                  />
+
+                  <Label className="text-right text-sm self-start pt-2">
+                    Observações
+                  </Label>
+                  <Textarea
+                    value={formData.observacoes}
+                    onChange={(e) =>
+                      setFormData({ ...formData, observacoes: e.target.value })
+                    }
+                    className="min-h-[80px]"
+                    placeholder="Observações adicionais..."
+                  />
+                </div>
+              </TabsContent>
+
+              {/* ABA DADOS ADICIONAIS */}
+              <TabsContent value="dados-adicionais" className="p-6 mt-0">
+                <div className="grid grid-cols-[160px_1fr] gap-y-3 gap-x-4 items-center max-w-2xl">
+                  <Label className="text-right text-sm">Matrícula</Label>
+                  <Input
+                    value={formData.matricula}
+                    onChange={(e) =>
+                      setFormData({ ...formData, matricula: e.target.value })
+                    }
+                    className="h-9 max-w-[180px]"
+                    placeholder="Número da matrícula"
+                  />
+                </div>
+              </TabsContent>
+
+              {/* ABA BIOMETRIAS */}
+              <TabsContent value="biometrias" className="p-6 mt-0">
+                <div className="text-center py-12 text-muted-foreground">
+                  <User className="w-12 h-12 mx-auto mb-4 opacity-30" />
+                  <p>Nenhuma biometria cadastrada.</p>
+                  <p className="text-sm">
+                    Utilize o quiosque de ponto para cadastrar a biometria facial.
+                  </p>
+                </div>
+              </TabsContent>
+
+              {/* ABAS PLACEHOLDER */}
+              <TabsContent value="central" className="p-6 mt-0">
+                <div className="text-center py-12 text-muted-foreground">
+                  <p>Central do funcionário - Em desenvolvimento</p>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="equipamentos" className="p-6 mt-0">
+                <div className="text-center py-12 text-muted-foreground">
+                  <p>Equipamentos - Em desenvolvimento</p>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="afastamentos" className="p-6 mt-0">
+                <div className="text-center py-12 text-muted-foreground">
+                  <p>Afastamentos - Em desenvolvimento</p>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="arquivos" className="p-6 mt-0">
+                <div className="text-center py-12 text-muted-foreground">
+                  <p>Arquivos - Em desenvolvimento</p>
+                </div>
+              </TabsContent>
+            </Tabs>
+          </div>
+
+          {/* Footer */}
+          <div className="flex items-center justify-between mt-6 pt-4 border-t">
+            <p className="text-sm text-destructive">* Preenchimento obrigatório</p>
+            <div className="flex gap-3">
+              <Button type="submit" className="px-8">
+                Salvar
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate('/cadastros/funcionarios')}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </AppLayout>
+  );
+}
