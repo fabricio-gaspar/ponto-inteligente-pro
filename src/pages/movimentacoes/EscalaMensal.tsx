@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
   SelectContent,
@@ -14,53 +16,108 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import { Badge } from '@/components/ui/badge';
-import { ChevronLeft, ChevronRight, Calendar, Printer, Download, Copy } from 'lucide-react';
-import { format } from 'date-fns';
+import { Calendar, Printer, FileSpreadsheet, Copy, Plus, Minus, Pencil, RefreshCw } from 'lucide-react';
+import { format, getDaysInMonth, getDay, startOfMonth, addDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import {
   getEmployees,
   getSchedules,
-  getScheduleById,
+  getCompanies,
   getEscalaMensal,
   createEscalaMensal,
   updateEscalaMensal,
 } from '@/services/databaseService';
-import { Employee, Schedule, EscalaMensal as EscalaMensalType, TipoDia, isScheduleMonthlyConfig } from '@/types';
+import { Employee, Schedule, Company, EscalaMensal as EscalaMensalType, TipoDia, isScheduleMonthlyConfig } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
+const DIAS_SEMANA_ABREV = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const MESES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
 export default function EscalaMensal() {
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [startDate, setStartDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  });
+  const [endDate, setEndDate] = useState(() => {
+    const now = new Date();
+    const lastDay = getDaysInMonth(now);
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${lastDay}`;
+  });
+  
+  const [selectedCompany, setSelectedCompany] = useState<string>('all');
+  const [selectedDepartment, setSelectedDepartment] = useState<string>('all');
+  
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [escalas, setEscalas] = useState<Map<string, EscalaMensalType>>(new Map());
+  const [tiposDiaGlobal, setTiposDiaGlobal] = useState<TipoDia[]>([]);
+  
   const { toast } = useToast();
 
-  const ano = currentDate.getFullYear();
-  const mes = currentDate.getMonth() + 1;
+  // Parse dates
+  const parsedStart = useMemo(() => new Date(startDate + 'T00:00:00'), [startDate]);
+  const parsedEnd = useMemo(() => new Date(endDate + 'T00:00:00'), [endDate]);
+  const ano = parsedStart.getFullYear();
+  const mes = parsedStart.getMonth() + 1;
+
+  // Generate days for the grid
+  const daysInGrid = useMemo(() => {
+    const days: { date: Date; dayNum: number; weekday: string; isSunday: boolean }[] = [];
+    const daysCount = getDaysInMonth(parsedStart);
+    const monthStart = startOfMonth(parsedStart);
+    
+    for (let i = 0; i < daysCount; i++) {
+      const date = addDays(monthStart, i);
+      const weekdayIndex = getDay(date);
+      days.push({
+        date,
+        dayNum: i + 1,
+        weekday: DIAS_SEMANA_ABREV[weekdayIndex],
+        isSunday: weekdayIndex === 0,
+      });
+    }
+    return days;
+  }, [parsedStart]);
 
   useEffect(() => {
     loadData();
   }, [ano, mes]);
 
   const loadData = () => {
+    const allCompanies = getCompanies();
     const allEmployees = getEmployees();
     const allSchedules = getSchedules();
     
-    // Filtrar apenas funcionários com horários mensais
-    const monthlyScheduleIds = allSchedules
-      .filter(s => s.tipo === 'MENSAL')
-      .map(s => s.id);
+    setCompanies(allCompanies);
     
+    // Filtrar apenas horários mensais
+    const monthlySchedules = allSchedules.filter(s => s.tipo === 'MENSAL');
+    const monthlyScheduleIds = monthlySchedules.map(s => s.id);
+    
+    // Coletar todos os tipos de dia de todos os horários mensais
+    const allTiposDia: TipoDia[] = [];
+    monthlySchedules.forEach(s => {
+      if (isScheduleMonthlyConfig(s.config)) {
+        s.config.tipos_dia.forEach(t => {
+          if (!allTiposDia.find(x => x.id === t.id)) {
+            allTiposDia.push(t);
+          }
+        });
+      }
+    });
+    setTiposDiaGlobal(allTiposDia);
+    
+    // Filtrar funcionários com horários mensais
     const employeesWithMonthly = allEmployees.filter(
       e => monthlyScheduleIds.includes(e.horario_id) && e.ativo
     );
     
     setEmployees(employeesWithMonthly);
-    setSchedules(allSchedules.filter(s => s.tipo === 'MENSAL'));
+    setSchedules(monthlySchedules);
     
-    // Carregar escalas mensais
+    // Carregar escalas
     const escalaMap = new Map<string, EscalaMensalType>();
     employeesWithMonthly.forEach(emp => {
       const escala = getEscalaMensal(emp.id, ano, mes);
@@ -69,22 +126,6 @@ export default function EscalaMensal() {
       }
     });
     setEscalas(escalaMap);
-  };
-
-  const goToPreviousMonth = () => {
-    setCurrentDate(prev => {
-      const newDate = new Date(prev);
-      newDate.setMonth(newDate.getMonth() - 1);
-      return newDate;
-    });
-  };
-
-  const goToNextMonth = () => {
-    setCurrentDate(prev => {
-      const newDate = new Date(prev);
-      newDate.setMonth(newDate.getMonth() + 1);
-      return newDate;
-    });
   };
 
   const getScheduleForEmployee = (emp: Employee): Schedule | undefined => {
@@ -114,13 +155,15 @@ export default function EscalaMensal() {
   };
 
   const handleDayChange = (empId: string, dayIndex: number, tipoId: string) => {
-    const schedule = getScheduleForEmployee(employees.find(e => e.id === empId)!);
+    const emp = employees.find(e => e.id === empId);
+    if (!emp) return;
+    
+    const schedule = getScheduleForEmployee(emp);
     if (!schedule) return;
     
     let escala = escalas.get(empId);
     
     if (!escala) {
-      // Criar nova escala
       const newEscala = createEscalaMensal({
         employee_id: empId,
         horario_id: schedule.id,
@@ -137,251 +180,364 @@ export default function EscalaMensal() {
     const updated = updateEscalaMensal(escala.id, { dias: newDias });
     if (updated) {
       setEscalas(prev => new Map(prev.set(empId, updated)));
-      toast({
-        title: 'Escala atualizada',
-        description: `Dia ${dayIndex + 1} alterado.`,
-      });
     }
   };
 
-  const copyFromEmployee = (sourceEmpId: string, targetEmpId: string) => {
-    const sourceDias = escalas.get(sourceEmpId)?.dias;
-    if (!sourceDias) {
-      toast({
-        title: 'Erro',
-        description: 'Funcionário de origem não tem escala configurada.',
-        variant: 'destructive',
-      });
-      return;
-    }
+  const getTipoById = (tipoId: string, schedule: Schedule): TipoDia | undefined => {
+    const tipos = getTiposDia(schedule);
+    return tipos.find(t => t.id === tipoId);
+  };
 
-    const targetEmp = employees.find(e => e.id === targetEmpId);
-    if (!targetEmp) return;
-
-    const schedule = getScheduleForEmployee(targetEmp);
-    if (!schedule) return;
-
-    let escala = escalas.get(targetEmpId);
-    
-    if (!escala) {
-      escala = createEscalaMensal({
-        employee_id: targetEmpId,
-        horario_id: schedule.id,
-        ano,
-        mes,
-        dias: [...sourceDias],
-      });
-    } else {
-      escala = updateEscalaMensal(escala.id, { dias: [...sourceDias] })!;
-    }
-    
-    setEscalas(prev => new Map(prev.set(targetEmpId, escala!)));
-    toast({
-      title: 'Escala copiada',
-      description: 'A escala foi copiada com sucesso.',
+  // Filtered employees
+  const filteredEmployees = useMemo(() => {
+    return employees.filter(emp => {
+      if (selectedCompany !== 'all' && emp.empresa_id !== selectedCompany) return false;
+      if (selectedDepartment !== 'all' && emp.departamento !== selectedDepartment) return false;
+      return true;
     });
-  };
+  }, [employees, selectedCompany, selectedDepartment]);
 
-  const isLightColor = (hex: string): boolean => {
-    const c = hex.replace('#', '');
-    const r = parseInt(c.substring(0, 2), 16);
-    const g = parseInt(c.substring(2, 4), 16);
-    const b = parseInt(c.substring(4, 6), 16);
-    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-    return brightness > 128;
-  };
+  // Unique departments
+  const departments = useMemo(() => {
+    const deps = new Set<string>();
+    employees.forEach(e => {
+      if (e.departamento) deps.add(e.departamento);
+    });
+    return Array.from(deps);
+  }, [employees]);
 
   return (
     <AppLayout>
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Escala Mensal</h1>
-            <p className="text-muted-foreground">
-              Gerencie as escalas mensais dos funcionários
-            </p>
-          </div>
+        {/* Header */}
+        <div className="flex items-center justify-between bg-card border border-border rounded-sm px-4 py-3">
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm">
-              <Printer className="w-4 h-4 mr-2" />
-              Imprimir
+            <Calendar className="w-5 h-5 text-muted-foreground" />
+            <h1 className="text-base font-semibold text-foreground uppercase tracking-wide">
+              Escalas Mensais
+            </h1>
+          </div>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="icon" className="h-8 w-8">
+              <Copy className="w-4 h-4" />
             </Button>
-            <Button variant="outline" size="sm">
-              <Download className="w-4 h-4 mr-2" />
-              Exportar
+            <Button variant="outline" size="icon" className="h-8 w-8">
+              <Printer className="w-4 h-4" />
+            </Button>
+            <Button variant="default" size="icon" className="h-8 w-8">
+              <FileSpreadsheet className="w-4 h-4" />
             </Button>
           </div>
         </div>
 
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="icon" onClick={goToPreviousMonth}>
-                  <ChevronLeft className="w-4 h-4" />
-                </Button>
-                <div className="flex items-center gap-2 px-3 py-1.5 bg-muted rounded-md min-w-[180px] justify-center">
-                  <Calendar className="w-4 h-4 text-muted-foreground" />
-                  <span className="font-medium capitalize">
-                    {format(currentDate, 'MMMM yyyy', { locale: ptBR })}
-                  </span>
-                </div>
-                <Button variant="outline" size="icon" onClick={goToNextMonth}>
-                  <ChevronRight className="w-4 h-4" />
-                </Button>
-              </div>
+        {/* Filters */}
+        <div className="grid grid-cols-[1fr_1fr_auto] gap-4 bg-card border border-border rounded-sm p-4">
+          <div className="space-y-1">
+            <Label className="form-label-sm">Empresa</Label>
+            <Select value={selectedCompany} onValueChange={setSelectedCompany}>
+              <SelectTrigger className="h-8 text-sm">
+                <SelectValue placeholder="Todas" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas</SelectItem>
+                {companies.map(c => (
+                  <SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          
+          <div className="space-y-1">
+            <Label className="form-label-sm">Departamento</Label>
+            <Select value={selectedDepartment} onValueChange={setSelectedDepartment}>
+              <SelectTrigger className="h-8 text-sm">
+                <SelectValue placeholder="Todos" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos</SelectItem>
+                {departments.map(d => (
+                  <SelectItem key={d} value={d}>{d}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          
+          <div className="space-y-1">
+            <Label className="form-label-sm">Período</Label>
+            <div className="flex items-center gap-2">
+              <Input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="h-8 text-sm w-36"
+              />
+              <Input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="h-8 text-sm w-36"
+              />
+              <Button variant="outline" size="sm" className="h-8" onClick={loadData}>
+                <RefreshCw className="w-4 h-4 mr-1" />
+                Atualizar
+              </Button>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        {employees.length === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center text-muted-foreground">
-              <Calendar className="w-12 h-12 mx-auto mb-4 opacity-20" />
-              <p>Nenhum funcionário com horário mensal encontrado.</p>
-              <p className="text-sm mt-1">Atribua horários mensais aos funcionários primeiro.</p>
-            </CardContent>
-          </Card>
-        ) : (
-          employees.map(emp => {
-            const schedule = getScheduleForEmployee(emp);
-            if (!schedule) return null;
-            
-            const tiposDia = getTiposDia(schedule);
-            const dias = getEscalaDias(emp.id, schedule);
-            
-            return (
-              <Card key={emp.id}>
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-base flex items-center gap-2">
-                      <span>{emp.nome}</span>
-                      <Badge variant="outline">{emp.matricula}</Badge>
-                      <Badge variant="secondary">{schedule.descricao}</Badge>
-                    </CardTitle>
-                    
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <Button variant="outline" size="sm">
-                          <Copy className="w-4 h-4 mr-2" />
-                          Copiar de...
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-64" align="end">
-                        <div className="space-y-2">
-                          <p className="text-sm font-medium">Copiar escala de:</p>
-                          {employees.filter(e => e.id !== emp.id).map(sourceEmp => (
-                            <Button
-                              key={sourceEmp.id}
-                              variant="ghost"
-                              size="sm"
-                              className="w-full justify-start"
-                              onClick={() => copyFromEmployee(sourceEmp.id, emp.id)}
-                            >
-                              {sourceEmp.nome}
-                            </Button>
-                          ))}
-                        </div>
-                      </PopoverContent>
-                    </Popover>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="overflow-x-auto">
-                    <div className="flex min-w-max">
-                      {/* Sticky column for employee info */}
-                      <div className="sticky left-0 z-10 bg-card pr-3 flex items-center min-w-[120px] border-r border-border">
-                        <span className="text-xs font-medium text-muted-foreground truncate">
-                          {schedule.descricao}
-                        </span>
+        {/* Main Grid Table */}
+        <div className="bg-card border border-border rounded-sm overflow-hidden">
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full border-collapse text-[11px]">
+              <thead>
+                <tr className="bg-muted/50">
+                  <th className="sticky left-0 z-20 bg-muted/50 border border-border px-2 py-1.5 text-left font-semibold min-w-[200px]">
+                    Funcionário
+                  </th>
+                  <th className="sticky left-[200px] z-20 bg-muted/50 border border-border px-2 py-1.5 text-left font-semibold min-w-[160px]">
+                    Horário Padrão
+                  </th>
+                  {daysInGrid.map((day, idx) => (
+                    <th
+                      key={idx}
+                      className={cn(
+                        "border border-border px-1 py-1.5 text-center font-medium min-w-[40px]",
+                        day.isSunday && "bg-warning/30 text-warning-foreground"
+                      )}
+                    >
+                      <div className="flex flex-col items-center leading-tight">
+                        <span>{String(day.dayNum).padStart(2, '0')}/{MESES_ABREV[parsedStart.getMonth()]}</span>
+                        <span className="text-[9px] opacity-70">{day.weekday}</span>
                       </div>
-                      
-                      {/* Days grid */}
-                      <div className="flex gap-1 pl-3">
-                        {Array.from({ length: 31 }, (_, i) => {
-                          const tipoId = dias[i] || '';
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredEmployees.length === 0 ? (
+                  <tr>
+                    <td colSpan={daysInGrid.length + 2} className="text-center py-8 text-muted-foreground">
+                      Nenhum funcionário com horário mensal encontrado.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredEmployees.map((emp) => {
+                    const schedule = getScheduleForEmployee(emp);
+                    if (!schedule) return null;
+                    
+                    const tiposDia = getTiposDia(schedule);
+                    const dias = getEscalaDias(emp.id, schedule);
+                    
+                    return (
+                      <tr key={emp.id} className="hover:bg-muted/20">
+                        <td className="sticky left-0 z-10 bg-card border border-border px-2 py-1 font-medium whitespace-nowrap">
+                          {emp.nome.toUpperCase()}
+                        </td>
+                        <td className="sticky left-[200px] z-10 bg-card border border-border px-2 py-1 text-muted-foreground whitespace-nowrap">
+                          {schedule.numero} - {schedule.descricao.toUpperCase()}
+                        </td>
+                        {daysInGrid.map((day, dayIndex) => {
+                          const tipoId = dias[dayIndex] || '';
                           const tipo = tiposDia.find(t => t.id === tipoId);
                           
+                          // Cores baseadas na imagem
+                          let bgColor = 'transparent';
+                          let textColor = 'inherit';
+                          
+                          if (tipo) {
+                            if (tipo.sigla === 'DIA' || tipo.nome.toLowerCase().includes('trabalh')) {
+                              bgColor = '#90EE90'; // Verde claro
+                              textColor = '#000';
+                            } else if (tipo.sigla === 'FGD' || tipo.is_folga) {
+                              bgColor = '#FFB6C1'; // Rosa/vermelho claro
+                              textColor = '#000';
+                            } else if (tipo.sigla === 'ALÇ' || tipo.nome.toLowerCase().includes('almoço')) {
+                              bgColor = '#FFFF99'; // Amarelo claro
+                              textColor = '#000';
+                            } else {
+                              bgColor = tipo.cor;
+                              textColor = '#000';
+                            }
+                          }
+                          
+                          // Domingo destaque
+                          if (day.isSunday && tipo) {
+                            bgColor = '#FFFF99'; // Amarelo para domingo
+                          }
+                          
                           return (
-                            <Popover key={i}>
-                              <PopoverTrigger asChild>
-                                <button
-                                  type="button"
-                                  className={cn(
-                                    "flex flex-col items-center justify-center w-10 h-12 rounded border transition-all cursor-pointer hover:scale-105",
-                                    !tipo && "border-dashed border-muted-foreground/30 bg-muted/20"
-                                  )}
-                                  style={tipo ? {
-                                    backgroundColor: tipo.cor,
-                                    borderColor: tipo.cor,
-                                  } : undefined}
-                                >
-                                  <span 
-                                    className={cn(
-                                      "text-[9px] font-medium",
-                                      tipo ? (isLightColor(tipo.cor) ? 'text-gray-700' : 'text-white') : 'text-muted-foreground'
-                                    )}
+                            <td
+                              key={dayIndex}
+                              className={cn(
+                                "border border-border px-0 py-0 text-center"
+                              )}
+                            >
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <button
+                                    type="button"
+                                    className="w-full h-full py-1 px-1 font-bold text-[10px] cursor-pointer hover:opacity-80 transition-opacity"
+                                    style={{
+                                      backgroundColor: bgColor,
+                                      color: textColor,
+                                    }}
                                   >
-                                    {i + 1}
-                                  </span>
-                                  {tipo ? (
-                                    <span 
-                                      className={cn(
-                                        "text-xs font-bold",
-                                        isLightColor(tipo.cor) ? 'text-gray-900' : 'text-white'
-                                      )}
-                                    >
-                                      {tipo.sigla}
-                                    </span>
-                                  ) : (
-                                    <span className="text-xs text-muted-foreground">-</span>
-                                  )}
-                                </button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-auto p-2" align="center">
-                                <div className="flex flex-wrap gap-1 max-w-[180px]">
-                                  {tiposDia.map(t => (
-                                    <button
-                                      key={t.id}
-                                      type="button"
-                                      className="flex items-center gap-1 px-2 py-1 rounded hover:bg-muted transition-colors"
-                                      onClick={() => handleDayChange(emp.id, i, t.id)}
-                                    >
-                                      <span
-                                        className="inline-block w-4 h-4 rounded-sm"
-                                        style={{ backgroundColor: t.cor }}
-                                      />
-                                      <span className="text-xs font-medium">{t.sigla}</span>
-                                    </button>
-                                  ))}
-                                </div>
-                              </PopoverContent>
-                            </Popover>
+                                    {tipo?.sigla || ''}
+                                  </button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-2" align="center">
+                                  <div className="flex flex-wrap gap-1 max-w-[200px]">
+                                    {tiposDia.map(t => (
+                                      <button
+                                        key={t.id}
+                                        type="button"
+                                        className="flex items-center gap-1 px-2 py-1 rounded hover:bg-muted transition-colors text-xs"
+                                        onClick={() => handleDayChange(emp.id, dayIndex, t.id)}
+                                      >
+                                        <span
+                                          className="inline-block w-4 h-4 rounded-sm border"
+                                          style={{ backgroundColor: t.cor }}
+                                        />
+                                        <span className="font-medium">{t.sigla}</span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </PopoverContent>
+                              </Popover>
+                            </td>
                           );
                         })}
-                      </div>
-                    </div>
-                  </div>
-                  
-                  {/* Legenda */}
-                  <div className="flex flex-wrap gap-3 mt-3 pt-3 border-t">
-                    {tiposDia.map(t => (
-                      <div key={t.id} className="flex items-center gap-1.5">
-                        <span
-                          className="inline-block w-3 h-3 rounded-sm"
-                          style={{ backgroundColor: t.cor }}
-                        />
-                        <span className="text-xs">
-                          <strong>{t.sigla}</strong> = {t.nome}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })
-        )}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Tipos de Dia Table */}
+        <div className="bg-card border border-border rounded-sm overflow-hidden">
+          <div className="flex items-center justify-between px-2 py-1 border-b border-border bg-muted/30">
+            <span className="text-[10px] font-semibold uppercase text-muted-foreground">
+              Tipos de Dia
+            </span>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="icon" className="h-6 w-6">
+                <Pencil className="w-3 h-3" />
+              </Button>
+              <Button variant="ghost" size="icon" className="h-6 w-6">
+                <Plus className="w-3 h-3" />
+              </Button>
+              <Button variant="ghost" size="icon" className="h-6 w-6">
+                <Minus className="w-3 h-3" />
+              </Button>
+            </div>
+          </div>
+          
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full border-collapse text-[11px]">
+              <thead>
+                <tr className="bg-muted/30">
+                  <th className="border border-border px-2 py-1 text-left font-semibold min-w-[120px]">Nome</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Abreviado</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Entrada 1</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Saída 1</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Entrada 2</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Saída 2</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Entrada 3</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Saída 3</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Tempo +/-</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[80px]">Tol. de Extra</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[80px]">Tol. de Falta</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[90px]">Almoço Livre</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[90px]">Compensado</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[60px]">Neutro</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[90px]">Fechamento</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Somar T</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[60px]">Carga</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tiposDiaGlobal.length === 0 ? (
+                  <tr>
+                    <td colSpan={17} className="text-center py-4 text-muted-foreground">
+                      Nenhum tipo de dia cadastrado.
+                    </td>
+                  </tr>
+                ) : (
+                  tiposDiaGlobal.map((tipo) => {
+                    // Cores baseadas na imagem
+                    let rowBgColor = 'transparent';
+                    if (tipo.sigla === 'DIA' || tipo.nome.toLowerCase().includes('trabalh')) {
+                      rowBgColor = '#90EE90';
+                    } else if (tipo.sigla === 'FGD' || tipo.is_folga) {
+                      rowBgColor = '#FFB6C1';
+                    } else if (tipo.sigla === 'ALÇ' || tipo.nome.toLowerCase().includes('almoço')) {
+                      rowBgColor = '#FFFF99';
+                    }
+                    
+                    return (
+                      <tr key={tipo.id} style={{ backgroundColor: rowBgColor }}>
+                        <td className="border border-border px-2 py-1 font-medium">
+                          {tipo.nome.toUpperCase()}
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center font-bold">
+                          {tipo.sigla}
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          {tipo.is_folga ? 'Folga' : tipo.entrada1 || ''}
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          {tipo.is_folga ? 'Folga' : tipo.saida1 || ''}
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          {tipo.is_folga ? 'Folga' : tipo.entrada2 || ''}
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          {tipo.is_folga ? 'Folga' : tipo.saida2 || ''}
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          {tipo.is_folga ? 'Folga' : tipo.entrada3 || ''}
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          {tipo.is_folga ? 'Folga' : tipo.saida3 || ''}
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center"></td>
+                        <td className="border border-border px-2 py-1 text-center">5</td>
+                        <td className="border border-border px-2 py-1 text-center">5</td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          <div className="flex justify-center">
+                            <Checkbox checked={!tipo.is_folga} disabled className="h-4 w-4" />
+                          </div>
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          <div className="flex justify-center">
+                            <Checkbox disabled className="h-4 w-4" />
+                          </div>
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          <div className="flex justify-center">
+                            <Checkbox disabled className="h-4 w-4" />
+                          </div>
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">0</td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          <div className="flex justify-center">
+                            <Checkbox disabled className="h-4 w-4" />
+                          </div>
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center font-medium">
+                          {tipo.carga || '00:00'}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </AppLayout>
   );
