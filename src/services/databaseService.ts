@@ -170,6 +170,27 @@ export const createSchedule = (data: Omit<Schedule, 'id' | 'created_at'>): Sched
   return newSchedule;
 };
 
+export const updateSchedule = (id: string, data: Partial<Schedule>): Schedule | null => {
+  const schedules = getSchedules();
+  const index = schedules.findIndex(s => s.id === id);
+  if (index === -1) return null;
+  
+  schedules[index] = {
+    ...schedules[index],
+    ...data
+  };
+  setStorage(STORAGE_KEYS.SCHEDULES, schedules);
+  return schedules[index];
+};
+
+export const deleteSchedule = (id: string): boolean => {
+  const schedules = getSchedules();
+  const filtered = schedules.filter(s => s.id !== id);
+  if (filtered.length === schedules.length) return false;
+  setStorage(STORAGE_KEYS.SCHEDULES, filtered);
+  return true;
+};
+
 // ============= PUNCHES =============
 
 export const getPunches = (): Punch[] => {
@@ -301,17 +322,19 @@ export const seedDemoData = (): void => {
   
   // Cria horário padrão
   const schedule = createSchedule({
-    descricao: 'Horário Comercial 08:00-17:00',
+    numero: '1',
+    descricao: 'HORARIO - 08:00 as 18:00',
     tipo: 'SEMANAL',
-    carga_diaria_minutos: 480,
+    desativado: false,
     config: {
-      dias_trabalho: [1, 2, 3, 4, 5],
-      horarios: [
-        { dia: 1, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' },
-        { dia: 2, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' },
-        { dia: 3, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' },
-        { dia: 4, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' },
-        { dia: 5, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' },
+      dias: [
+        { dia: 1, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '18:00', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: true, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '09:00', is_extra: false },
+        { dia: 2, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '18:00', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: true, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '09:00', is_extra: false },
+        { dia: 3, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '18:00', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: true, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '09:00', is_extra: false },
+        { dia: 4, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '18:00', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: true, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '09:00', is_extra: false },
+        { dia: 5, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: true, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '08:00', is_extra: false },
+        { dia: 6, entrada1: '', saida1: '', entrada2: '', saida2: '', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: false, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '00:00', is_extra: true },
+        { dia: 0, entrada1: '', saida1: '', entrada2: '', saida2: '', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: false, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '00:00', is_extra: true },
       ]
     }
   });
