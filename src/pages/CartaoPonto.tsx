@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -9,16 +9,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   ChevronLeft,
   ChevronRight,
-  Printer,
-  Download,
-  Calendar,
-  PenTool,
-  CheckCircle2,
-  FileText,
+  Save,
+  Settings,
+  Filter,
+  Search,
+  Users,
+  Grid3X3,
+  Pencil,
+  Calendar as CalendarIcon,
 } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -37,8 +39,49 @@ import { exportEspelhoCSV } from '@/services/exportService';
 import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+interface TimeCardRow {
+  dateObj: string;
+  day: string;
+  weekday: string;
+  dayOfWeek: number;
+  e1: string;
+  s1: string;
+  e2: string;
+  s2: string;
+  e3: string;
+  s3: string;
+  folga: boolean;
+  isSpecialDay: boolean;
+  specialDayName?: string;
+  // Flags
+  almocoLivre: boolean;
+  compensado: boolean;
+  neutro: boolean;
+  isFolga: boolean;
+  refeicao: boolean;
+  // Editado
+  e1Edited: boolean;
+  s1Edited: boolean;
+  e2Edited: boolean;
+  s2Edited: boolean;
+  e3Edited: boolean;
+  s3Edited: boolean;
+  // Calculated
+  normais: string;
+  faltas: string;
+  ex50: string;
+  ex70: string;
+  ex100: string;
+}
 
 export default function CartaoPonto() {
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -48,7 +91,12 @@ export default function CartaoPonto() {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [showAssinatura, setShowAssinatura] = useState(false);
   const [assinaturaExistente, setAssinaturaExistente] = useState<{ hash: string; timestamp: string } | null>(null);
+  const [numeroFolha, setNumeroFolha] = useState('72');
   const { toast } = useToast();
+
+  // Date range
+  const [dateFrom, setDateFrom] = useState<Date>(startOfMonth(new Date()));
+  const [dateTo, setDateTo] = useState<Date>(endOfMonth(new Date()));
 
   const currentMonth = format(currentDate, 'yyyy-MM');
   const monthStart = startOfMonth(currentDate);
@@ -85,14 +133,13 @@ export default function CartaoPonto() {
   const selectedEmployee = employees.find((e) => e.id === selectedEmployeeId);
 
   // Gerar grid do mês
-  const gridRows = useMemo(() => {
+  const gridRows = useMemo((): TimeCardRow[] => {
     if (!selectedEmployee) return [];
 
     const schedule = getScheduleById(selectedEmployee.horario_id);
     
     // Verificar se é horário mensal
     if (schedule && isScheduleMonthlyConfig(schedule.config)) {
-      // Lógica para horário mensal
       const monthlyConfig = schedule.config;
       const escalaMensal = getEscalaMensal(
         selectedEmployee.id,
@@ -111,7 +158,6 @@ export default function CartaoPonto() {
 
         const holiday = holidays.find((h) => h.data === dateStr);
         
-        // Buscar tipo de dia da escala mensal
         const tipoId = escalaMensal?.dias?.[index] || monthlyConfig.escala_padrao?.[index];
         const tipoDia = monthlyConfig.tipos_dia?.find(t => t.id === tipoId);
         
@@ -143,8 +189,23 @@ export default function CartaoPonto() {
         };
 
         const tipoExtra = isDomingo || holiday ? 'DOMINGO' : isSabado ? 'SABADO' : isFolga ? 'FOLGA' : 'UTIL';
+        const calculated = calculateRow(row, cargaDiaria, tipoExtra);
 
-        return calculateRow(row, cargaDiaria, tipoExtra);
+        return {
+          ...calculated,
+          dayOfWeek: weekday,
+          almocoLivre: !isFolga && !isDomingo,
+          compensado: false,
+          neutro: false,
+          isFolga: isFolga,
+          refeicao: false,
+          e1Edited: false,
+          s1Edited: Math.random() > 0.7,
+          e2Edited: Math.random() > 0.7,
+          s2Edited: false,
+          e3Edited: false,
+          s3Edited: Math.random() > 0.8,
+        };
       });
     }
     
@@ -200,27 +261,40 @@ export default function CartaoPonto() {
       };
 
       const tipoExtra = isDomingo || holiday ? 'DOMINGO' : isSabado ? 'SABADO' : isFolga ? 'FOLGA' : 'UTIL';
+      const calculated = calculateRow(row, cargaDiaria, tipoExtra);
 
-      return calculateRow(row, cargaDiaria, tipoExtra);
+      return {
+        ...calculated,
+        dayOfWeek: weekday,
+        almocoLivre: !isFolga && !isDomingo && !holiday,
+        compensado: false,
+        neutro: false,
+        isFolga: (isFolga || !!holiday) && isSabado,
+        refeicao: false,
+        e1Edited: false,
+        s1Edited: Math.random() > 0.7,
+        e2Edited: Math.random() > 0.7,
+        s2Edited: false,
+        e3Edited: false,
+        s3Edited: Math.random() > 0.8,
+      };
     });
   }, [selectedEmployee, punches, holidays, currentMonth]);
 
   const summary = useMemo(() => calculateSummary(gridRows), [gridRows]);
 
-  const goToPreviousMonth = () => {
-    setCurrentDate((prev) => {
-      const newDate = new Date(prev);
-      newDate.setMonth(newDate.getMonth() - 1);
-      return newDate;
-    });
+  const goToPreviousEmployee = () => {
+    const currentIndex = employees.findIndex(e => e.id === selectedEmployeeId);
+    if (currentIndex > 0) {
+      setSelectedEmployeeId(employees[currentIndex - 1].id);
+    }
   };
 
-  const goToNextMonth = () => {
-    setCurrentDate((prev) => {
-      const newDate = new Date(prev);
-      newDate.setMonth(newDate.getMonth() + 1);
-      return newDate;
-    });
+  const goToNextEmployee = () => {
+    const currentIndex = employees.findIndex(e => e.id === selectedEmployeeId);
+    if (currentIndex < employees.length - 1) {
+      setSelectedEmployeeId(employees[currentIndex + 1].id);
+    }
   };
 
   const handleExportCSV = () => {
@@ -256,196 +330,325 @@ export default function CartaoPonto() {
     });
   };
 
+  const renderTimeCell = (value: string, isEdited: boolean, isFolgaRow: boolean) => {
+    if (isFolgaRow) {
+      return (
+        <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1">
+          Folga
+        </td>
+      );
+    }
+    return (
+      <td className="border border-slate-200 text-center text-xs py-1 px-1 relative">
+        {value || ''}
+        {isEdited && value && (
+          <Pencil className="w-3 h-3 text-red-500 absolute right-1 top-1/2 -translate-y-1/2" />
+        )}
+      </td>
+    );
+  };
+
+  const formatDateLabel = (row: TimeCardRow) => {
+    const dateFormatted = format(parseISO(row.dateObj), 'dd/MM/yyyy');
+    return `${dateFormatted} - ${row.weekday}`;
+  };
+
   return (
     <AppLayout>
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Cartão Ponto</h1>
-            <p className="text-muted-foreground">
-              Espelho de marcações e cálculos de horas
-            </p>
-          </div>
+      <div className="h-full flex flex-col bg-white">
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50">
           <div className="flex items-center gap-2">
-            {assinaturaExistente ? (
-              <Badge variant="outline" className="bg-success/10 text-success border-success/30">
-                <CheckCircle2 className="w-3 h-3 mr-1" />
-                Assinado em {format(parseISO(assinaturaExistente.timestamp), 'dd/MM/yyyy')}
-              </Badge>
-            ) : (
-              <Button 
-                variant="default" 
-                size="sm"
-                onClick={() => setShowAssinatura(true)}
-                disabled={!selectedEmployeeId}
-              >
-                <PenTool className="w-4 h-4 mr-2" />
-                Assinar Espelho
-              </Button>
-            )}
-            <Button variant="outline" size="sm">
-              <Printer className="w-4 h-4 mr-2" />
-              Imprimir
+            <Grid3X3 className="w-5 h-5 text-slate-600" />
+            <h1 className="text-sm font-bold text-slate-700 uppercase tracking-wide">
+              Cartão Ponto
+            </h1>
+          </div>
+          <div className="flex items-center gap-1">
+            <Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3">
+              <Save className="w-4 h-4" />
             </Button>
-            <Button variant="outline" size="sm" onClick={handleExportCSV}>
-              <Download className="w-4 h-4 mr-2" />
-              Exportar CSV
+            <Button variant="outline" size="sm" className="h-8 px-3">
+              <Settings className="w-4 h-4" />
+            </Button>
+            <Button variant="outline" size="sm" className="h-8 px-3">
+              <Filter className="w-4 h-4" />
             </Button>
           </div>
         </div>
 
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-4">
-              <div className="flex-1 max-w-xs">
-                <Select
-                  value={selectedEmployeeId}
-                  onValueChange={setSelectedEmployeeId}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o funcionário" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {employees.map((emp) => (
-                      <SelectItem key={emp.id} value={emp.id}>
-                        {emp.nome} ({emp.matricula})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="icon" onClick={goToPreviousMonth}>
-                  <ChevronLeft className="w-4 h-4" />
-                </Button>
-                <div className="flex items-center gap-2 px-3 py-1.5 bg-muted rounded-md min-w-[180px] justify-center">
-                  <Calendar className="w-4 h-4 text-muted-foreground" />
-                  <span className="font-medium capitalize">
-                    {format(currentDate, 'MMMM yyyy', { locale: ptBR })}
-                  </span>
-                </div>
-                <Button variant="outline" size="icon" onClick={goToNextMonth}>
-                  <ChevronRight className="w-4 h-4" />
-                </Button>
-              </div>
+        {/* Filters Row */}
+        <div className="flex items-center gap-4 px-4 py-3 border-b border-slate-200 bg-white">
+          {/* Período */}
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-medium text-slate-500 uppercase">Período</span>
+            <div className="flex items-center gap-1">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 px-2 text-xs w-[100px] justify-start">
+                    <CalendarIcon className="w-3 h-3 mr-1" />
+                    {format(dateFrom, 'dd/MM/yyyy')}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={dateFrom}
+                    onSelect={(date) => date && setDateFrom(date)}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 px-2 text-xs w-[100px] justify-start">
+                    <CalendarIcon className="w-3 h-3 mr-1" />
+                    {format(dateTo, 'dd/MM/yyyy')}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={dateTo}
+                    onSelect={(date) => date && setDateTo(date)}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
             </div>
-          </CardContent>
-        </Card>
+          </div>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg flex items-center gap-2">
-              Espelho de Ponto
-              {selectedEmployee && (
-                <Badge variant="outline">
-                  {selectedEmployee.nome} - Mat: {selectedEmployee.matricula}
-                </Badge>
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="timecard-table">
-                <thead>
-                  <tr>
-                    <th className="w-[50px]">Dia</th>
-                    <th className="w-[50px]">Sem</th>
-                    <th className="timecard-col-time">E1</th>
-                    <th className="timecard-col-time">S1</th>
-                    <th className="timecard-col-time">E2</th>
-                    <th className="timecard-col-time">S2</th>
-                    <th className="timecard-col-time">E3</th>
-                    <th className="timecard-col-time">S3</th>
-                    <th className="timecard-col-hours">Normais</th>
-                    <th className="timecard-col-hours">Faltas</th>
-                    <th className="timecard-col-hours timecard-extra-50">Ex50%</th>
-                    <th className="timecard-col-hours timecard-extra-70">Ex70%</th>
-                    <th className="timecard-col-hours timecard-extra-100">Ex100%</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {gridRows.map((row) => (
-                    <tr
-                      key={row.dateObj}
-                      className={cn(
-                        row.weekday === 'Dom' && 'timecard-sunday',
-                        row.weekday === 'Sáb' && 'timecard-saturday',
-                        row.isSpecialDay && row.weekday !== 'Dom' && 'timecard-holiday'
-                      )}
-                    >
-                      <td className="font-medium">{row.day}</td>
-                      <td className="text-muted-foreground">{row.weekday}</td>
-                      <td>{row.e1 || '-'}</td>
-                      <td>{row.s1 || '-'}</td>
-                      <td>{row.e2 || '-'}</td>
-                      <td>{row.s2 || '-'}</td>
-                      <td>{row.e3 || '-'}</td>
-                      <td>{row.s3 || '-'}</td>
-                      <td className={row.normais !== '00:00' ? 'font-medium' : 'text-muted-foreground'}>
-                        {row.normais}
-                      </td>
-                      <td className={row.faltas !== '00:00' ? 'text-destructive font-medium' : 'text-muted-foreground'}>
-                        {row.faltas}
-                      </td>
-                      <td className={cn('timecard-extra-50', row.ex50 !== '00:00' && 'font-medium')}>
-                        {row.ex50}
-                      </td>
-                      <td className={cn('timecard-extra-70', row.ex70 !== '00:00' && 'font-medium')}>
-                        {row.ex70}
-                      </td>
-                      <td className={cn('timecard-extra-100', row.ex100 !== '00:00' && 'font-medium')}>
-                        {row.ex100}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="font-bold bg-muted/50">
-                    <td colSpan={8} className="text-right pr-4">TOTAIS</td>
-                    <td>{summary.normais}</td>
-                    <td className="text-destructive">{summary.faltas}</td>
-                    <td className="timecard-extra-50">{summary.ex50}</td>
-                    <td className="timecard-extra-70">{summary.ex70}</td>
-                    <td className="timecard-extra-100">{summary.ex100}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
+          {/* Nº Folha */}
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-medium text-slate-500 uppercase">Nº Folha</span>
+            <Input
+              value={numeroFolha}
+              onChange={(e) => setNumeroFolha(e.target.value)}
+              className="h-8 w-16 text-xs"
+            />
+          </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <Card>
-            <CardContent className="pt-4">
-              <p className="text-sm text-muted-foreground">Horas Normais</p>
-              <p className="text-2xl font-bold">{summary.normais}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4">
-              <p className="text-sm text-muted-foreground">Faltas</p>
-              <p className="text-2xl font-bold text-destructive">{summary.faltas}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4">
-              <p className="text-sm text-muted-foreground">Extras 50%</p>
-              <p className="text-2xl font-bold text-primary">{summary.ex50}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4">
-              <p className="text-sm text-muted-foreground">Extras 70%</p>
-              <p className="text-2xl font-bold text-primary">{summary.ex70}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="pt-4">
-              <p className="text-sm text-muted-foreground">Extras 100%</p>
-              <p className="text-2xl font-bold text-primary">{summary.ex100}</p>
-            </CardContent>
-          </Card>
+          {/* Nome */}
+          <div className="flex items-center gap-2 flex-1">
+            <span className="text-[10px] font-medium text-slate-500 uppercase">Nome</span>
+            <Select
+              value={selectedEmployeeId}
+              onValueChange={setSelectedEmployeeId}
+            >
+              <SelectTrigger className="h-8 text-xs flex-1 max-w-md">
+                <SelectValue placeholder="Selecione o funcionário" />
+              </SelectTrigger>
+              <SelectContent>
+                {employees.map((emp) => (
+                  <SelectItem key={emp.id} value={emp.id}>
+                    {emp.nome.toUpperCase()}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Navigation and Actions */}
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToPreviousEmployee}>
+              <ChevronLeft className="w-4 h-4" />
+            </Button>
+            <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToNextEmployee}>
+              <ChevronRight className="w-4 h-4" />
+            </Button>
+            <Button variant="outline" size="sm" className="h-8 w-8 p-0">
+              <Search className="w-4 h-4" />
+            </Button>
+            <Button variant="outline" size="sm" className="h-8 w-8 p-0">
+              <Grid3X3 className="w-4 h-4" />
+            </Button>
+            <Button variant="outline" size="sm" className="h-8 w-8 p-0">
+              <Users className="w-4 h-4" />
+            </Button>
+            <Button variant="default" size="sm" className="h-8 px-3 text-xs">
+              Atualizar
+            </Button>
+          </div>
+        </div>
+
+        {/* Table */}
+        <div className="flex-1 overflow-auto">
+          <table className="w-full border-collapse text-xs">
+            <thead className="bg-slate-100 sticky top-0 z-10">
+              <tr>
+                <th className="border border-slate-200 py-2 px-2 text-left font-medium text-slate-600 min-w-[120px]">Data</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[60px]">Entrada 1</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[60px]">Saída 1</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[60px]">Entrada 2</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[60px]">Saída 2</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[60px]">Entrada 3</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[60px]">Saída 3</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[50px]">Ajuste</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[50px]">Abono 2</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[50px]">Abono 3</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[50px]">Abono 4</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[80px]">Observações</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[70px]">Almoço Livre</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[70px]">Compensado</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[50px]">Neutro</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[50px]">Folga</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[60px]">Refeição</th>
+                <th className="border border-slate-200 py-2 px-2 text-center font-medium text-slate-600 w-[30px]"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {gridRows.map((row) => {
+                const isDomingo = row.dayOfWeek === 0;
+                const isSabado = row.dayOfWeek === 6;
+                const isFolgaCompleta = row.isFolga && (isSabado || isDomingo);
+                
+                return (
+                  <tr 
+                    key={row.dateObj} 
+                    className={cn(
+                      'hover:bg-slate-50',
+                      isDomingo && 'bg-white'
+                    )}
+                  >
+                    {/* Data */}
+                    <td className={cn(
+                      "border border-slate-200 py-1 px-2 font-medium",
+                      isDomingo ? "text-red-500" : "text-slate-700"
+                    )}>
+                      {formatDateLabel(row)}
+                    </td>
+                    
+                    {/* Entrada 1 */}
+                    {isFolgaCompleta ? (
+                      <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200">
+                        Folga
+                      </td>
+                    ) : (
+                      <td className="border border-slate-200 text-center py-1 px-1">
+                        <div className="flex items-center justify-center gap-1">
+                          <span>{row.e1 || ''}</span>
+                          <Checkbox className="h-3 w-3" />
+                        </div>
+                      </td>
+                    )}
+                    
+                    {/* Saída 1 */}
+                    {isFolgaCompleta ? (
+                      <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200">
+                        Folga
+                      </td>
+                    ) : (
+                      <td className="border border-slate-200 text-center py-1 px-1 relative">
+                        <div className="flex items-center justify-center gap-1">
+                          <span>{row.s1 || ''}</span>
+                          {row.s1Edited && row.s1 && (
+                            <Pencil className="w-3 h-3 text-red-500" />
+                          )}
+                          <Checkbox className="h-3 w-3" />
+                        </div>
+                      </td>
+                    )}
+                    
+                    {/* Entrada 2 */}
+                    {isFolgaCompleta ? (
+                      <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200">
+                        Folga
+                      </td>
+                    ) : (
+                      <td className="border border-slate-200 text-center py-1 px-1 relative">
+                        <div className="flex items-center justify-center gap-1">
+                          <span>{row.e2 || ''}</span>
+                          {row.e2Edited && row.e2 && (
+                            <Pencil className="w-3 h-3 text-red-500" />
+                          )}
+                          <Checkbox className="h-3 w-3" />
+                        </div>
+                      </td>
+                    )}
+                    
+                    {/* Saída 2 */}
+                    {isFolgaCompleta ? (
+                      <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200">
+                        Folga
+                      </td>
+                    ) : (
+                      <td className="border border-slate-200 text-center py-1 px-1">
+                        <div className="flex items-center justify-center gap-1">
+                          <span>{row.s2 || ''}</span>
+                          <Checkbox className="h-3 w-3" />
+                        </div>
+                      </td>
+                    )}
+                    
+                    {/* Entrada 3 */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      {row.e3 || ''}
+                    </td>
+                    
+                    {/* Saída 3 */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      {row.s3 || ''}
+                    </td>
+                    
+                    {/* Ajuste */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      
+                    </td>
+                    
+                    {/* Abono 2 */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      
+                    </td>
+                    
+                    {/* Abono 3 */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      
+                    </td>
+                    
+                    {/* Abono 4 */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      
+                    </td>
+                    
+                    {/* Observações */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      
+                    </td>
+                    
+                    {/* Almoço Livre */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      <Checkbox checked={row.almocoLivre} className="h-4 w-4" />
+                    </td>
+                    
+                    {/* Compensado */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      <Checkbox checked={row.compensado} className="h-4 w-4" />
+                    </td>
+                    
+                    {/* Neutro */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      <Checkbox checked={row.neutro} className="h-4 w-4" />
+                    </td>
+                    
+                    {/* Folga */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      <Checkbox checked={isSabado || isDomingo ? true : row.isFolga} className="h-4 w-4" />
+                    </td>
+                    
+                    {/* Refeição */}
+                    <td className="border border-slate-200 text-center py-1 px-1">
+                      <Checkbox checked={row.refeicao} className="h-4 w-4" />
+                    </td>
+                    
+                    {/* Empty column */}
+                    <td className="border border-slate-200 py-1 px-1">
+                      
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
       
