@@ -215,6 +215,32 @@
   }
 }
 
+/* ============= Enterprise Form Styles (High-Density) ============= */
+@layer components {
+  /* Form Labels - 10-12px per PRD */
+  .form-label-sm {
+    @apply text-[10px] font-bold uppercase text-slate-500 tracking-wide;
+  }
+  
+  .form-label-md {
+    @apply text-[11px] font-bold uppercase text-slate-500 tracking-wide;
+  }
+  
+  .form-label-lg {
+    @apply text-[12px] font-bold uppercase text-slate-500 tracking-wide;
+  }
+  
+  /* High-density table cells */
+  .table-cell-dense {
+    @apply text-[11px] py-1 px-1.5;
+  }
+  
+  /* Compact form inputs */
+  .input-compact {
+    @apply h-8 text-sm;
+  }
+}
+
 /* ============= Table Styles (Cartão Ponto) ============= */
 @layer components {
   .timecard-table {
@@ -233,15 +259,18 @@
     @apply bg-muted/30;
   }
 
-  .timecard-table tr.sunday td {
+  .timecard-table tr.sunday td,
+  .timecard-table tr.timecard-sunday td {
     @apply bg-[hsl(var(--day-sunday))];
   }
 
-  .timecard-table tr.saturday td {
+  .timecard-table tr.saturday td,
+  .timecard-table tr.timecard-saturday td {
     @apply bg-[hsl(var(--day-saturday))];
   }
 
-  .timecard-table tr.holiday td {
+  .timecard-table tr.holiday td,
+  .timecard-table tr.timecard-holiday td {
     @apply bg-[hsl(var(--day-holiday))];
   }
 
@@ -251,5 +280,25 @@
 
   .timecard-table tr td.extra {
     @apply text-[hsl(var(--success))] font-medium;
+  }
+  
+  .timecard-col-time {
+    @apply min-w-[60px];
+  }
+  
+  .timecard-col-hours {
+    @apply min-w-[70px];
+  }
+  
+  .timecard-extra-50 {
+    @apply bg-green-50 dark:bg-green-950/30;
+  }
+  
+  .timecard-extra-70 {
+    @apply bg-yellow-50 dark:bg-yellow-950/30;
+  }
+  
+  .timecard-extra-100 {
+    @apply bg-orange-50 dark:bg-orange-950/30;
   }
 }
