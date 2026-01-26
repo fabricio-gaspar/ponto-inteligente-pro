@@ -1,4 +1,4 @@
-import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig } from '../types';
+import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, isScheduleMonthlyConfig } from '../types';
 import { generatePunchHash, defaultExtraConfig } from './calculationEngine';
 
 // Simulação de banco de dados com LocalStorage
@@ -8,7 +8,8 @@ const STORAGE_KEYS = {
   SCHEDULES: 'pontoweb_schedules',
   PUNCHES: 'pontoweb_punches',
   HOLIDAYS: 'pontoweb_holidays',
-  EXTRA_CONFIG: 'pontoweb_extra_config'
+  EXTRA_CONFIG: 'pontoweb_extra_config',
+  ESCALAS_MENSAIS: 'pontoweb_escalas_mensais',
 };
 
 // Helpers
@@ -286,6 +287,72 @@ export const getExtraConfig = (): ExtraConfig => {
 
 export const saveExtraConfig = (config: ExtraConfig): void => {
   localStorage.setItem(STORAGE_KEYS.EXTRA_CONFIG, JSON.stringify(config));
+};
+
+// ============= ESCALAS MENSAIS =============
+
+export const getEscalasMensais = (ano?: number, mes?: number): EscalaMensal[] => {
+  let escalas = getStorage<EscalaMensal>(STORAGE_KEYS.ESCALAS_MENSAIS);
+  if (ano) {
+    escalas = escalas.filter(e => e.ano === ano);
+  }
+  if (mes) {
+    escalas = escalas.filter(e => e.mes === mes);
+  }
+  return escalas;
+};
+
+export const getEscalaMensal = (employeeId: string, ano: number, mes: number): EscalaMensal | undefined => {
+  return getEscalasMensais(ano, mes).find(e => e.employee_id === employeeId);
+};
+
+export const createEscalaMensal = (data: Omit<EscalaMensal, 'id' | 'created_at' | 'updated_at'>): EscalaMensal => {
+  const escalas = getEscalasMensais();
+  const newEscala: EscalaMensal = {
+    ...data,
+    id: generateId(),
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  escalas.push(newEscala);
+  setStorage(STORAGE_KEYS.ESCALAS_MENSAIS, escalas);
+  return newEscala;
+};
+
+export const updateEscalaMensal = (id: string, data: Partial<EscalaMensal>): EscalaMensal | null => {
+  const escalas = getEscalasMensais();
+  const index = escalas.findIndex(e => e.id === id);
+  if (index === -1) return null;
+  
+  escalas[index] = {
+    ...escalas[index],
+    ...data,
+    updated_at: new Date().toISOString(),
+  };
+  setStorage(STORAGE_KEYS.ESCALAS_MENSAIS, escalas);
+  return escalas[index];
+};
+
+export const gerarEscalaMensalFromPadrao = (
+  employeeId: string, 
+  horarioId: string, 
+  ano: number, 
+  mes: number
+): EscalaMensal | null => {
+  const schedule = getScheduleById(horarioId);
+  if (!schedule || !isScheduleMonthlyConfig(schedule.config)) return null;
+  
+  // Verifica se já existe
+  const existente = getEscalaMensal(employeeId, ano, mes);
+  if (existente) return existente;
+  
+  return createEscalaMensal({
+    employee_id: employeeId,
+    horario_id: horarioId,
+    ano,
+    mes,
+    dias: [...schedule.config.escala_padrao],
+  });
 };
 
 // ============= SEED DATA =============

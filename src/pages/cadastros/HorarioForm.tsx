@@ -22,8 +22,17 @@ import {
 } from '@/components/ui/table';
 import { Clock, Settings, Monitor, Grid3X3 } from 'lucide-react';
 import { getScheduleById, createSchedule, updateSchedule } from '@/services/databaseService';
-import { Schedule, ScheduleDayConfig, ScheduleType } from '@/types';
+import { 
+  Schedule, 
+  ScheduleDayConfig, 
+  ScheduleType, 
+  TipoDia, 
+  ScheduleMonthlyConfig,
+  isScheduleWeekConfig,
+  isScheduleMonthlyConfig,
+} from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import { TipoDiaEditor, PaletaTiposDia, GridEscalaMensal } from '@/components/horarios';
 
 const DIAS_SEMANA = [
   { value: 1, label: 'Segunda-feira' },
@@ -77,6 +86,12 @@ export default function HorarioForm() {
   });
 
   const [diasConfig, setDiasConfig] = useState<ScheduleDayConfig[]>(createDefaultWeekConfig());
+  
+  // Estado para configuração mensal
+  const [tiposDia, setTiposDia] = useState<TipoDia[]>([]);
+  const [escalaPadrao, setEscalaPadrao] = useState<string[]>(Array(31).fill(''));
+  const [tipoDiaEditorOpen, setTipoDiaEditorOpen] = useState(false);
+  const [editingTipoDia, setEditingTipoDia] = useState<TipoDia | null>(null);
 
   useEffect(() => {
     if (id) {
@@ -88,8 +103,12 @@ export default function HorarioForm() {
           tipo: schedule.tipo,
           desativado: schedule.desativado || false,
         });
-        if (schedule.config?.dias) {
+        
+        if (isScheduleWeekConfig(schedule.config) && schedule.config.dias) {
           setDiasConfig(schedule.config.dias);
+        } else if (isScheduleMonthlyConfig(schedule.config)) {
+          setTiposDia(schedule.config.tipos_dia || []);
+          setEscalaPadrao(schedule.config.escala_padrao || Array(31).fill(''));
         }
       }
     }
@@ -136,14 +155,25 @@ export default function HorarioForm() {
     e.preventDefault();
     
     try {
+      let config: any;
+      
+      if (formData.tipo === 'MENSAL') {
+        config = {
+          tipos_dia: tiposDia,
+          escala_padrao: escalaPadrao,
+        } as ScheduleMonthlyConfig;
+      } else {
+        config = {
+          dias: diasConfig,
+        };
+      }
+      
       const scheduleData = {
         numero: formData.numero,
         descricao: formData.descricao,
         tipo: formData.tipo,
         desativado: formData.desativado,
-        config: {
-          dias: diasConfig,
-        },
+        config,
       };
 
       if (isEditing && id) {
@@ -172,6 +202,35 @@ export default function HorarioForm() {
 
   const getDayLabel = (dia: number): string => {
     return DIAS_SEMANA.find(d => d.value === dia)?.label || '';
+  };
+  
+  // Handlers para tipos de dia (mensal)
+  const handleAddTipoDia = () => {
+    setEditingTipoDia(null);
+    setTipoDiaEditorOpen(true);
+  };
+  
+  const handleEditTipoDia = (tipo: TipoDia) => {
+    setEditingTipoDia(tipo);
+    setTipoDiaEditorOpen(true);
+  };
+  
+  const handleSaveTipoDia = (tipo: Omit<TipoDia, 'id'> & { id?: string }) => {
+    if (editingTipoDia) {
+      // Editar existente
+      setTiposDia(prev => prev.map(t => t.id === tipo.id ? tipo as TipoDia : t));
+    } else {
+      // Adicionar novo
+      setTiposDia(prev => [...prev, tipo as TipoDia]);
+    }
+  };
+  
+  const handleDeleteTipoDia = (id: string) => {
+    if (window.confirm('Tem certeza que deseja excluir este tipo de dia?')) {
+      setTiposDia(prev => prev.filter(t => t.id !== id));
+      // Limpar referências na escala
+      setEscalaPadrao(prev => prev.map(d => d === id ? '' : d));
+    }
   };
 
   return (
@@ -439,6 +498,31 @@ export default function HorarioForm() {
                   </TableBody>
                 </Table>
               </div>
+            </div>
+          )}
+
+          {/* Configuração Mensal */}
+          {formData.tipo === 'MENSAL' && (
+            <div className="space-y-6">
+              <PaletaTiposDia
+                tiposDia={tiposDia}
+                onAdd={handleAddTipoDia}
+                onEdit={handleEditTipoDia}
+                onDelete={handleDeleteTipoDia}
+              />
+              
+              <GridEscalaMensal
+                tiposDia={tiposDia}
+                escalaPadrao={escalaPadrao}
+                onChange={setEscalaPadrao}
+              />
+              
+              <TipoDiaEditor
+                open={tipoDiaEditorOpen}
+                onOpenChange={setTipoDiaEditorOpen}
+                tipoDia={editingTipoDia}
+                onSave={handleSaveTipoDia}
+              />
             </div>
           )}
 

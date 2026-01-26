@@ -15,7 +15,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Clock, Plus, Search, Pencil, Trash2 } from 'lucide-react';
 import { getSchedules, deleteSchedule } from '@/services/databaseService';
-import { Schedule } from '@/types';
+import { Schedule, isScheduleWeekConfig, isScheduleMonthlyConfig } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 
 const DIAS_SEMANA = [
@@ -75,14 +75,21 @@ export default function Horarios() {
   };
 
   const getCargaTotal = (schedule: Schedule): string => {
-    if (!schedule.config?.dias) return '-';
+    if (isScheduleMonthlyConfig(schedule.config)) {
+      // Para horário mensal, mostrar quantidade de tipos de dia
+      return `${schedule.config.tipos_dia?.length || 0} turnos`;
+    }
+    if (!isScheduleWeekConfig(schedule.config) || !schedule.config.dias) return '-';
     const diasTrabalho = schedule.config.dias.filter(d => !d.is_extra);
     if (diasTrabalho.length === 0) return '-';
     return diasTrabalho[0]?.carga || '-';
   };
 
   const getDiasTrabalhoLabel = (schedule: Schedule): string => {
-    if (!schedule.config?.dias) return '-';
+    if (isScheduleMonthlyConfig(schedule.config)) {
+      return 'Escala 31 dias';
+    }
+    if (!isScheduleWeekConfig(schedule.config) || !schedule.config.dias) return '-';
     const diasTrabalho = schedule.config.dias.filter(d => !d.is_extra);
     return diasTrabalho.map(d => 
       DIAS_SEMANA.find(ds => ds.value === d.dia)?.label

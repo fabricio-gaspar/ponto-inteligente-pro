@@ -58,6 +58,7 @@ const menuItems: MenuItem[] = [
       { title: 'Batidas', href: '/movimentacoes/batidas' },
       { title: 'Justificativas', href: '/movimentacoes/justificativas' },
       { title: 'Abonos', href: '/movimentacoes/abonos' },
+      { title: 'Escala Mensal', href: '/movimentacoes/escala-mensal' },
     ]
   },
   {

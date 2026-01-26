@@ -24,9 +24,10 @@ import {
   getPunchesByEmployee,
   getHolidays,
   getScheduleById,
+  getEscalaMensal,
 } from '@/services/databaseService';
-import { Employee, Punch, Holiday, CalculatedRow } from '@/types';
-import { calculateRow, calculateSummary, toHHMM, toMins } from '@/services/calculationEngine';
+import { Employee, Punch, Holiday, CalculatedRow, isScheduleWeekConfig, isScheduleMonthlyConfig } from '@/types';
+import { calculateRow, calculateSummary, toMins } from '@/services/calculationEngine';
 import { cn } from '@/lib/utils';
 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -69,13 +70,72 @@ export default function CartaoPonto() {
     if (!selectedEmployee) return [];
 
     const schedule = getScheduleById(selectedEmployee.horario_id);
-    // Calcular carga diária a partir da config de dias
+    
+    // Verificar se é horário mensal
+    if (schedule && isScheduleMonthlyConfig(schedule.config)) {
+      // Lógica para horário mensal
+      const monthlyConfig = schedule.config;
+      const escalaMensal = getEscalaMensal(
+        selectedEmployee.id,
+        currentDate.getFullYear(),
+        currentDate.getMonth() + 1
+      );
+      
+      const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
+      
+      return days.map((day, index) => {
+        const dateStr = format(day, 'yyyy-MM-dd');
+        const weekday = getDay(day);
+        const dayPunches = punches
+          .filter((p) => p.timestamp.startsWith(dateStr))
+          .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+
+        const holiday = holidays.find((h) => h.data === dateStr);
+        
+        // Buscar tipo de dia da escala mensal
+        const tipoId = escalaMensal?.dias?.[index] || monthlyConfig.escala_padrao?.[index];
+        const tipoDia = monthlyConfig.tipos_dia?.find(t => t.id === tipoId);
+        
+        const isFolga = tipoDia?.is_folga || !!holiday;
+        const isDomingo = weekday === 0;
+        const isSabado = weekday === 6;
+        const cargaDiaria = tipoDia?.carga ? toMins(tipoDia.carga) : 0;
+
+        const getTime = (idx: number) => {
+          if (dayPunches[idx]) {
+            return format(parseISO(dayPunches[idx].timestamp), 'HH:mm');
+          }
+          return '';
+        };
+
+        const row = {
+          dateObj: dateStr,
+          day: format(day, 'dd'),
+          weekday: DIAS_SEMANA[weekday],
+          e1: getTime(0),
+          s1: getTime(1),
+          e2: getTime(2),
+          s2: getTime(3),
+          e3: getTime(4),
+          s3: getTime(5),
+          folga: isFolga,
+          isSpecialDay: isDomingo || !!holiday,
+          specialDayName: holiday?.descricao,
+        };
+
+        const tipoExtra = isDomingo || holiday ? 'DOMINGO' : isSabado ? 'SABADO' : isFolga ? 'FOLGA' : 'UTIL';
+
+        return calculateRow(row, cargaDiaria, tipoExtra);
+      });
+    }
+    
+    // Lógica para horário semanal (original)
     const getDiasTrabalho = () => {
-      if (!schedule?.config.dias) return [1, 2, 3, 4, 5];
+      if (!schedule || !isScheduleWeekConfig(schedule.config) || !schedule.config.dias) return [1, 2, 3, 4, 5];
       return schedule.config.dias.filter(d => !d.is_extra).map(d => d.dia);
     };
     const getCargaDiariaMinutos = () => {
-      if (!schedule?.config.dias) return 480;
+      if (!schedule || !isScheduleWeekConfig(schedule.config) || !schedule.config.dias) return 480;
       const primeiroDiaTrabalho = schedule.config.dias.find(d => !d.is_extra);
       if (!primeiroDiaTrabalho?.carga) return 480;
       const [h, m] = primeiroDiaTrabalho.carga.split(':').map(Number);

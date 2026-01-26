@@ -93,13 +93,49 @@ export interface Punch {
 
 export type PunchType = 'ENTRADA' | 'SAIDA' | 'INICIO_INTERVALO' | 'FIM_INTERVALO';
 
+// ============= TIPOS DE DIA (Sistema Mensal) =============
+
+export interface TipoDia {
+  id: string;
+  sigla: string;        // ex: "T1", "FO", "N1" (max 3 caracteres)
+  nome: string;         // ex: "Turno Manhã", "Folga"
+  cor: string;          // hex, ex: "#4CAF50"
+  entrada1: string;
+  saida1: string;
+  entrada2: string;
+  saida2: string;
+  entrada3: string;
+  saida3: string;
+  carga: string;        // ex: "08:00"
+  is_folga: boolean;
+  is_extra: boolean;
+}
+
+export interface ScheduleMonthlyConfig {
+  tipos_dia: TipoDia[];
+  escala_padrao: string[]; // 31 posições com IDs de TipoDia
+}
+
+export interface EscalaMensal {
+  id: string;
+  employee_id: string;
+  horario_id: string;
+  ano: number;
+  mes: number; // 1-12
+  dias: string[]; // 31 posições com IDs de TipoDia
+  created_at: string;
+  updated_at: string;
+}
+
+// ============= SCHEDULES =============
+
 export interface Schedule {
   id: string;
   numero: string;
   descricao: string;
   tipo: ScheduleType;
   desativado: boolean;
-  config: ScheduleWeekConfig;
+  config: ScheduleWeekConfig | ScheduleMonthlyConfig;
   created_at: string;
 }
 
@@ -128,6 +164,16 @@ export interface ScheduleDayConfig {
   somar_t: boolean;
   carga: string;
   is_extra: boolean; // true = dia de hora extra (sábado/domingo típico)
+}
+
+// Type guard para verificar se config é mensal
+export function isScheduleMonthlyConfig(config: ScheduleWeekConfig | ScheduleMonthlyConfig): config is ScheduleMonthlyConfig {
+  return 'tipos_dia' in config && 'escala_padrao' in config;
+}
+
+// Type guard para verificar se config é semanal
+export function isScheduleWeekConfig(config: ScheduleWeekConfig | ScheduleMonthlyConfig): config is ScheduleWeekConfig {
+  return 'dias' in config && !('tipos_dia' in config);
 }
 
 export interface PointRow {
