@@ -1,202 +1,464 @@
 
 
-## Analise: PRD vs. Estado Atual do Projeto
+# Plano de Implementacao: Prompt Mestre - Ponto Inteligente Pro
 
-### Resumo Executivo
+## Visao Geral
 
-O projeto **Ponto Inteligente Pro** já possui uma base sólida implementada, alinhada em grande parte com o PRD. Abaixo está uma análise detalhada de cada requisito, identificando o que **ja existe**, o que **precisa de ajustes** e o que **falta implementar**.
-
----
-
-## 1. Arquitetura de Software
-
-| Requisito PRD | Status | Detalhes |
-|---------------|--------|----------|
-| React + TypeScript | OK | Projeto usa React 18.3.1 + TypeScript |
-| HashRouter | FALTA | Atualmente usa **BrowserRouter** (`react-router-dom`). PRD exige HashRouter para compatibilidade com Electron |
-| Tailwind CSS | OK | Design System Enterprise Slate/Blue implementado |
-| Google Gemini | PARCIAL | Mock implementado em `geminiService.ts`, aguardando integração real |
-| LocalStorage | OK | Implementado em `databaseService.ts` |
-| IndexedDB | OK | Implementado em `offlineStorage.ts` para batidas offline |
+Este plano detalha as implementacoes necessarias para alinhar o projeto ao **Prompt Mestre Estrutural** do sistema REP-P, organizadas em fases logicas de execucao.
 
 ---
 
-## 2. Design System & UX
+## Estado Atual vs. Requisitos do Prompt Mestre
 
-| Requisito PRD | Status | Implementacao |
-|---------------|--------|---------------|
-| Background slate-50 | OK | `--background: 210 20% 98%` em index.css |
-| Primaria #0091ea | OK | `--primary: 199 98% 46%` (equivalente HSL) |
-| Sidebar 256px fixa | OK | `AppSidebar.tsx` com 256px no desktop |
-| Header 56px | AJUSTAR | Header atual tem 64px (`h-16`), PRD pede 56px |
-| Bordas rounded-sm/xl | OK | Sistema de bordas configurado |
-| FontAwesome | FALTA | Projeto usa Lucide Icons, PRD menciona FontAwesome |
-| Labels 11px Bold | AJUSTAR | Menus usam tamanho padrao, PRD pede 11px bold |
-
----
-
-## 3. Modulos e Vistas
-
-### A. Dashboard Operacional
-
-| Componente | Status | Observacoes |
-|------------|--------|-------------|
-| Top Bar com titulo 24px Black | AJUSTAR | Titulo existe mas nao em 24px Black uppercase |
-| Botao "Gerar Parecer IA" | FALTA | Dashboard atual tem botao "Quiosque" |
-| Grid 4 indicadores (36px) | PARCIAL | Existe grid de 3 stats, PRD pede 4 colunas |
-| Bloco Auditoria IA (blue-900) | FALTA | Componente de parecer IA nao existe |
-| Grid 2 colunas (grafico + alertas) | FALTA | Dashboard atual mostra cards de navegacao |
-
-### B. Terminal Kiosk
-
-| Componente | Status | Observacoes |
-|------------|--------|-------------|
-| Modo Imersivo (slate-950) | OK | `kiosk-mode` implementado |
-| Scanner Facial | OK | Camera com overlay oval implementada |
-| Animacao "scanning" | AJUSTAR | Existe `face-pulse`, PRD pede linha ciana subindo/descendo |
-| Relogio Gigante 128px | AJUSTAR | Atual e 7xl (~72px), PRD pede 128px |
-| Status de conexao com pendentes | PARCIAL | Status online existe, falta contador de pendentes |
-
-### C. Gestao Escala Mensal
-
-| Componente | Status | Observacoes |
-|------------|--------|-------------|
-| Tabela alta densidade | OK | `GridEscalaMensal.tsx` implementado |
-| Sticky columns | FALTA | Coluna de funcionario nao e sticky |
-| Celulas interativas (cores) | OK | Sistema de TipoDia com cores funciona |
-| Botao Salvar com sincronizacao | OK | Funcionalidade implementada |
-
-### D. Cartao Ponto & Calculos
-
-| Componente | Status | Observacoes |
-|------------|--------|-------------|
-| Tabela com 12+ colunas | OK | `CartaoPonto.tsx` implementado |
-| Logica de cores (Dom/Feriados) | OK | Classes CSS `sunday`, `saturday`, `holiday` |
-| Motor calculationEngine | OK | `calculateRow`, `toMins`, `toHHMM` implementados |
-| Jornada 8h/44h semanais | OK | Configuravel por horario |
+| Componente | Prompt Mestre | Status Atual | Acao |
+|------------|--------------|--------------|------|
+| HashRouter | Obrigatorio | Ja implementado | OK |
+| Sidebar 256px | Obrigatorio | Ja implementado | OK |
+| Header 56px | Obrigatorio | Ja implementado | OK |
+| Background slate-50 | Obrigatorio | Ja implementado | OK |
+| Primary #0091ea | Obrigatorio | Ja implementado | OK |
+| Tipografia 10-12px forms | Obrigatorio | Nao aplicado | AJUSTAR |
+| LocalStorage | Metadados | Ja implementado | OK |
+| IndexedDB | Batidas offline | Ja implementado | OK |
+| Dashboard KPIs 4 colunas | Obrigatorio | Ja implementado | OK |
+| Card Auditoria IA blue-900 | Obrigatorio | Ja implementado | OK |
+| Kiosk 128px clock | Obrigatorio | Ja implementado | OK |
+| Scan-line animation | Obrigatorio | Ja implementado | OK |
+| Pendentes sync badge | Obrigatorio | Nao implementado | CRIAR |
+| Escala Mensal grid | Obrigatorio | Ja implementado | AJUSTAR |
+| Cartao Ponto 12+ colunas | Obrigatorio | Ja implementado | OK |
+| Motor Calculo CLT | Obrigatorio | Ja implementado | EXPANDIR |
+| Gemini Biometria | Obrigatorio | Mock | INTEGRAR |
+| Gemini Auditoria | Obrigatorio | Mock | INTEGRAR |
+| DSR (Descanso Semanal Remunerado) | Obrigatorio | Nao implementado | CRIAR |
+| Assinatura Digital Espelho | Obrigatorio | Nao implementado | CRIAR |
 
 ---
 
-## 4. Servicos Inteligentes
+## Fase 1: Ajustes de Tipografia Enterprise High-Density
 
-| Servico | Status | Arquivo | Observacoes |
-|---------|--------|---------|-------------|
-| GeminiService | MOCK | `geminiService.ts` | Validacao 1:1 mocada, prompt auditoria existe |
-| CalculationEngine | OK | `calculationEngine.ts` | Conversor HH:mm, tolerancias, extras |
-| OfflineStorage | OK | `offlineStorage.ts` | IndexedDB com hash SHA-256 |
+### 1.1 Criar Classes CSS para Labels de Formulario
 
----
+**Arquivo:** `src/index.css`
 
-## 5. Fluxo de Dados
+Adicionar classes utilitarias seguindo o Design System Enterprise:
 
-| Etapa | Status | Observacoes |
-|-------|--------|-------------|
-| Cadastro (Empresa/Funcionario/Horario) | OK | CRUD completo |
-| Registro (Kiosk Bio/Web GPS) | OK | Kiosk funcional, Web precisa tela dedicada |
-| Auditoria (TimeCardView) | OK | `CartaoPonto.tsx` |
-| Calculo (batidas vs escala) | OK | Motor de calculo integrado |
-| Parecer IA (fechamento folha) | FALTA | `generateAuditNarrative` existe mas nao tem UI |
+```css
+@layer components {
+  /* Enterprise Form Labels */
+  .form-label-sm {
+    @apply text-[10px] font-bold uppercase text-slate-500 tracking-wide;
+  }
+  
+  .form-label-md {
+    @apply text-[11px] font-bold uppercase text-slate-500 tracking-wide;
+  }
+  
+  /* High-density table cells */
+  .table-cell-dense {
+    @apply text-[11px] py-1 px-1.5;
+  }
+}
+```
 
----
+### 1.2 Atualizar Componentes de Formulario
 
-## Plano de Implementacao (Gaps Identificados)
+**Arquivos a modificar:**
+- `src/pages/cadastros/FuncionarioForm.tsx`
+- `src/pages/cadastros/HorarioForm.tsx`
+- `src/pages/cadastros/EmpresaForm.tsx`
 
-### Fase 1: Ajustes de Arquitetura
-
-**1.1 Trocar BrowserRouter por HashRouter**
-- Arquivo: `src/App.tsx`
-- Acao: Substituir `BrowserRouter` por `HashRouter`
-- Motivo: Compatibilidade com Electron e hospedagem estatica
-
-**1.2 Ajustar Header para 56px**
-- Arquivo: `src/components/layout/AppHeader.tsx`
-- Acao: Mudar `h-16` (64px) para `h-14` (56px)
-
-### Fase 2: Dashboard Operacional
-
-**2.1 Redesenhar Dashboard**
-- Arquivo: `src/pages/Dashboard.tsx`
-- Componentes a criar:
-  - `DashboardIndicators.tsx` - Grid 4 colunas com valores 36px
-  - `AuditoriaIACard.tsx` - Card blue-900 com parecer IA
-  - `AlertasCriticos.tsx` - Lista de atrasos/faltas
-  - `TendenciaBatidas.tsx` - Area reservada para grafico
-
-**2.2 Integrar Botao "Gerar Parecer IA"**
-- Conectar `generateAuditNarrative` do geminiService
-- Modal para exibir resultado da analise
-
-### Fase 3: Melhorias no Kiosk
-
-**3.1 Aumentar Relogio para 128px**
-- Arquivo: `src/components/kiosk/KioskMode.tsx`
-- Acao: Mudar `text-7xl` para classe customizada `text-[128px]`
-
-**3.2 Adicionar Animacao Scan Line**
-- Arquivo: `src/index.css`
-- Ja existe keyframe `scan-line`, aplicar no overlay facial
-
-**3.3 Mostrar Contador de Batidas Pendentes**
-- Integrar `getSyncStatus()` do offlineStorage
-- Exibir badge com numero de pendentes
-
-### Fase 4: Escala Mensal
-
-**4.1 Sticky Columns**
-- Arquivo: `src/pages/movimentacoes/EscalaMensal.tsx`
-- Acao: Aplicar `sticky left-0` na coluna de funcionario
-
-### Fase 5: Integracao IA Real
-
-**5.1 Conectar Google Gemini**
-- Arquivo: `src/services/geminiService.ts`
-- Acao: Substituir mocks por chamadas reais a API Gemini
-- Dependencia: Configurar API Key no ambiente
+**Mudanca:** Aplicar classe `form-label-sm` nos labels e reduzir espacamentos.
 
 ---
 
-## Arquivos a Criar
+## Fase 2: Kiosk - Badge de Batidas Pendentes
 
-| Arquivo | Descricao |
-|---------|-----------|
-| `src/components/dashboard/DashboardIndicators.tsx` | Grid de 4 KPIs |
-| `src/components/dashboard/AuditoriaIACard.tsx` | Card de parecer IA |
-| `src/components/dashboard/AlertasCriticos.tsx` | Lista de alertas |
-| `src/components/dashboard/TendenciaBatidas.tsx` | Grafico de tendencia |
-| `src/components/dashboard/index.ts` | Barrel export |
+### 2.1 Integrar getSyncStatus no KioskMode
 
-## Arquivos a Modificar
+**Arquivo:** `src/components/kiosk/KioskMode.tsx`
 
-| Arquivo | Mudancas |
-|---------|----------|
-| `src/App.tsx` | HashRouter |
-| `src/components/layout/AppHeader.tsx` | h-14 (56px) |
-| `src/pages/Dashboard.tsx` | Novo layout completo |
-| `src/components/kiosk/KioskMode.tsx` | Relogio 128px, scan-line, pendentes |
-| `src/pages/movimentacoes/EscalaMensal.tsx` | Sticky columns |
+**Mudancas:**
+1. Importar `getSyncStatus` de `offlineStorage`
+2. Adicionar state `pendingSyncs` com polling de 5 segundos
+3. Exibir badge no header quando `pendingSyncs > 0`
 
----
-
-## Resumo Visual da Arquitetura Atual vs PRD
-
-```text
-PRD                                 ATUAL
-========================           ========================
-[HashRouter]                       [BrowserRouter] <- AJUSTAR
-[Sidebar 256px + Header 56px]      [Sidebar 256px + Header 64px] <- OK/AJUSTAR
-[Dashboard c/ IA + Graficos]       [Dashboard simples] <- EXPANDIR
-[Kiosk 128px + scan-line]          [Kiosk 72px + pulse] <- AJUSTAR
-[Escala Mensal sticky]             [Escala Mensal] <- OK/AJUSTAR
-[Gemini Real]                      [Gemini Mock] <- INTEGRAR
-[LocalStorage + IndexedDB]         [LocalStorage + IndexedDB] <- OK
+```tsx
+// Header do Kiosk - adicionar badge
+<div className="absolute top-8 right-8 flex items-center gap-3">
+  {pendingSyncs > 0 && (
+    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-warning/20 text-warning">
+      <CloudOff className="w-4 h-4" />
+      <span className="text-sm font-medium">{pendingSyncs} pendente(s)</span>
+    </div>
+  )}
+  <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-success/20 text-success">
+    {navigator.onLine ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
+    <span className="text-sm">{navigator.onLine ? 'Online' : 'Offline'}</span>
+  </div>
+</div>
 ```
 
 ---
 
-## Proximos Passos Recomendados
+## Fase 3: Motor de Calculo - DSR e Jornada CLT
 
-1. **Imediato**: Trocar para HashRouter e ajustar altura do Header
-2. **Curto Prazo**: Redesenhar Dashboard com componentes de IA
-3. **Medio Prazo**: Ajustes visuais no Kiosk
-4. **Longo Prazo**: Integrar Gemini real quando API key disponivel
+### 3.1 Expandir calculationEngine.ts
+
+**Arquivo:** `src/services/calculationEngine.ts`
+
+**Novas funcoes a implementar:**
+
+```typescript
+/**
+ * Calcula DSR (Descanso Semanal Remunerado)
+ * Portaria 671 - Perda de DSR quando ha faltas na semana
+ */
+export const calculateDSR = (
+  weekRows: CalculatedRow[], 
+  valorDiario: number
+): { valor: number; perdido: boolean; motivo?: string }
+
+/**
+ * Calcula jornada 44h semanais
+ * Distribui automaticamente em 5 ou 6 dias
+ */
+export const calculate44hWeek = (
+  diasTrabalho: number,
+  horasDiarias: number
+): { 
+  horasDiarias: string; 
+  minutosSemanais: number;
+  distribuicao: number[];
+}
+
+/**
+ * Detecta banco de horas (compensacao)
+ */
+export const calculateBancoHoras = (
+  rows: CalculatedRow[],
+  saldo_anterior: number
+): { 
+  saldo: number; 
+  creditos: number; 
+  debitos: number 
+}
+```
+
+### 3.2 Atualizar Tipos
+
+**Arquivo:** `src/types/index.ts`
+
+Adicionar interfaces para novos calculos:
+
+```typescript
+export interface DSRResult {
+  valor: number;
+  perdido: boolean;
+  motivo?: string;
+}
+
+export interface WeekSummary {
+  semana: number;
+  normais: string;
+  extras: string;
+  faltas: string;
+  dsr: DSRResult;
+}
+
+export interface MonthSummary extends ReturnType<typeof calculateSummary> {
+  dsr_total: number;
+  banco_horas_saldo: number;
+}
+```
+
+---
+
+## Fase 4: Escala Mensal - Uncapped Grid Improvements
+
+### 4.1 Adicionar Ciclo de Turnos
+
+**Arquivo:** `src/pages/movimentacoes/EscalaMensal.tsx`
+
+**Melhorias:**
+1. Implementar click para ciclar automaticamente entre tipos de dia (DIA -> FGD -> ALM -> DIA)
+2. Adicionar teclas de atalho (1-9 para tipos de dia)
+3. Melhorar feedback visual com tooltips
+
+```tsx
+// Ciclo de turnos
+const handleCycleTurn = (empId: string, dayIndex: number) => {
+  const currentTipoId = dias[dayIndex];
+  const currentIndex = tiposDia.findIndex(t => t.id === currentTipoId);
+  const nextIndex = (currentIndex + 1) % tiposDia.length;
+  handleDayChange(empId, dayIndex, tiposDia[nextIndex].id);
+};
+```
+
+### 4.2 Sincronizacao Automatica com Cartao Ponto
+
+Garantir que ao salvar a escala mensal, o `CartaoPonto.tsx` use os dados atualizados dinamicamente.
+
+---
+
+## Fase 5: Assinatura Digital do Espelho de Ponto
+
+### 5.1 Criar Componente de Assinatura
+
+**Novo arquivo:** `src/components/ponto/AssinaturaDigital.tsx`
+
+```tsx
+interface AssinaturaDigitalProps {
+  employeeId: string;
+  mes: number;
+  ano: number;
+  onSign: (hash: string) => void;
+}
+
+export function AssinaturaDigital({ employeeId, mes, ano, onSign }: AssinaturaDigitalProps) {
+  // 1. Canvas para captura de assinatura manuscrita
+  // 2. Botao de confirmacao com senha
+  // 3. Geracao de hash SHA-256 do espelho + assinatura
+  // 4. Armazenamento no LocalStorage/IndexedDB
+}
+```
+
+### 5.2 Integrar ao CartaoPonto
+
+**Arquivo:** `src/pages/CartaoPonto.tsx`
+
+Adicionar:
+- Botao "Assinar Espelho" no footer
+- Modal com componente `AssinaturaDigital`
+- Indicador visual de espelho assinado
+
+---
+
+## Fase 6: Integracao Google Gemini (Preparacao)
+
+### 6.1 Estrutura para API Real
+
+**Arquivo:** `src/services/geminiService.ts`
+
+**Preparar funcoes para integracao real:**
+
+```typescript
+// Flag de modo (mock vs real)
+const USE_MOCK = true; // Mudar para false quando API Key disponivel
+
+// Configuracao Gemini
+const GEMINI_CONFIG = {
+  model: 'gemini-3-flash-preview',
+  endpoint: 'https://ai.gateway.lovable.dev/v1/chat/completions'
+};
+
+/**
+ * Validacao Biometrica Real com Gemini
+ */
+export const compareFacesReal = async (
+  capturedImage: string,
+  registeredImage: string
+): Promise<FacialValidationResult> => {
+  // Prompt estruturado para Gemini
+  const prompt = `
+    Analise as duas imagens faciais e determine:
+    1. Se ha rosto detectado em ambas
+    2. Se sao a mesma pessoa (match score 0-1)
+    3. Prova de vida (nao e foto de foto)
+    Retorne JSON: { match: boolean, score: number, liveness: boolean, reason: string }
+  `;
+  
+  // Chamada via Edge Function (quando Cloud habilitado)
+  // ...
+};
+
+/**
+ * Parecer de Auditoria Real com Gemini
+ */
+export const generateAuditNarrativeReal = async (
+  employeeName: string,
+  punchesJson: string,
+  anomalies: string[]
+): Promise<string> => {
+  const prompt = `
+    Voce e um auditor trabalhista especializado na CLT brasileira.
+    Analise o JSON de batidas abaixo e gere um parecer executivo identificando:
+    1. Riscos de processos trabalhistas
+    2. Irregularidades de jornada (Art. 58-65 CLT)
+    3. Recomendacoes de correcao
+    
+    Funcionario: ${employeeName}
+    Dados: ${punchesJson}
+    Anomalias detectadas: ${anomalies.join(', ')}
+    
+    Formato: Parecer em 3 paragrafos, linguagem formal.
+  `;
+  
+  // Chamada via Edge Function
+  // ...
+};
+```
+
+### 6.2 Criar Edge Function (quando Cloud habilitado)
+
+**Arquivo:** `supabase/functions/gemini-audit/index.ts`
+
+Estrutura preparada para quando Lovable Cloud for habilitado.
+
+---
+
+## Fase 7: Conformidade Portaria 671
+
+### 7.1 Imutabilidade de Registros
+
+**Arquivo:** `src/services/databaseService.ts`
+
+Adicionar:
+- Funcao `lockPunch(id)` que marca registro como imutavel
+- Validacao no `updateEmployee` para nao alterar dados de periodos fechados
+- Audit log automatico em todas as alteracoes
+
+```typescript
+export const lockPunch = (id: string): boolean => {
+  const punches = getPunches();
+  const punch = punches.find(p => p.id === id);
+  if (!punch) return false;
+  
+  punch.locked = true;
+  punch.locked_at = new Date().toISOString();
+  setStorage(STORAGE_KEYS.PUNCHES, punches);
+  
+  createAuditLog({
+    action: 'LOCK_PUNCH',
+    entity_type: 'punch',
+    entity_id: id,
+    details: { reason: 'Periodo fechado' }
+  });
+  
+  return true;
+};
+```
+
+### 7.2 Exportacao AFDT/ACJEF
+
+**Novo arquivo:** `src/services/exportService.ts`
+
+```typescript
+/**
+ * Gera arquivo AFDT conforme Portaria 1510
+ * Arquivo de Dados Tratados
+ */
+export const generateAFDT = (
+  employeeId: string,
+  startDate: string,
+  endDate: string
+): string => {
+  // Formato especifico MTE
+  // ...
+};
+
+/**
+ * Gera arquivo ACJEF conforme Portaria 1510
+ * Arquivo de Controle de Jornada para Efeitos Fiscais
+ */
+export const generateACJEF = (
+  companyId: string,
+  month: number,
+  year: number
+): string => {
+  // Formato especifico MTE
+  // ...
+};
+```
+
+---
+
+## Resumo de Arquivos
+
+### Arquivos a Criar
+
+| Arquivo | Descricao |
+|---------|-----------|
+| `src/components/ponto/AssinaturaDigital.tsx` | Componente de assinatura do espelho |
+| `src/services/exportService.ts` | Exportacao AFDT/ACJEF |
+
+### Arquivos a Modificar
+
+| Arquivo | Mudancas |
+|---------|----------|
+| `src/index.css` | Classes form-label-sm, table-cell-dense |
+| `src/components/kiosk/KioskMode.tsx` | Badge de pendentes, status online/offline |
+| `src/services/calculationEngine.ts` | DSR, 44h semanais, banco de horas |
+| `src/types/index.ts` | DSRResult, WeekSummary, MonthSummary |
+| `src/pages/movimentacoes/EscalaMensal.tsx` | Ciclo de turnos, atalhos |
+| `src/pages/CartaoPonto.tsx` | Botao assinar, modal assinatura |
+| `src/services/geminiService.ts` | Preparar integracao real |
+| `src/services/databaseService.ts` | lockPunch, audit log |
+
+---
+
+## Diagrama de Arquitetura Final
+
+```text
++-----------------------------------------------------------+
+|                    PONTO INTELIGENTE PRO                  |
++-----------------------------------------------------------+
+|                                                           |
+|  [React 19 + TypeScript + Tailwind CSS + HashRouter]      |
+|                                                           |
+|  +---------------+  +----------------+  +---------------+ |
+|  |   Dashboard   |  |    Kiosk       |  | Cartao Ponto  | |
+|  | - 4 KPIs      |  | - 128px Clock  |  | - 12+ colunas | |
+|  | - IA Card     |  | - Scan-line    |  | - DSR calc    | |
+|  | - Alertas     |  | - Pendentes    |  | - Assinatura  | |
+|  +---------------+  +----------------+  +---------------+ |
+|                                                           |
+|  +---------------+  +----------------+  +---------------+ |
+|  | Escala Mensal |  |  Cadastros     |  |  Relatorios   | |
+|  | - Grid 31 dias|  | - Empresas     |  | - AFDT/ACJEF  | |
+|  | - Tipos Dia   |  | - Funcionarios |  | - Auditoria   | |
+|  | - Ciclo turnos|  | - Horarios     |  | - Exportacao  | |
+|  +---------------+  +----------------+  +---------------+ |
+|                                                           |
++-----------------------------------------------------------+
+|                      SERVICOS                             |
+|  +---------------+  +----------------+  +---------------+ |
+|  | Calculation   |  |  Gemini AI     |  | Offline       | |
+|  | Engine        |  |  (Mock/Real)   |  | Storage       | |
+|  | - CLT rules   |  | - Biometria    |  | - IndexedDB   | |
+|  | - DSR/Extras  |  | - Auditoria    |  | - Sync queue  | |
+|  +---------------+  +----------------+  +---------------+ |
+|                                                           |
+|  +---------------+  +----------------+                    |
+|  | Database      |  |  Export        |                    |
+|  | Service       |  |  Service       |                    |
+|  | - LocalStorage|  | - AFDT/ACJEF   |                    |
+|  | - CRUD        |  | - PDF/Excel    |                    |
+|  +---------------+  +----------------+                    |
++-----------------------------------------------------------+
+```
+
+---
+
+## Ordem de Execucao Recomendada
+
+1. **Fase 1** - Tipografia Enterprise (5 min)
+2. **Fase 2** - Kiosk Badge Pendentes (10 min)
+3. **Fase 3** - Motor Calculo DSR (20 min)
+4. **Fase 4** - Escala Mensal Improvements (15 min)
+5. **Fase 5** - Assinatura Digital (25 min)
+6. **Fase 6** - Preparacao Gemini (15 min)
+7. **Fase 7** - Conformidade 671 (20 min)
+
+**Tempo Total Estimado:** ~2 horas
+
+---
+
+## Dependencias Externas
+
+| Recurso | Status | Acao Necessaria |
+|---------|--------|-----------------|
+| Lovable Cloud | Nao conectado | Habilitar para Edge Functions |
+| Google Gemini API | Mock | Aguardar Cloud para integracao real |
+| Supabase | Nao conectado | Opcional - para persistencia central |
 
