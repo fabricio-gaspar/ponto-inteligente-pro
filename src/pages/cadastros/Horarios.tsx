@@ -3,7 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -12,26 +18,28 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
-import { Clock, Plus, Search, Pencil, Trash2 } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Clock, Plus, Search, Trash2, Filter, ChevronUp, ChevronDown } from 'lucide-react';
 import { getSchedules, deleteSchedule } from '@/services/databaseService';
-import { Schedule, isScheduleWeekConfig, isScheduleMonthlyConfig } from '@/types';
+import { Schedule } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
-const DIAS_SEMANA = [
-  { value: 0, label: 'Dom' },
-  { value: 1, label: 'Seg' },
-  { value: 2, label: 'Ter' },
-  { value: 3, label: 'Qua' },
-  { value: 4, label: 'Qui' },
-  { value: 5, label: 'Sex' },
-  { value: 6, label: 'Sáb' },
-];
+const TIPO_LABELS: Record<string, string> = {
+  'SEMANAL': 'Semanal',
+  'CICLICO': 'Escala Cíclica',
+  'MENSAL': 'Escala Mensal',
+};
 
 export default function Horarios() {
   const navigate = useNavigate();
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [pageSize, setPageSize] = useState('50');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [sortColumn, setSortColumn] = useState<'numero' | 'descricao' | 'tipo'>('numero');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const { toast } = useToast();
 
   useEffect(() => {
@@ -42,167 +50,261 @@ export default function Horarios() {
     setSchedules(getSchedules());
   };
 
-  const handleDelete = (id: string) => {
-    if (window.confirm('Tem certeza que deseja excluir este horário?')) {
-      const success = deleteSchedule(id);
-      if (success) {
-        toast({
-          title: 'Horário excluído',
-          description: 'O horário foi excluído com sucesso.',
-        });
-        loadSchedules();
-      } else {
-        toast({
-          title: 'Erro',
-          description: 'Não foi possível excluir o horário.',
-          variant: 'destructive',
-        });
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(new Set(filteredSchedules.map(s => s.id)));
+    } else {
+      setSelectedIds(new Set());
+    }
+  };
+
+  const handleSelectOne = (id: string, checked: boolean) => {
+    const newSet = new Set(selectedIds);
+    if (checked) {
+      newSet.add(id);
+    } else {
+      newSet.delete(id);
+    }
+    setSelectedIds(newSet);
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedIds.size === 0) return;
+    if (window.confirm(`Tem certeza que deseja excluir ${selectedIds.size} horário(s)?`)) {
+      selectedIds.forEach(id => deleteSchedule(id));
+      toast({
+        title: 'Horários excluídos',
+        description: `${selectedIds.size} horário(s) excluído(s) com sucesso.`,
+      });
+      setSelectedIds(new Set());
+      loadSchedules();
+    }
+  };
+
+  const handleSort = (column: 'numero' | 'descricao' | 'tipo') => {
+    if (sortColumn === column) {
+      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortColumn(column);
+      setSortDirection('asc');
+    }
+  };
+
+  const filteredSchedules = schedules
+    .filter((s) =>
+      s.descricao.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      s.numero?.toLowerCase().includes(searchTerm.toLowerCase())
+    )
+    .sort((a, b) => {
+      let valueA = '', valueB = '';
+      if (sortColumn === 'numero') {
+        valueA = a.numero || '';
+        valueB = b.numero || '';
+      } else if (sortColumn === 'descricao') {
+        valueA = a.descricao;
+        valueB = b.descricao;
+      } else if (sortColumn === 'tipo') {
+        valueA = a.tipo;
+        valueB = b.tipo;
       }
-    }
-  };
+      const comparison = valueA.localeCompare(valueB, 'pt-BR', { numeric: true });
+      return sortDirection === 'asc' ? comparison : -comparison;
+    });
 
-  const getTipoLabel = (tipo: string) => {
-    switch (tipo) {
-      case 'SEMANAL':
-        return { label: 'Semanal', variant: 'default' as const };
-      case 'CICLICO':
-        return { label: 'Cíclico', variant: 'secondary' as const };
-      case 'MENSAL':
-        return { label: 'Mensal', variant: 'outline' as const };
-      default:
-        return { label: tipo, variant: 'outline' as const };
-    }
-  };
-
-  const getCargaTotal = (schedule: Schedule): string => {
-    if (isScheduleMonthlyConfig(schedule.config)) {
-      // Para horário mensal, mostrar quantidade de tipos de dia
-      return `${schedule.config.tipos_dia?.length || 0} turnos`;
-    }
-    if (!isScheduleWeekConfig(schedule.config) || !schedule.config.dias) return '-';
-    const diasTrabalho = schedule.config.dias.filter(d => !d.is_extra);
-    if (diasTrabalho.length === 0) return '-';
-    return diasTrabalho[0]?.carga || '-';
-  };
-
-  const getDiasTrabalhoLabel = (schedule: Schedule): string => {
-    if (isScheduleMonthlyConfig(schedule.config)) {
-      return 'Escala 31 dias';
-    }
-    if (!isScheduleWeekConfig(schedule.config) || !schedule.config.dias) return '-';
-    const diasTrabalho = schedule.config.dias.filter(d => !d.is_extra);
-    return diasTrabalho.map(d => 
-      DIAS_SEMANA.find(ds => ds.value === d.dia)?.label
-    ).filter(Boolean).join(', ');
-  };
-
-  const filteredSchedules = schedules.filter((s) =>
-    s.descricao.toLowerCase().includes(searchTerm.toLowerCase())
+  const totalPages = Math.ceil(filteredSchedules.length / parseInt(pageSize));
+  const paginatedSchedules = filteredSchedules.slice(
+    (currentPage - 1) * parseInt(pageSize),
+    currentPage * parseInt(pageSize)
   );
+
+  const SortIcon = ({ column }: { column: string }) => {
+    if (sortColumn !== column) return null;
+    return sortDirection === 'asc' 
+      ? <ChevronUp className="w-3 h-3 inline ml-1" />
+      : <ChevronDown className="w-3 h-3 inline ml-1" />;
+  };
 
   return (
     <AppLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Horários</h1>
-            <p className="text-muted-foreground">
-              Gerencie os horários e escalas de trabalho
-            </p>
+      <div className="space-y-0">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b bg-card px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Clock className="w-5 h-5 text-muted-foreground" />
+            <h1 className="text-base font-semibold text-foreground">HORÁRIOS</h1>
           </div>
-          <Button onClick={() => navigate('/cadastros/horarios/novo')}>
-            <Plus className="w-4 h-4 mr-2" />
-            Novo Horário
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="icon" className="h-8 w-8">
+              <Filter className="w-4 h-4" />
+            </Button>
+            <Button 
+              size="icon" 
+              className="h-8 w-8 bg-green-500 hover:bg-green-600"
+              onClick={() => navigate('/cadastros/horarios/novo')}
+            >
+              <Plus className="w-4 h-4" />
+            </Button>
+            <Button 
+              size="icon" 
+              variant="destructive"
+              className="h-8 w-8"
+              onClick={handleDeleteSelected}
+              disabled={selectedIds.size === 0}
+            >
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          </div>
         </div>
 
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="relative max-w-sm">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        {/* Toolbar */}
+        <div className="flex items-center justify-between px-4 py-2 bg-muted/30 border-b">
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Mostrar</span>
+            <Select value={pageSize} onValueChange={(v) => { setPageSize(v); setCurrentPage(1); }}>
+              <SelectTrigger className="h-7 w-16">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="10">10</SelectItem>
+                <SelectItem value="25">25</SelectItem>
+                <SelectItem value="50">50</SelectItem>
+                <SelectItem value="100">100</SelectItem>
+              </SelectContent>
+            </Select>
+            <span className="text-muted-foreground">resultados por página.</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-muted-foreground">Buscar</span>
+            <div className="relative">
               <Input
-                placeholder="Buscar horário..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9"
+                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+                className="h-7 w-48 pr-8"
               />
+              <Search className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             </div>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
+          </div>
+        </div>
+
+        {/* Table */}
+        <div className="border-b">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/30 hover:bg-muted/30">
+                <TableHead className="w-10 py-2 px-3">
+                  <Checkbox
+                    checked={selectedIds.size === filteredSchedules.length && filteredSchedules.length > 0}
+                    onCheckedChange={handleSelectAll}
+                  />
+                </TableHead>
+                <TableHead 
+                  className="w-20 py-2 px-3 cursor-pointer hover:bg-muted/50"
+                  onClick={() => handleSort('numero')}
+                >
+                  Número <SortIcon column="numero" />
+                </TableHead>
+                <TableHead 
+                  className="py-2 px-3 cursor-pointer hover:bg-muted/50"
+                  onClick={() => handleSort('descricao')}
+                >
+                  Descrição <SortIcon column="descricao" />
+                </TableHead>
+                <TableHead 
+                  className="w-32 py-2 px-3 cursor-pointer hover:bg-muted/50"
+                  onClick={() => handleSort('tipo')}
+                >
+                  Tipo de Horário <SortIcon column="tipo" />
+                </TableHead>
+                <TableHead className="w-24 py-2 px-3 text-center">Desativado</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {paginatedSchedules.length === 0 ? (
                 <TableRow>
-                  <TableHead>Número</TableHead>
-                  <TableHead>Descrição</TableHead>
-                  <TableHead>Tipo</TableHead>
-                  <TableHead>Carga Diária</TableHead>
-                  <TableHead>Dias de Trabalho</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-[100px]">Ações</TableHead>
+                  <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                    <Clock className="w-10 h-10 mx-auto mb-2 opacity-20" />
+                    Nenhum horário encontrado
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredSchedules.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={7}
-                      className="text-center text-muted-foreground py-8"
-                    >
-                      <Clock className="w-12 h-12 mx-auto mb-2 opacity-20" />
-                      Nenhum horário encontrado
+              ) : (
+                paginatedSchedules.map((schedule) => (
+                  <TableRow 
+                    key={schedule.id} 
+                    className="cursor-pointer hover:bg-muted/50"
+                    onClick={() => navigate(`/cadastros/horarios/${schedule.id}`)}
+                  >
+                    <TableCell className="py-2 px-3" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        checked={selectedIds.has(schedule.id)}
+                        onCheckedChange={(checked) => handleSelectOne(schedule.id, checked as boolean)}
+                      />
+                    </TableCell>
+                    <TableCell className="py-2 px-3 text-sm">
+                      {schedule.numero || '-'}
+                    </TableCell>
+                    <TableCell className="py-2 px-3 text-sm">
+                      {schedule.descricao}
+                    </TableCell>
+                    <TableCell className="py-2 px-3 text-sm">
+                      {TIPO_LABELS[schedule.tipo] || schedule.tipo}
+                    </TableCell>
+                    <TableCell className="py-2 px-3 text-center">
+                      <Checkbox checked={schedule.desativado} disabled />
                     </TableCell>
                   </TableRow>
-                ) : (
-                  filteredSchedules.map((schedule) => {
-                    const tipoInfo = getTipoLabel(schedule.tipo);
-                    return (
-                      <TableRow key={schedule.id}>
-                        <TableCell className="font-medium">
-                          {schedule.numero || '-'}
-                        </TableCell>
-                        <TableCell>{schedule.descricao}</TableCell>
-                        <TableCell>
-                          <Badge variant={tipoInfo.variant}>
-                            {tipoInfo.label}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>{getCargaTotal(schedule)}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {getDiasTrabalhoLabel(schedule)}
-                        </TableCell>
-                        <TableCell>
-                          {schedule.desativado ? (
-                            <Badge variant="secondary">Desativado</Badge>
-                          ) : (
-                            <Badge variant="default">Ativo</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => navigate(`/cadastros/horarios/${schedule.id}`)}
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleDelete(schedule.id)}
-                            >
-                              <Trash2 className="w-4 h-4 text-destructive" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        {/* Footer/Pagination */}
+        <div className="flex items-center justify-between px-4 py-2 bg-muted/30 text-sm">
+          <span className="text-muted-foreground">
+            Mostrando {((currentPage - 1) * parseInt(pageSize)) + 1} a {Math.min(currentPage * parseInt(pageSize), filteredSchedules.length)} de {filteredSchedules.length} resultados.
+          </span>
+          <div className="flex items-center gap-1">
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="h-7 px-2 text-xs"
+              onClick={() => setCurrentPage(1)}
+              disabled={currentPage === 1}
+            >
+              Primeiro
+            </Button>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="h-7 px-2 text-xs"
+              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+              disabled={currentPage === 1}
+            >
+              Anterior
+            </Button>
+            <span className="px-3 py-1 bg-primary text-primary-foreground rounded text-xs font-medium">
+              {currentPage}
+            </span>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="h-7 px-2 text-xs"
+              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+              disabled={currentPage === totalPages || totalPages === 0}
+            >
+              Próximo
+            </Button>
+            <Button 
+              variant="outline" 
+              size="sm" 
+              className="h-7 px-2 text-xs"
+              onClick={() => setCurrentPage(totalPages)}
+              disabled={currentPage === totalPages || totalPages === 0}
+            >
+              Último
+            </Button>
+          </div>
+        </div>
       </div>
     </AppLayout>
   );
