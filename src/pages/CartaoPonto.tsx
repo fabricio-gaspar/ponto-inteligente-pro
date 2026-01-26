@@ -23,6 +23,11 @@ import {
   Trash2,
   Monitor,
   Calendar as CalendarIcon,
+  Coffee,
+  Stethoscope,
+  Plane,
+  FileText,
+  Home,
 } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -54,6 +59,15 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+  ContextMenuLabel,
+} from '@/components/ui/context-menu';
+import { Badge } from '@/components/ui/badge';
 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
@@ -100,6 +114,23 @@ interface ManualEdit {
   isManual: boolean;
 }
 
+// Tipos de justificativas
+type JustificativaTipo = 'FOLGA' | 'AFASTAMENTO' | 'ATESTADO' | 'FERIAS' | 'LICENCA';
+
+interface Justificativa {
+  dateObj: string;
+  tipo: JustificativaTipo;
+  observacao?: string;
+}
+
+const JUSTIFICATIVAS_CONFIG: Record<JustificativaTipo, { label: string; color: string; icon: React.ElementType }> = {
+  FOLGA: { label: 'Folga', color: 'bg-emerald-100 text-emerald-700 border-emerald-300', icon: Coffee },
+  AFASTAMENTO: { label: 'Afastamento', color: 'bg-amber-100 text-amber-700 border-amber-300', icon: Home },
+  ATESTADO: { label: 'Atestado Médico', color: 'bg-blue-100 text-blue-700 border-blue-300', icon: Stethoscope },
+  FERIAS: { label: 'Férias', color: 'bg-purple-100 text-purple-700 border-purple-300', icon: Plane },
+  LICENCA: { label: 'Licença', color: 'bg-rose-100 text-rose-700 border-rose-300', icon: FileText },
+};
+
 export default function CartaoPonto() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
@@ -110,11 +141,14 @@ export default function CartaoPonto() {
   const [assinaturaExistente, setAssinaturaExistente] = useState<{ hash: string; timestamp: string } | null>(null);
   const [numeroFolha, setNumeroFolha] = useState('72');
   
-  // Estado para edições manuais (movido para o topo)
+  // Estado para edições manuais
   const [manualEdits, setManualEdits] = useState<ManualEdit[]>([]);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingCell, setEditingCell] = useState<{ dateObj: string; field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3'; currentValue: string } | null>(null);
   const [editValue, setEditValue] = useState('');
+  
+  // Estado para justificativas por dia
+  const [justificativas, setJustificativas] = useState<Justificativa[]>([]);
   
   const { toast } = useToast();
 
@@ -417,6 +451,32 @@ export default function CartaoPonto() {
     return manualEdits.some(e => e.dateObj === dateObj && e.field === field && e.isManual);
   }, [manualEdits]);
 
+  // Adiciona justificativa para um dia
+  const addJustificativa = (dateObj: string, tipo: JustificativaTipo) => {
+    setJustificativas(prev => {
+      const filtered = prev.filter(j => j.dateObj !== dateObj);
+      return [...filtered, { dateObj, tipo }];
+    });
+    toast({
+      title: 'Justificativa adicionada',
+      description: `${JUSTIFICATIVAS_CONFIG[tipo].label} registrada para ${format(parseISO(dateObj), 'dd/MM/yyyy')}.`,
+    });
+  };
+
+  // Remove justificativa de um dia
+  const removeJustificativa = (dateObj: string) => {
+    setJustificativas(prev => prev.filter(j => j.dateObj !== dateObj));
+    toast({
+      title: 'Justificativa removida',
+      description: `Justificativa removida do dia ${format(parseISO(dateObj), 'dd/MM/yyyy')}.`,
+    });
+  };
+
+  // Obtém justificativa de um dia
+  const getJustificativa = useCallback((dateObj: string) => {
+    return justificativas.find(j => j.dateObj === dateObj);
+  }, [justificativas]);
+
   const formatDateLabel = (row: TimeCardRow) => {
     const dateFormatted = format(parseISO(row.dateObj), 'dd/MM/yyyy');
     return `${dateFormatted} - ${row.weekday}`;
@@ -628,86 +688,162 @@ export default function CartaoPonto() {
                 const isDomingo = row.dayOfWeek === 0;
                 const isSabado = row.dayOfWeek === 6;
                 const isFolgaCompleta = row.isFolga && (isSabado || isDomingo);
+                const justificativa = getJustificativa(row.dateObj);
                 
                 return (
-                  <tr 
-                    key={row.dateObj} 
-                    className={cn(
-                      'hover:bg-slate-50',
-                      isDomingo && 'bg-white'
-                    )}
-                  >
-                    {/* Data */}
-                    <td className={cn(
-                      "border border-slate-200 py-1 px-2 font-medium",
-                      isDomingo ? "text-red-500" : "text-slate-700"
-                    )}>
-                      {formatDateLabel(row)}
-                    </td>
-                    
-                    {/* Entrada 1 - Saída 3 usando renderTimeCell */}
-                    {renderTimeCell(row, 'e1', row.e1, isFolgaCompleta)}
-                    {renderTimeCell(row, 's1', row.s1, isFolgaCompleta)}
-                    {renderTimeCell(row, 'e2', row.e2, isFolgaCompleta)}
-                    {renderTimeCell(row, 's2', row.s2, isFolgaCompleta)}
-                    {renderTimeCell(row, 'e3', row.e3, false)}
-                    {renderTimeCell(row, 's3', row.s3, false)}
-                    
-                    {/* Ajuste */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
+                  <ContextMenu key={row.dateObj}>
+                    <ContextMenuTrigger asChild>
+                      <tr 
+                        className={cn(
+                          'hover:bg-slate-50 cursor-context-menu',
+                          isDomingo && 'bg-white',
+                          justificativa && 'bg-opacity-50'
+                        )}
+                      >
+                        {/* Data */}
+                        <td className={cn(
+                          "border border-slate-200 py-1 px-2 font-medium",
+                          isDomingo ? "text-red-500" : "text-slate-700"
+                        )}>
+                          <div className="flex items-center gap-2">
+                            <span>{formatDateLabel(row)}</span>
+                            {justificativa && (
+                              <Badge className={cn("text-[10px] px-1.5 py-0.5 border", JUSTIFICATIVAS_CONFIG[justificativa.tipo].color)}>
+                                {React.createElement(JUSTIFICATIVAS_CONFIG[justificativa.tipo].icon, { className: "w-3 h-3 mr-1 inline" })}
+                                {JUSTIFICATIVAS_CONFIG[justificativa.tipo].label}
+                              </Badge>
+                            )}
+                          </div>
+                        </td>
+                        
+                        {/* Entrada 1 - Saída 3 usando renderTimeCell */}
+                        {renderTimeCell(row, 'e1', row.e1, isFolgaCompleta || !!justificativa)}
+                        {renderTimeCell(row, 's1', row.s1, isFolgaCompleta || !!justificativa)}
+                        {renderTimeCell(row, 'e2', row.e2, isFolgaCompleta || !!justificativa)}
+                        {renderTimeCell(row, 's2', row.s2, isFolgaCompleta || !!justificativa)}
+                        {renderTimeCell(row, 'e3', row.e3, !!justificativa)}
+                        {renderTimeCell(row, 's3', row.s3, !!justificativa)}
+                        
+                        {/* Ajuste */}
+                        <td className="border border-slate-200 text-center py-1 px-1">
+                          
+                        </td>
+                        
+                        {/* Abono 2 */}
+                        <td className="border border-slate-200 text-center py-1 px-1">
+                          
+                        </td>
+                        
+                        {/* Abono 3 */}
+                        <td className="border border-slate-200 text-center py-1 px-1">
+                          
+                        </td>
+                        
+                        {/* Abono 4 */}
+                        <td className="border border-slate-200 text-center py-1 px-1">
+                          
+                        </td>
+                        
+                        {/* Observações */}
+                        <td className="border border-slate-200 text-center py-1 px-1">
+                          {justificativa && (
+                            <Badge variant="outline" className="text-[10px]">
+                              {JUSTIFICATIVAS_CONFIG[justificativa.tipo].label}
+                            </Badge>
+                          )}
+                        </td>
+                        
+                        {/* Almoço Livre */}
+                        <td className="border border-slate-200 text-center py-1 px-1">
+                          <Checkbox checked={row.almocoLivre} className="h-4 w-4" />
+                        </td>
+                        
+                        {/* Compensado */}
+                        <td className="border border-slate-200 text-center py-1 px-1">
+                          <Checkbox checked={row.compensado} className="h-4 w-4" />
+                        </td>
+                        
+                        {/* Neutro */}
+                        <td className="border border-slate-200 text-center py-1 px-1">
+                          <Checkbox checked={row.neutro} className="h-4 w-4" />
+                        </td>
+                        
+                        {/* Folga */}
+                        <td className="border border-slate-200 text-center py-1 px-1">
+                          <Checkbox checked={isSabado || isDomingo || !!justificativa ? true : row.isFolga} className="h-4 w-4" />
+                        </td>
+                        
+                        {/* Refeição */}
+                        <td className="border border-slate-200 text-center py-1 px-1">
+                          <Checkbox checked={row.refeicao} className="h-4 w-4" />
+                        </td>
+                        
+                        {/* Empty column */}
+                        <td className="border border-slate-200 py-1 px-1">
+                          
+                        </td>
+                      </tr>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent className="w-56">
+                      <ContextMenuLabel className="text-xs text-muted-foreground">
+                        {format(parseISO(row.dateObj), 'dd/MM/yyyy')} - Adicionar Justificativa
+                      </ContextMenuLabel>
+                      <ContextMenuSeparator />
                       
-                    </td>
-                    
-                    {/* Abono 2 */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
+                      <ContextMenuItem 
+                        onClick={() => addJustificativa(row.dateObj, 'FOLGA')}
+                        className="gap-2"
+                      >
+                        <Coffee className="w-4 h-4 text-emerald-600" />
+                        <span>Folga</span>
+                      </ContextMenuItem>
                       
-                    </td>
-                    
-                    {/* Abono 3 */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
+                      <ContextMenuItem 
+                        onClick={() => addJustificativa(row.dateObj, 'AFASTAMENTO')}
+                        className="gap-2"
+                      >
+                        <Home className="w-4 h-4 text-amber-600" />
+                        <span>Afastamento</span>
+                      </ContextMenuItem>
                       
-                    </td>
-                    
-                    {/* Abono 4 */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
+                      <ContextMenuItem 
+                        onClick={() => addJustificativa(row.dateObj, 'ATESTADO')}
+                        className="gap-2"
+                      >
+                        <Stethoscope className="w-4 h-4 text-blue-600" />
+                        <span>Atestado Médico</span>
+                      </ContextMenuItem>
                       
-                    </td>
-                    
-                    {/* Observações */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
+                      <ContextMenuItem 
+                        onClick={() => addJustificativa(row.dateObj, 'FERIAS')}
+                        className="gap-2"
+                      >
+                        <Plane className="w-4 h-4 text-purple-600" />
+                        <span>Férias</span>
+                      </ContextMenuItem>
                       
-                    </td>
-                    
-                    {/* Almoço Livre */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
-                      <Checkbox checked={row.almocoLivre} className="h-4 w-4" />
-                    </td>
-                    
-                    {/* Compensado */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
-                      <Checkbox checked={row.compensado} className="h-4 w-4" />
-                    </td>
-                    
-                    {/* Neutro */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
-                      <Checkbox checked={row.neutro} className="h-4 w-4" />
-                    </td>
-                    
-                    {/* Folga */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
-                      <Checkbox checked={isSabado || isDomingo ? true : row.isFolga} className="h-4 w-4" />
-                    </td>
-                    
-                    {/* Refeição */}
-                    <td className="border border-slate-200 text-center py-1 px-1">
-                      <Checkbox checked={row.refeicao} className="h-4 w-4" />
-                    </td>
-                    
-                    {/* Empty column */}
-                    <td className="border border-slate-200 py-1 px-1">
+                      <ContextMenuItem 
+                        onClick={() => addJustificativa(row.dateObj, 'LICENCA')}
+                        className="gap-2"
+                      >
+                        <FileText className="w-4 h-4 text-rose-600" />
+                        <span>Licença</span>
+                      </ContextMenuItem>
                       
-                    </td>
-                  </tr>
+                      {justificativa && (
+                        <>
+                          <ContextMenuSeparator />
+                          <ContextMenuItem 
+                            onClick={() => removeJustificativa(row.dateObj)}
+                            className="gap-2 text-destructive focus:text-destructive"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            <span>Remover Justificativa</span>
+                          </ContextMenuItem>
+                        </>
+                      )}
+                    </ContextMenuContent>
+                  </ContextMenu>
                 );
               })}
             </tbody>
