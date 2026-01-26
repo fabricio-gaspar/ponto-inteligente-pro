@@ -1,0 +1,3 @@
+export { default as TipoDiaEditor } from './TipoDiaEditor';
+export { default as PaletaTiposDia } from './PaletaTiposDia';
+export { default as GridEscalaMensal } from './GridEscalaMensal';

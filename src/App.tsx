@@ -17,6 +17,7 @@ import Feriados from "./pages/cadastros/Feriados";
 import Batidas from "./pages/movimentacoes/Batidas";
 import Justificativas from "./pages/movimentacoes/Justificativas";
 import Abonos from "./pages/movimentacoes/Abonos";
+import EscalaMensal from "./pages/movimentacoes/EscalaMensal";
 import CartaoPonto from "./pages/CartaoPonto";
 import Espelho from "./pages/relatorios/Espelho";
 import Resumo from "./pages/relatorios/Resumo";
@@ -53,6 +54,7 @@ const App = () => (
           <Route path="/movimentacoes/batidas" element={<Batidas />} />
           <Route path="/movimentacoes/justificativas" element={<Justificativas />} />
           <Route path="/movimentacoes/abonos" element={<Abonos />} />
+          <Route path="/movimentacoes/escala-mensal" element={<EscalaMensal />} />
           <Route path="/cartao-ponto" element={<CartaoPonto />} />
           <Route path="/relatorios/espelho" element={<Espelho />} />
           <Route path="/relatorios/resumo" element={<Resumo />} />
