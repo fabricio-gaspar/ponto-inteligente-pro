@@ -112,6 +112,15 @@ export interface TipoDia {
   carga: string;        // ex: "08:00"
   is_folga: boolean;
   is_extra: boolean;
+  // Campos adicionais (Secullum)
+  tempo_mais_menos: string;     // Ex: "" ou "+00:30"
+  tolerancia_extra: number;     // Ex: 5 (minutos)
+  tolerancia_falta: number;     // Ex: 5 (minutos)
+  almoco_livre: boolean;        // Checkbox
+  compensado: boolean;          // Checkbox
+  neutro: boolean;              // Checkbox
+  fechamento: string;           // Ex: "0"
+  somar_t: boolean;             // Checkbox
 }
 
 export interface ScheduleMonthlyConfig {

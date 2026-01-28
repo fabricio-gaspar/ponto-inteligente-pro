@@ -16,6 +16,16 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Calendar, Printer, FileSpreadsheet, Copy, Plus, Minus, Pencil, RefreshCw } from 'lucide-react';
 import { format, getDaysInMonth, getDay, startOfMonth, addDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -26,10 +36,12 @@ import {
   getEscalaMensal,
   createEscalaMensal,
   updateEscalaMensal,
+  updateSchedule,
 } from '@/services/databaseService';
-import { Employee, Schedule, Company, EscalaMensal as EscalaMensalType, TipoDia, isScheduleMonthlyConfig } from '@/types';
+import { Employee, Schedule, Company, EscalaMensal as EscalaMensalType, TipoDia, isScheduleMonthlyConfig, ScheduleMonthlyConfig } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import TipoDiaEditor from '@/components/horarios/TipoDiaEditor';
 
 const DIAS_SEMANA_ABREV = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MESES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -54,6 +66,13 @@ export default function EscalaMensal() {
   const [escalas, setEscalas] = useState<Map<string, EscalaMensalType>>(new Map());
   const [tiposDiaGlobal, setTiposDiaGlobal] = useState<TipoDia[]>([]);
   
+  // Estados para edição de tipos de dia
+  const [selectedTipoId, setSelectedTipoId] = useState<string | null>(null);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editingTipo, setEditingTipo] = useState<TipoDia | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
+  
   const { toast } = useToast();
 
   // Parse dates
@@ -64,7 +83,7 @@ export default function EscalaMensal() {
 
   // Generate days for the grid
   const daysInGrid = useMemo(() => {
-    const days: { date: Date; dayNum: number; weekday: string; isSunday: boolean }[] = [];
+    const days: { date: Date; dayNum: number; weekday: string; isSunday: boolean; isSaturday: boolean }[] = [];
     const daysCount = getDaysInMonth(parsedStart);
     const monthStart = startOfMonth(parsedStart);
     
@@ -76,6 +95,7 @@ export default function EscalaMensal() {
         dayNum: i + 1,
         weekday: DIAS_SEMANA_ABREV[weekdayIndex],
         isSunday: weekdayIndex === 0,
+        isSaturday: weekdayIndex === 6,
       });
     }
     return days;
@@ -98,8 +118,11 @@ export default function EscalaMensal() {
     
     // Coletar todos os tipos de dia de todos os horários mensais
     const allTiposDia: TipoDia[] = [];
+    let firstScheduleId: string | null = null;
+    
     monthlySchedules.forEach(s => {
       if (isScheduleMonthlyConfig(s.config)) {
+        if (!firstScheduleId) firstScheduleId = s.id;
         s.config.tipos_dia.forEach(t => {
           if (!allTiposDia.find(x => x.id === t.id)) {
             allTiposDia.push(t);
@@ -108,6 +131,7 @@ export default function EscalaMensal() {
       }
     });
     setTiposDiaGlobal(allTiposDia);
+    setSelectedScheduleId(firstScheduleId);
     
     // Filtrar funcionários com horários mensais
     const employeesWithMonthly = allEmployees.filter(
@@ -183,9 +207,150 @@ export default function EscalaMensal() {
     }
   };
 
-  const getTipoById = (tipoId: string, schedule: Schedule): TipoDia | undefined => {
-    const tipos = getTiposDia(schedule);
-    return tipos.find(t => t.id === tipoId);
+  // Lógica de cores conforme Secullum
+  const getCellColor = (tipo: TipoDia | undefined, isSaturday: boolean, isSunday: boolean): string => {
+    if (!tipo) return 'transparent';
+    
+    // Domingos sempre amarelo
+    if (isSunday) return '#FFFF99';
+    
+    // Sábados amarelo se não for folga
+    if (isSaturday && !tipo.is_folga) return '#FFFF99';
+    
+    // Folgas rosa/vermelho
+    if (tipo.is_folga) return '#FFB6C1';
+    
+    // Almoço amarelo
+    if (tipo.sigla === 'ALÇ' || tipo.nome.toLowerCase().includes('almoço')) {
+      return '#FFFF99';
+    }
+    
+    // Trabalho verde
+    if (tipo.sigla === 'DIA' || tipo.nome.toLowerCase().includes('trabalh') || !tipo.is_folga) {
+      return '#90EE90';
+    }
+    
+    return tipo.cor;
+  };
+
+  // Handlers para edição de tipos de dia
+  const handleAddTipoDia = () => {
+    setEditingTipo(null);
+    setEditDialogOpen(true);
+  };
+
+  const handleEditTipoDia = () => {
+    if (!selectedTipoId) {
+      toast({
+        title: 'Selecione um tipo de dia',
+        description: 'Clique em uma linha da tabela para selecionar.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const tipo = tiposDiaGlobal.find(t => t.id === selectedTipoId);
+    if (tipo) {
+      setEditingTipo(tipo);
+      setEditDialogOpen(true);
+    }
+  };
+
+  const handleDeleteTipoDia = () => {
+    if (!selectedTipoId) {
+      toast({
+        title: 'Selecione um tipo de dia',
+        description: 'Clique em uma linha da tabela para selecionar.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDeleteTipoDia = () => {
+    if (!selectedTipoId || !selectedScheduleId) return;
+    
+    const schedule = schedules.find(s => s.id === selectedScheduleId);
+    if (!schedule || !isScheduleMonthlyConfig(schedule.config)) return;
+    
+    const newTipos = schedule.config.tipos_dia.filter(t => t.id !== selectedTipoId);
+    const newConfig: ScheduleMonthlyConfig = {
+      ...schedule.config,
+      tipos_dia: newTipos,
+    };
+    
+    updateSchedule(schedule.id, { config: newConfig });
+    setTiposDiaGlobal(newTipos);
+    setSelectedTipoId(null);
+    setDeleteDialogOpen(false);
+    
+    toast({
+      title: 'Tipo de dia removido',
+      description: 'O tipo de dia foi removido com sucesso.',
+    });
+  };
+
+  const handleSaveTipoDia = (tipoDiaData: Omit<TipoDia, 'id'> & { id?: string }) => {
+    if (!selectedScheduleId) {
+      // Se não tem schedule, criar um novo
+      toast({
+        title: 'Erro',
+        description: 'Nenhum horário mensal encontrado para salvar o tipo de dia.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    
+    const schedule = schedules.find(s => s.id === selectedScheduleId);
+    if (!schedule || !isScheduleMonthlyConfig(schedule.config)) return;
+    
+    const tipoCompleto: TipoDia = {
+      id: tipoDiaData.id || `tipo-${Date.now()}`,
+      sigla: tipoDiaData.sigla,
+      nome: tipoDiaData.nome,
+      cor: tipoDiaData.cor,
+      entrada1: tipoDiaData.entrada1,
+      saida1: tipoDiaData.saida1,
+      entrada2: tipoDiaData.entrada2,
+      saida2: tipoDiaData.saida2,
+      entrada3: tipoDiaData.entrada3,
+      saida3: tipoDiaData.saida3,
+      carga: tipoDiaData.carga,
+      is_folga: tipoDiaData.is_folga,
+      is_extra: tipoDiaData.is_extra,
+      tempo_mais_menos: tipoDiaData.tempo_mais_menos || '',
+      tolerancia_extra: tipoDiaData.tolerancia_extra || 5,
+      tolerancia_falta: tipoDiaData.tolerancia_falta || 5,
+      almoco_livre: tipoDiaData.almoco_livre || false,
+      compensado: tipoDiaData.compensado || false,
+      neutro: tipoDiaData.neutro || false,
+      fechamento: tipoDiaData.fechamento || '0',
+      somar_t: tipoDiaData.somar_t || false,
+    };
+    
+    let newTipos: TipoDia[];
+    if (editingTipo) {
+      // Editar existente
+      newTipos = schedule.config.tipos_dia.map(t => 
+        t.id === editingTipo.id ? tipoCompleto : t
+      );
+    } else {
+      // Adicionar novo
+      newTipos = [...schedule.config.tipos_dia, tipoCompleto];
+    }
+    
+    const newConfig: ScheduleMonthlyConfig = {
+      ...schedule.config,
+      tipos_dia: newTipos,
+    };
+    
+    updateSchedule(schedule.id, { config: newConfig });
+    setTiposDiaGlobal(newTipos);
+    
+    toast({
+      title: editingTipo ? 'Tipo de dia atualizado' : 'Tipo de dia criado',
+      description: `O tipo "${tipoCompleto.nome}" foi salvo com sucesso.`,
+    });
   };
 
   // Filtered employees
@@ -339,38 +504,12 @@ export default function EscalaMensal() {
                         {daysInGrid.map((day, dayIndex) => {
                           const tipoId = dias[dayIndex] || '';
                           const tipo = tiposDia.find(t => t.id === tipoId);
-                          
-                          // Cores baseadas na imagem
-                          let bgColor = 'transparent';
-                          let textColor = 'inherit';
-                          
-                          if (tipo) {
-                            if (tipo.sigla === 'DIA' || tipo.nome.toLowerCase().includes('trabalh')) {
-                              bgColor = '#90EE90'; // Verde claro
-                              textColor = '#000';
-                            } else if (tipo.sigla === 'FGD' || tipo.is_folga) {
-                              bgColor = '#FFB6C1'; // Rosa/vermelho claro
-                              textColor = '#000';
-                            } else if (tipo.sigla === 'ALÇ' || tipo.nome.toLowerCase().includes('almoço')) {
-                              bgColor = '#FFFF99'; // Amarelo claro
-                              textColor = '#000';
-                            } else {
-                              bgColor = tipo.cor;
-                              textColor = '#000';
-                            }
-                          }
-                          
-                          // Domingo destaque
-                          if (day.isSunday && tipo) {
-                            bgColor = '#FFFF99'; // Amarelo para domingo
-                          }
+                          const bgColor = getCellColor(tipo, day.isSaturday, day.isSunday);
                           
                           return (
                             <td
                               key={dayIndex}
-                              className={cn(
-                                "border border-border px-0 py-0 text-center"
-                              )}
+                              className="border border-border px-0 py-0 text-center"
                             >
                               <Popover>
                                 <PopoverTrigger asChild>
@@ -379,7 +518,7 @@ export default function EscalaMensal() {
                                     className="w-full h-full py-1 px-1 font-bold text-[10px] cursor-pointer hover:opacity-80 transition-opacity"
                                     style={{
                                       backgroundColor: bgColor,
-                                      color: textColor,
+                                      color: '#000',
                                     }}
                                   >
                                     {tipo?.sigla || ''}
@@ -423,13 +562,31 @@ export default function EscalaMensal() {
               Tipos de Dia
             </span>
             <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon" className="h-6 w-6">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="h-6 w-6"
+                onClick={handleEditTipoDia}
+                title="Editar tipo selecionado"
+              >
                 <Pencil className="w-3 h-3" />
               </Button>
-              <Button variant="ghost" size="icon" className="h-6 w-6">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="h-6 w-6"
+                onClick={handleAddTipoDia}
+                title="Adicionar novo tipo"
+              >
                 <Plus className="w-3 h-3" />
               </Button>
-              <Button variant="ghost" size="icon" className="h-6 w-6">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="h-6 w-6"
+                onClick={handleDeleteTipoDia}
+                title="Remover tipo selecionado"
+              >
                 <Minus className="w-3 h-3" />
               </Button>
             </div>
@@ -448,9 +605,9 @@ export default function EscalaMensal() {
                   <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Entrada 3</th>
                   <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Saída 3</th>
                   <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Tempo +/-</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[80px]">Tol. de Extra</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[80px]">Tol. de Falta</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[90px]">Almoço Livre</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[80px]">Tol. Extra</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[80px]">Tol. Falta</th>
+                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[90px]">Alm. Livre</th>
                   <th className="border border-border px-2 py-1 text-center font-semibold min-w-[90px]">Compensado</th>
                   <th className="border border-border px-2 py-1 text-center font-semibold min-w-[60px]">Neutro</th>
                   <th className="border border-border px-2 py-1 text-center font-semibold min-w-[90px]">Fechamento</th>
@@ -467,18 +624,23 @@ export default function EscalaMensal() {
                   </tr>
                 ) : (
                   tiposDiaGlobal.map((tipo) => {
-                    // Cores baseadas na imagem
-                    let rowBgColor = 'transparent';
-                    if (tipo.sigla === 'DIA' || tipo.nome.toLowerCase().includes('trabalh')) {
-                      rowBgColor = '#90EE90';
-                    } else if (tipo.sigla === 'FGD' || tipo.is_folga) {
-                      rowBgColor = '#FFB6C1';
-                    } else if (tipo.sigla === 'ALÇ' || tipo.nome.toLowerCase().includes('almoço')) {
-                      rowBgColor = '#FFFF99';
-                    }
+                    const rowBgColor = getCellColor(tipo, false, false);
+                    const isSelected = selectedTipoId === tipo.id;
                     
                     return (
-                      <tr key={tipo.id} style={{ backgroundColor: rowBgColor }}>
+                      <tr 
+                        key={tipo.id} 
+                        style={{ backgroundColor: rowBgColor }}
+                        className={cn(
+                          "cursor-pointer transition-all",
+                          isSelected && "ring-2 ring-inset ring-primary"
+                        )}
+                        onClick={() => setSelectedTipoId(tipo.id)}
+                        onDoubleClick={() => {
+                          setEditingTipo(tipo);
+                          setEditDialogOpen(true);
+                        }}
+                      >
                         <td className="border border-border px-2 py-1 font-medium">
                           {tipo.nome.toUpperCase()}
                         </td>
@@ -503,28 +665,36 @@ export default function EscalaMensal() {
                         <td className="border border-border px-2 py-1 text-center">
                           {tipo.is_folga ? 'Folga' : tipo.saida3 || ''}
                         </td>
-                        <td className="border border-border px-2 py-1 text-center"></td>
-                        <td className="border border-border px-2 py-1 text-center">5</td>
-                        <td className="border border-border px-2 py-1 text-center">5</td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          {tipo.tempo_mais_menos || ''}
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          {tipo.tolerancia_extra ?? 5}
+                        </td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          {tipo.tolerancia_falta ?? 5}
+                        </td>
                         <td className="border border-border px-2 py-1 text-center">
                           <div className="flex justify-center">
-                            <Checkbox checked={!tipo.is_folga} disabled className="h-4 w-4" />
+                            <Checkbox checked={tipo.almoco_livre ?? false} disabled className="h-4 w-4" />
                           </div>
                         </td>
                         <td className="border border-border px-2 py-1 text-center">
                           <div className="flex justify-center">
-                            <Checkbox disabled className="h-4 w-4" />
+                            <Checkbox checked={tipo.compensado ?? false} disabled className="h-4 w-4" />
                           </div>
                         </td>
                         <td className="border border-border px-2 py-1 text-center">
                           <div className="flex justify-center">
-                            <Checkbox disabled className="h-4 w-4" />
+                            <Checkbox checked={tipo.neutro ?? false} disabled className="h-4 w-4" />
                           </div>
                         </td>
-                        <td className="border border-border px-2 py-1 text-center">0</td>
+                        <td className="border border-border px-2 py-1 text-center">
+                          {tipo.fechamento ?? '0'}
+                        </td>
                         <td className="border border-border px-2 py-1 text-center">
                           <div className="flex justify-center">
-                            <Checkbox disabled className="h-4 w-4" />
+                            <Checkbox checked={tipo.somar_t ?? false} disabled className="h-4 w-4" />
                           </div>
                         </td>
                         <td className="border border-border px-2 py-1 text-center font-medium">
@@ -539,6 +709,32 @@ export default function EscalaMensal() {
           </div>
         </div>
       </div>
+
+      {/* Editor Dialog */}
+      <TipoDiaEditor
+        open={editDialogOpen}
+        onOpenChange={setEditDialogOpen}
+        tipoDia={editingTipo}
+        onSave={handleSaveTipoDia}
+      />
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja remover este tipo de dia? Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteTipoDia} className="bg-destructive text-destructive-foreground">
+              Remover
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppLayout>
   );
 }
