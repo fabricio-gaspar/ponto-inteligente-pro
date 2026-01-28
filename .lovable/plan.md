@@ -1,168 +1,142 @@
 
-# Plano de Melhorias: Escalas Mensais
+# Plano: Simplificação da Tela Escala Mensal
 
 ## Objetivo
-Clonar fielmente a interface do Secullum Ponto Web para a página de Escalas Mensais, conforme a imagem de referência fornecida. As melhorias incluem ajustes visuais, funcionalidades de edição de tipos de dia, e adequação das cores e campos.
+Simplificar o formulário "Novo Tipo de Dia" na tela de Escala Mensal, removendo todos os campos técnicos de horário e mantendo apenas Sigla, Nome, Cor e a flag "É Folga". A configuração detalhada de horários será centralizada no menu "Horários".
 
 ---
 
-## Seção 1: Melhorias Visuais no Grid Principal
+## Seção 1: Simplificar o Editor de Tipo de Dia
 
-### 1.1 Cores das Células por Tipo de Dia
-Ajustar a lógica de cores para seguir exatamente o padrão da imagem:
+### Arquivo: `src/components/horarios/TipoDiaEditor.tsx`
 
-| Tipo | Cor de Fundo | Condição |
-|------|-------------|----------|
-| Dia Trabalhado (DIA) | Verde (#90EE90) | Sigla "DIA" ou nome contém "trabalh" |
-| Manhã/Tarde (M/T) | Verde (#90EE90) | Qualquer turno de trabalho |
-| Folga Domingo (FGD) | Rosa/Vermelho (#FFB6C1) | is_folga = true |
-| Almoço (ALÇ) | Amarelo (#FFFF99) | Sigla "ALÇ" ou nome contém "almoço" |
-| Sábados | Amarelo (#FFFF99) | Dia da semana = sáb |
-| Domingos | Amarelo/Rosa (#FFFF99) | Dia da semana = dom |
+Remover os seguintes elementos do formulário:
 
-### 1.2 Cabeçalho dos Dias
-O cabeçalho já está correto mostrando `DD/mês` e dia da semana abreviado.
+| Campo a Remover | Motivo |
+|-----------------|--------|
+| Horários (E1-S3) | Configuração feita no menu Horários |
+| Tempo +/- | Configuração feita no menu Horários |
+| Tol. Extra / Tol. Falta | Configuração feita no menu Horários |
+| Fechamento / Carga | Calculado automaticamente pelo Horário |
+| Almoço Livre | Configuração feita no menu Horários |
+| Compensado | Configuração feita no menu Horários |
+| Neutro | Configuração feita no menu Horários |
+| Somar T | Configuração feita no menu Horários |
+| É Hora Extra | Configuração feita no menu Horários |
+
+Manter apenas:
+- Sigla (obrigatório)
+- Nome (obrigatório)
+- Cor (seletor de cores)
+- É Folga (checkbox)
 
 ---
 
-## Seção 2: Expansão do Tipo de Dia
+## Seção 2: Simplificar a Tabela de Tipos de Dia
 
-### 2.1 Novos Campos no TipoDia (src/types/index.ts)
-Adicionar campos que existem na imagem de referência mas faltam no sistema atual:
+### Arquivo: `src/pages/movimentacoes/EscalaMensal.tsx`
+
+A tabela inferior que lista os tipos de dia será simplificada para mostrar apenas:
+
+| Coluna | Descrição |
+|--------|-----------|
+| Cor | Quadrado colorido |
+| Sigla | Código curto (DIA, FGO, FER) |
+| Nome | Descrição completa |
+| É Folga | Indicador visual (Sim/Não) |
+
+Remover todas as colunas de horários, tolerâncias e flags técnicas.
+
+---
+
+## Seção 3: Atualizar Tipo de Dados (Opcional)
+
+### Arquivo: `src/types/index.ts`
+
+Os campos técnicos podem ser mantidos na interface `TipoDia` para compatibilidade, mas serão preenchidos com valores padrão ao salvar:
 
 ```text
-TipoDia {
-  ...campos existentes...
-  + tempo_mais_menos: string       // Ex: "" ou "+00:30"
-  + tolerancia_extra: number       // Ex: 5 (minutos)
-  + tolerancia_falta: number       // Ex: 5 (minutos)
-  + almoco_livre: boolean          // Checkbox
-  + compensado: boolean            // Checkbox
-  + neutro: boolean                // Checkbox
-  + fechamento: string             // Ex: "0"
-  + somar_t: boolean               // Checkbox
-}
+// Campos mantidos mas com valores padrão
+entrada1: '' (vazio)
+saida1: '' (vazio)
+carga: '00:00'
+tempo_mais_menos: ''
+tolerancia_extra: 0
+tolerancia_falta: 0
+almoco_livre: false
+compensado: false
+neutro: false
+fechamento: '0'
+somar_t: false
+is_extra: false
 ```
-
-### 2.2 Atualizar TipoDiaEditor (src/components/horarios/TipoDiaEditor.tsx)
-Adicionar os novos campos no formulário de edição:
-- Campos numéricos para tolerâncias
-- Checkboxes para flags (Almoço Livre, Compensado, Neutro, Somar T)
-- Campo de texto para Tempo +/- e Fechamento
-
----
-
-## Seção 3: Tabela de Tipos de Dia com Edição
-
-### 3.1 Botões de Ação Funcionais
-Os ícones Editar/Adicionar/Remover na tabela de tipos precisam ser funcionais:
-
-- **Editar (Pencil):** Abre o TipoDiaEditor com o tipo selecionado
-- **Adicionar (+):** Abre o TipoDiaEditor para novo tipo
-- **Remover (-):** Remove o tipo selecionado (com confirmação)
-
-### 3.2 Seleção de Linha
-Implementar estado `selectedTipoId` para destacar visualmente qual tipo está selecionado na tabela.
-
-### 3.3 Exibição dos Novos Campos
-Atualizar as colunas da tabela para mostrar todos os campos novos:
-- Tempo +/-
-- Tol. de Extra
-- Tol. de Falta
-- Almoço Livre (checkbox)
-- Compensado (checkbox)
-- Neutro (checkbox)
-- Fechamento
-- Somar T (checkbox)
-- Carga
-
----
-
-## Seção 4: Persistência e Integração
-
-### 4.1 Atualizar DatabaseService
-Garantir que as alterações nos tipos de dia sejam salvas corretamente no horário mensal:
-- Quando adicionar/editar/remover um tipo, atualizar o `Schedule.config.tipos_dia`
-- Usar `updateSchedule` para persistir
-
-### 4.2 Sincronização entre Horários e Escalas
-Quando um tipo de dia é modificado em um horário, refletir nas escalas que o utilizam.
-
----
-
-## Seção 5: Arquivos a Modificar
-
-| Arquivo | Alteração |
-|---------|-----------|
-| `src/types/index.ts` | Adicionar novos campos ao TipoDia |
-| `src/components/horarios/TipoDiaEditor.tsx` | Adicionar formulário para novos campos |
-| `src/pages/movimentacoes/EscalaMensal.tsx` | Funcionalidade dos botões +/-/editar, seleção de linha, cores |
-| `src/services/databaseService.ts` | Função para atualizar tipos de dia em horários |
 
 ---
 
 ## Seção Técnica: Detalhes de Implementação
 
-### Interface TipoDia Atualizada
-```typescript
-export interface TipoDia {
-  id: string;
-  sigla: string;
-  nome: string;
-  cor: string;
-  entrada1: string;
-  saida1: string;
-  entrada2: string;
-  saida2: string;
-  entrada3: string;
-  saida3: string;
-  carga: string;
-  is_folga: boolean;
-  is_extra: boolean;
-  // Novos campos
-  tempo_mais_menos: string;
-  tolerancia_extra: number;
-  tolerancia_falta: number;
-  almoco_livre: boolean;
-  compensado: boolean;
-  neutro: boolean;
-  fechamento: string;
-  somar_t: boolean;
-}
+### Novo Formulário TipoDiaEditor (Simplificado)
+
+```text
++----------------------------------+
+|       Novo Tipo de Dia           |
++----------------------------------+
+| Sigla *        Nome *            |
+| [T1   ]        [Turno Manhã    ] |
++----------------------------------+
+| Cor                              |
+| [□][□][□][□][□][□][□][□][□][□]  |
++----------------------------------+
+| [x] É Folga                      |
++----------------------------------+
+|          [Cancelar] [Salvar]     |
++----------------------------------+
 ```
 
-### Lógica de Cores do Grid
-```typescript
-const getCellColor = (tipo: TipoDia, isSaturday: boolean, isSunday: boolean) => {
-  // Domingos sempre amarelo
-  if (isSunday) return '#FFFF99';
-  // Sábados amarelo se não for folga
-  if (isSaturday && !tipo.is_folga) return '#FFFF99';
-  // Folgas rosa/vermelho
-  if (tipo.is_folga) return '#FFB6C1';
-  // Almoço amarelo
-  if (tipo.sigla === 'ALÇ' || tipo.nome.toLowerCase().includes('almoço')) {
-    return '#FFFF99';
-  }
-  // Trabalho verde
-  return '#90EE90';
-};
+### Nova Tabela de Tipos (Simplificada)
+
+```text
++-------+--------+------------------+---------+
+| Cor   | Sigla  | Nome             | Folga   |
++-------+--------+------------------+---------+
+| [██]  | DIA    | DIA DE TRABALHO  | Não     |
+| [██]  | FGO    | FOLGA            | Sim     |
+| [██]  | FER    | FÉRIAS           | Sim     |
+| [██]  | ATE    | ATESTADO         | Sim     |
++-------+--------+------------------+---------+
 ```
 
-### Estado de Seleção na Tabela
-```typescript
-const [selectedTipoId, setSelectedTipoId] = useState<string | null>(null);
-const [editDialogOpen, setEditDialogOpen] = useState(false);
-const [editingTipo, setEditingTipo] = useState<TipoDia | null>(null);
-```
+---
+
+## Arquivos a Modificar
+
+| Arquivo | Alteração |
+|---------|-----------|
+| `src/components/horarios/TipoDiaEditor.tsx` | Remover campos técnicos, manter só Sigla/Nome/Cor/Folga |
+| `src/pages/movimentacoes/EscalaMensal.tsx` | Simplificar tabela de tipos de dia |
+
+---
+
+## Fluxo de Uso Após a Mudança
+
+1. **Cadastro de Horários** (menu Horários):
+   - Define horários de trabalho detalhados
+   - Configura tolerâncias, extras, carga horária
+
+2. **Escala Mensal** (menu Movimentações):
+   - Cria siglas simples (DIA = trabalho, FGO = folga)
+   - Atribui cores para identificação visual
+   - Pinta o calendário do funcionário com as siglas
+
+3. **Sistema**:
+   - Quando a sigla NÃO é folga, aplica as regras do Horário do funcionário
+   - Quando a sigla É folga, considera o dia como não trabalhado
 
 ---
 
 ## Resumo das Entregas
 
-1. Atualizar tipagem do TipoDia com campos de tolerância e flags
-2. Expandir formulário TipoDiaEditor com todos os campos
-3. Implementar botões funcionais de edição/adição/remoção na tabela de tipos
-4. Adicionar seleção de linha visual
-5. Ajustar cores do grid conforme referência
-6. Persistir alterações no banco de dados
+1. Simplificar formulário TipoDiaEditor para 4 campos apenas
+2. Remover tabela complexa de tipos e substituir por versão compacta
+3. Manter campos técnicos com valores padrão para compatibilidade
+4. Lógica: "É Folga" determina se o sistema aplica ou não as regras do Horário
