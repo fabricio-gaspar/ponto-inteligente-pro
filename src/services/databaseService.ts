@@ -177,8 +177,27 @@ export const getFuncoes = (): string[] => {
   employees.forEach(e => {
     if (e.funcao) funcSet.add(e.funcao);
   });
-  // Adiciona funções padrão
-  ['Analista', 'Assistente', 'Coordenador', 'Diretor', 'Gerente', 'Operador', 'Supervisor', 'Técnico'].forEach(f => funcSet.add(f));
+  // Adiciona funções padrão (incluindo funções de lavanderia industrial)
+  [
+    'ALIMENTADOR DE LINHA PRODUÇÃO',
+    'Analista',
+    'Assistente',
+    'ATENDENTE DE LAVANDERIA',
+    'AUXILIAR DE LAVANDERIA',
+    'Coordenador',
+    'Diretor',
+    'ENCARREGADO GERAL LAVANDERIA',
+    'Gerente',
+    'GERENTE DE PRODUÇÃO',
+    'GERENTE GERAL',
+    'MOTORISTA',
+    'Operador',
+    'OPERADOR DE CALDEIRA',
+    'OPERADOR DE LAVANDERIA',
+    'PASSADOR(EIRA)',
+    'Supervisor',
+    'Técnico',
+  ].forEach(f => funcSet.add(f));
   return Array.from(funcSet).sort();
 };
 
