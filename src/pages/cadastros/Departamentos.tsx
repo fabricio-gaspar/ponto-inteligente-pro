@@ -39,16 +39,20 @@ interface Department {
   nFolha: string;
 }
 
-const mockDepartments: Department[] = [
+// Departamentos padrão do sistema
+const defaultDepartments: Department[] = [
   { id: '1', codigo: 1, descricao: 'ADMINISTRATIVO', nFolha: '' },
   { id: '2', codigo: 2, descricao: 'INDUSTRIAL', nFolha: '' },
   { id: '3', codigo: 3, descricao: 'COMERCIAL', nFolha: '' },
   { id: '4', codigo: 4, descricao: 'RECURSOS HUMANOS', nFolha: '' },
   { id: '5', codigo: 5, descricao: 'FINANCEIRO', nFolha: '' },
+  { id: '6', codigo: 6, descricao: 'RESIDENCIAL', nFolha: '' },
 ];
 
+const STORAGE_KEY = 'pontoweb_departamentos';
+
 export default function Departamentos() {
-  const [departments, setDepartments] = useState<Department[]>(mockDepartments);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [itemsPerPage, setItemsPerPage] = useState('10');
@@ -65,6 +69,23 @@ export default function Departamentos() {
     nFolha: '',
     codigo: 0,
   });
+
+  // Load from localStorage or use defaults
+  useEffect(() => {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      setDepartments(JSON.parse(stored));
+    } else {
+      setDepartments(defaultDepartments);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultDepartments));
+    }
+  }, []);
+
+  // Save to localStorage
+  const saveDepartments = (newDepartments: Department[]) => {
+    setDepartments(newDepartments);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(newDepartments));
+  };
 
   useEffect(() => {
     if (editingDepartment) {
@@ -141,7 +162,8 @@ export default function Departamentos() {
 
   const handleDelete = () => {
     if (selectedIds.length === 0) return;
-    setDepartments(departments.filter((d) => !selectedIds.includes(d.id)));
+    const newDepartments = departments.filter((d) => !selectedIds.includes(d.id));
+    saveDepartments(newDepartments);
     setSelectedIds([]);
     toast({
       title: 'Departamentos excluídos',
@@ -161,11 +183,12 @@ export default function Departamentos() {
 
     if (editingDepartment) {
       // Update
-      setDepartments(departments.map((d) =>
+      const newDepartments = departments.map((d) =>
         d.id === editingDepartment.id
-          ? { ...d, descricao: formData.descricao, nFolha: formData.nFolha }
+          ? { ...d, descricao: formData.descricao.toUpperCase(), nFolha: formData.nFolha }
           : d
-      ));
+      );
+      saveDepartments(newDepartments);
       toast({
         title: 'Departamento atualizado',
         description: 'Departamento atualizado com sucesso.',
@@ -175,10 +198,10 @@ export default function Departamentos() {
       const newDept: Department = {
         id: Date.now().toString(),
         codigo: formData.codigo,
-        descricao: formData.descricao,
+        descricao: formData.descricao.toUpperCase(),
         nFolha: formData.nFolha,
       };
-      setDepartments([...departments, newDept]);
+      saveDepartments([...departments, newDept]);
       toast({
         title: 'Departamento criado',
         description: 'Departamento criado com sucesso.',

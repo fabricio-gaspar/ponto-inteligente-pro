@@ -158,45 +158,54 @@ export const getSchedules = (): Schedule[] => {
 
 // ============= DEPARTAMENTOS =============
 
+const DEPARTAMENTOS_KEY = 'pontoweb_departamentos';
+const FUNCOES_KEY = 'pontoweb_funcoes';
+
 export const getDepartamentos = (): string[] => {
+  // Primeiro, lê do localStorage dos departamentos cadastrados
+  const stored = localStorage.getItem(DEPARTAMENTOS_KEY);
+  if (stored) {
+    const depts = JSON.parse(stored) as { descricao: string }[];
+    return depts.map(d => d.descricao).sort();
+  }
+  
+  // Fallback: lê dos funcionários + padrões
   const employees = getEmployees();
   const deptSet = new Set<string>();
   employees.forEach(e => {
     if (e.departamento) deptSet.add(e.departamento);
   });
-  // Adiciona departamentos padrão
-  ['Administrativo', 'Financeiro', 'Operacional', 'RH', 'TI', 'Comercial'].forEach(d => deptSet.add(d));
+  ['ADMINISTRATIVO', 'INDUSTRIAL', 'COMERCIAL', 'RECURSOS HUMANOS', 'FINANCEIRO', 'RESIDENCIAL'].forEach(d => deptSet.add(d));
   return Array.from(deptSet).sort();
 };
 
 // ============= FUNÇÕES =============
 
 export const getFuncoes = (): string[] => {
+  // Primeiro, lê do localStorage das funções cadastradas
+  const stored = localStorage.getItem(FUNCOES_KEY);
+  if (stored) {
+    const funcoes = JSON.parse(stored) as { descricao: string }[];
+    return funcoes.map(f => f.descricao).sort();
+  }
+  
+  // Fallback: lê dos funcionários + padrões
   const employees = getEmployees();
   const funcSet = new Set<string>();
   employees.forEach(e => {
     if (e.funcao) funcSet.add(e.funcao);
   });
-  // Adiciona funções padrão (incluindo funções de lavanderia industrial)
   [
     'ALIMENTADOR DE LINHA PRODUÇÃO',
-    'Analista',
-    'Assistente',
     'ATENDENTE DE LAVANDERIA',
     'AUXILIAR DE LAVANDERIA',
-    'Coordenador',
-    'Diretor',
     'ENCARREGADO GERAL LAVANDERIA',
-    'Gerente',
     'GERENTE DE PRODUÇÃO',
     'GERENTE GERAL',
     'MOTORISTA',
-    'Operador',
     'OPERADOR DE CALDEIRA',
     'OPERADOR DE LAVANDERIA',
     'PASSADOR(EIRA)',
-    'Supervisor',
-    'Técnico',
   ].forEach(f => funcSet.add(f));
   return Array.from(funcSet).sort();
 };
