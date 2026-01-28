@@ -46,6 +46,16 @@ import TipoDiaEditor from '@/components/horarios/TipoDiaEditor';
 const DIAS_SEMANA_ABREV = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MESES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
+// Helper para determinar se a cor é clara ou escura
+function isLightColor(hex: string): boolean {
+  const c = hex.replace('#', '');
+  const r = parseInt(c.substring(0, 2), 16);
+  const g = parseInt(c.substring(2, 4), 16);
+  const b = parseInt(c.substring(4, 6), 16);
+  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+  return brightness > 128;
+}
+
 export default function EscalaMensal() {
   const [startDate, setStartDate] = useState(() => {
     const now = new Date();
@@ -555,85 +565,53 @@ export default function EscalaMensal() {
           </div>
         </div>
 
-        {/* Tipos de Dia Table */}
+        {/* Tipos de Dia - Tabela Simplificada */}
         <div className="bg-card border border-border rounded-sm overflow-hidden">
-          <div className="flex items-center justify-between px-2 py-1 border-b border-border bg-muted/30">
-            <span className="text-[10px] font-semibold uppercase text-muted-foreground">
-              Tipos de Dia
+          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border-b border-border">
+            <span className="text-xs font-semibold uppercase text-muted-foreground">
+              Tipos de Dia (Paleta de Cores)
             </span>
             <div className="flex items-center gap-1">
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="h-6 w-6"
-                onClick={handleEditTipoDia}
-                title="Editar tipo selecionado"
-              >
-                <Pencil className="w-3 h-3" />
+              <Button variant="outline" size="icon" className="h-7 w-7" onClick={handleAddTipoDia} title="Adicionar novo tipo">
+                <Plus className="w-3.5 h-3.5" />
               </Button>
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="h-6 w-6"
-                onClick={handleAddTipoDia}
-                title="Adicionar novo tipo"
-              >
-                <Plus className="w-3 h-3" />
+              <Button variant="outline" size="icon" className="h-7 w-7" onClick={handleEditTipoDia} title="Editar tipo selecionado">
+                <Pencil className="w-3.5 h-3.5" />
               </Button>
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="h-6 w-6"
-                onClick={handleDeleteTipoDia}
-                title="Remover tipo selecionado"
-              >
-                <Minus className="w-3 h-3" />
+              <Button variant="outline" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={handleDeleteTipoDia} title="Remover tipo selecionado">
+                <Minus className="w-3.5 h-3.5" />
               </Button>
             </div>
           </div>
           
-          <div className="overflow-x-auto scrollbar-thin">
-            <table className="w-full border-collapse text-[11px]">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
               <thead>
                 <tr className="bg-muted/30">
-                  <th className="border border-border px-2 py-1 text-left font-semibold min-w-[120px]">Nome</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Abreviado</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Entrada 1</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Saída 1</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Entrada 2</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Saída 2</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Entrada 3</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Saída 3</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Tempo +/-</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[80px]">Tol. Extra</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[80px]">Tol. Falta</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[90px]">Alm. Livre</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[90px]">Compensado</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[60px]">Neutro</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[90px]">Fechamento</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[70px]">Somar T</th>
-                  <th className="border border-border px-2 py-1 text-center font-semibold min-w-[60px]">Carga</th>
+                  <th className="border border-border px-3 py-2 text-center font-semibold w-[60px]">Cor</th>
+                  <th className="border border-border px-3 py-2 text-center font-semibold w-[80px]">Sigla</th>
+                  <th className="border border-border px-3 py-2 text-left font-semibold">Nome</th>
+                  <th className="border border-border px-3 py-2 text-center font-semibold w-[80px]">Folga</th>
                 </tr>
               </thead>
               <tbody>
                 {tiposDiaGlobal.length === 0 ? (
                   <tr>
-                    <td colSpan={17} className="text-center py-4 text-muted-foreground">
-                      Nenhum tipo de dia cadastrado.
+                    <td colSpan={4} className="text-center py-6 text-muted-foreground">
+                      <p>Nenhum tipo de dia cadastrado.</p>
+                      <p className="text-xs mt-1">Clique em "+" para adicionar turnos, folgas, etc.</p>
                     </td>
                   </tr>
                 ) : (
                   tiposDiaGlobal.map((tipo) => {
-                    const rowBgColor = getCellColor(tipo, false, false);
                     const isSelected = selectedTipoId === tipo.id;
                     
                     return (
                       <tr 
                         key={tipo.id} 
-                        style={{ backgroundColor: rowBgColor }}
                         className={cn(
-                          "cursor-pointer transition-all",
-                          isSelected && "ring-2 ring-inset ring-primary"
+                          "cursor-pointer transition-all hover:bg-muted/20",
+                          isSelected && "bg-primary/10 ring-1 ring-inset ring-primary"
                         )}
                         onClick={() => setSelectedTipoId(tipo.id)}
                         onDoubleClick={() => {
@@ -641,64 +619,37 @@ export default function EscalaMensal() {
                           setEditDialogOpen(true);
                         }}
                       >
-                        <td className="border border-border px-2 py-1 font-medium">
-                          {tipo.nome.toUpperCase()}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center font-bold">
-                          {tipo.sigla}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          {tipo.is_folga ? 'Folga' : tipo.entrada1 || ''}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          {tipo.is_folga ? 'Folga' : tipo.saida1 || ''}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          {tipo.is_folga ? 'Folga' : tipo.entrada2 || ''}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          {tipo.is_folga ? 'Folga' : tipo.saida2 || ''}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          {tipo.is_folga ? 'Folga' : tipo.entrada3 || ''}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          {tipo.is_folga ? 'Folga' : tipo.saida3 || ''}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          {tipo.tempo_mais_menos || ''}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          {tipo.tolerancia_extra ?? 5}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          {tipo.tolerancia_falta ?? 5}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
+                        <td className="border border-border px-3 py-2">
                           <div className="flex justify-center">
-                            <Checkbox checked={tipo.almoco_livre ?? false} disabled className="h-4 w-4" />
+                            <div 
+                              className="w-6 h-6 rounded border border-border/50"
+                              style={{ backgroundColor: tipo.cor }}
+                            />
                           </div>
                         </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          <div className="flex justify-center">
-                            <Checkbox checked={tipo.compensado ?? false} disabled className="h-4 w-4" />
-                          </div>
+                        <td className="border border-border px-3 py-2 text-center">
+                          <span 
+                            className="inline-block px-2 py-0.5 rounded text-xs font-bold"
+                            style={{ 
+                              backgroundColor: tipo.cor,
+                              color: isLightColor(tipo.cor) ? '#000' : '#fff'
+                            }}
+                          >
+                            {tipo.sigla}
+                          </span>
                         </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          <div className="flex justify-center">
-                            <Checkbox checked={tipo.neutro ?? false} disabled className="h-4 w-4" />
-                          </div>
+                        <td className="border border-border px-3 py-2 font-medium">
+                          {tipo.nome}
                         </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          {tipo.fechamento ?? '0'}
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center">
-                          <div className="flex justify-center">
-                            <Checkbox checked={tipo.somar_t ?? false} disabled className="h-4 w-4" />
-                          </div>
-                        </td>
-                        <td className="border border-border px-2 py-1 text-center font-medium">
-                          {tipo.carga || '00:00'}
+                        <td className="border border-border px-3 py-2 text-center">
+                          <span className={cn(
+                            "inline-block px-2 py-0.5 rounded text-xs font-medium",
+                            tipo.is_folga 
+                              ? "bg-warning/20 text-warning-foreground" 
+                              : "bg-muted text-muted-foreground"
+                          )}>
+                            {tipo.is_folga ? 'Sim' : 'Não'}
+                          </span>
                         </td>
                       </tr>
                     );
