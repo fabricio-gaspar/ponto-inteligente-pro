@@ -1,227 +1,186 @@
 
 
-# Plano: Suporte a Múltiplas Escalas Mensais por Empresa
+# Plano: Configurações de Horas Extras no Menu Horário
 
-## Objetivo
-Permitir que o sistema gerencie múltiplas escalas mensais independentes, possibilitando que cada empresa tenha sua própria paleta de cores (tipos de dia) e escalas para seus funcionários.
+## Resumo
 
----
+Implementar um diálogo modal completo de "Configurações de Horas Extras" no formulário de Horários, ativado pelo terceiro ícone (Grid3X3) no cabeçalho do formulário. Este recurso replica fielmente a interface do Secullum mostrada nas imagens, com uma navegação lateral por abas e configurações detalhadas por tipo de dia.
 
-## Seção 1: Análise da Arquitetura Atual
+## Arquitetura Proposta
 
-### Como Funciona Hoje
+A configuração de horas extras será **vinculada a cada horário individualmente** em vez de ser global. Isto é mais adequado porque:
+- Diferentes turnos podem ter regras diferentes de extras
+- Permite personalização por empresa/setor
+- Mantém a fidelidade ao sistema Secullum original
 
-| Componente | Comportamento Atual |
-|------------|---------------------|
-| **Horários (Schedules)** | Um horário MENSAL guarda os `tipos_dia` (paleta de cores) |
-| **Funcionários** | Cada funcionário tem `empresa_id` + `horario_id` |
-| **Escala Mensal** | Uma escala é criada por funcionário/mês, referenciando o `horario_id` |
-| **Paleta de Cores** | Atualmente, todos os tipos de dia são carregados globalmente de TODOS os horários mensais |
+## Mudanças Necessárias
 
-### Problema Atual
-O sistema usa `getOrCreateMonthlySchedule()` que busca OU cria **um único** horário mensal global. Isso significa que:
-1. Todas as empresas compartilham a mesma paleta de cores
-2. Não há separação por empresa
+### 1. Atualização de Tipos (`src/types/index.ts`)
 
----
-
-## Seção 2: Solução Proposta
-
-### 2.1 Associar Horários Mensais a Empresas
-
-Cada empresa terá seu próprio horário mensal com sua paleta de cores independente:
-
-| Empresa | Horário Mensal | Tipos de Dia |
-|---------|----------------|--------------|
-| Empresa A | "Escala Mensal - Empresa A" | DIA (verde), FGO (rosa), FER (amarelo) |
-| Empresa B | "Escala Mensal - Empresa B" | TRB (azul), FOLGA (vermelho), ATE (laranja) |
-
-### 2.2 Fluxo de Seleção
-
-Ao acessar **Movimentações > Escalas Mensais**:
-1. Usuário seleciona a **Empresa** no filtro superior
-2. Sistema filtra funcionários E carrega a paleta de cores específica daquela empresa
-3. Tipos de dia criados ficam vinculados ao horário mensal daquela empresa
-
-### 2.3 Filtro de Horário Mensal (Opcional)
-
-Adicionar um seletor de "Escala" quando existir mais de um horário mensal para a mesma empresa:
+Adicionar uma nova interface `HorasExtrasConfig` com todas as configurações mostradas nas imagens:
 
 ```text
-+----------------------------------------------------------+
-| Empresa: [Empresa A ▼]  Escala: [Escala Turno 1 ▼]       |
-+----------------------------------------------------------+
+HorasExtrasConfig
+├── gerais (configurações gerais)
+│   ├── acumular: 'independentes' | 'diario' | 'semanal'
+│   ├── descontar_faltas_extras: boolean
+│   ├── tipo_desconto: 'mais_significativas' | 'menos_significativas'
+│   ├── descontar_extras_noturnas: boolean
+│   ├── interjornada_menor_que: { ativo: boolean, horas: number }
+│   ├── calcular_coluna_separada: boolean
+│   ├── enviar_banco_horas: boolean
+│   ├── separar_noturnas_normais: boolean
+│   ├── separar_intervalos: boolean
+│   ├── multiplicar_percentual: boolean
+│   ├── habilitar_multiplicador_banco: boolean
+│   ├── multiplicar_saldo_positivo: boolean
+│   ├── agrupar_mesma_porcentagem: boolean
+│   └── usar_grupo_extras: boolean
+└── tipos_dia (configuração por tipo de dia)
+    ├── dias_uteis
+    ├── sabados
+    ├── domingos
+    ├── feriados
+    ├── folgas
+    ├── dia_especial
+    ├── noturnas_dias_uteis
+    ├── noturnas_sabados
+    ├── noturnas_domingos
+    ├── noturnas_feriados
+    ├── noturnas_folgas
+    ├── intervalo_dias_uteis
+    ├── intervalo_sabados
+    ├── intervalo_domingos
+    ├── intervalo_feriados
+    ├── intervalo_folgas
+    ├── extras_autorizadas
+    └── divisoes_noturnas
 ```
 
----
+Cada tipo de dia terá:
+- `controle_horas`: 'diario' | 'semanal' | 'mensal'
+- `numero_faixas`: number (1-5)
+- `faixas`: Array de { acima_de: number, coluna: number }
 
-## Seção 3: Alterações na Interface
+### 2. Novo Componente de Diálogo (`src/components/horarios/HorasExtrasConfigDialog.tsx`)
 
-### 3.1 Novo Seletor de Horário Mensal
+Criar um componente de diálogo modal que replica a interface Secullum:
 
-Quando uma empresa for selecionada, exibir um dropdown com os horários mensais disponíveis:
+**Layout:**
+- Painel esquerdo: Lista navegável de categorias (Gerais, Dias Úteis, Sábados, etc.)
+- Painel direito: Formulário específico para a categoria selecionada
+- Rodapé: Botões "Concluir" e "Cancelar", seletor "Copiar do horário"
+
+**Categorias (17 itens):**
+1. Gerais
+2. Dias Úteis
+3. Sábados
+4. Domingos
+5. Feriados
+6. Folgas
+7. Dia Especial
+8. Noturnas - Dias Úteis
+9. Noturnas - Sábados
+10. Noturnas - Domingos
+11. Noturnas - Feriados
+12. Noturnas - Folgas
+13. Intervalo - Dias Úteis
+14. Intervalo - Sábados
+15. Intervalo - Domingos
+16. Intervalo - Feriados
+17. Intervalo - Folgas
+18. Extras Autorizadas
+19. Divisões Noturnas
+
+### 3. Atualização do Formulário de Horário (`src/pages/cadastros/HorarioForm.tsx`)
+
+- Adicionar estado para controlar a abertura do diálogo
+- Vincular o terceiro botão (Grid3X3) para abrir o diálogo
+- Armazenar a configuração de extras dentro do objeto Schedule
+
+### 4. Atualização do Tipo Schedule
+
+Adicionar campo `horas_extras_config` ao tipo `Schedule` para persistir as configurações vinculadas ao horário.
+
+## Componentes de Interface
+
+### Aba "Gerais"
+Contém todos os checkboxes e selects globais mostrados na primeira imagem:
+- Dropdown "Acumular" (Independentes/Diário/Semanal)
+- Checkbox "Descontar faltas das extras" + dropdown tipo
+- Checkbox "Descontar também das extras noturnas"
+- Checkbox "Interjornada menor que" + input horas
+- Checkbox "Calcular em coluna separada"
+- Checkbox "Enviar horas para o banco de horas"
+- Checkbox "Separar Extras Noturnas de Extras Normais"
+- Checkbox "Separar Extras Intervalos..."
+- Checkbox "Multiplicar extras pelo percentual"
+- Checkbox "Habilitar multiplicador de faixas em banco de horas"
+- Checkbox "Multiplicar somente se saldo for positivo"
+- Checkbox "Agrupar extras de mesma porcentagem" (checked by default)
+- Checkbox "Usar horas somente a partir do grupo de extras"
+
+### Abas de Tipos de Dia
+Cada aba de tipo de dia contém:
+- Dropdown "Controle de horas" (Diário/Semanal/Mensal)
+- Input numérico "Número de faixas" (1-5)
+- Tabela dinâmica de faixas:
+  | | Horas | Coluna |
+  |---|---|---|
+  | Acima de | 0 | 50 |
+  | Acima de | 2 | 70 |
+
+### Rodapé do Diálogo
+- Botão "Concluir" (azul/cyan)
+- Botão "Cancelar"
+- Dropdown "Copiar do horário" (lista de horários existentes)
+
+## Arquivos a Serem Modificados
+
+| Arquivo | Ação |
+|---------|------|
+| `src/types/index.ts` | Adicionar interface HorasExtrasConfig |
+| `src/components/horarios/HorasExtrasConfigDialog.tsx` | **CRIAR** - Componente principal do diálogo |
+| `src/components/horarios/index.ts` | Exportar o novo componente |
+| `src/pages/cadastros/HorarioForm.tsx` | Integrar o diálogo ao botão Grid3X3 |
+
+## Fluxo de Dados
 
 ```text
-+----------------------------------------------------------+
-| Empresa         | Departamento      | Escala Mensal       |
-| [Empresa A ▼]   | [Todos ▼]         | [Turno Geral ▼]     |
-+----------------------------------------------------------+
+1. Usuário clica no 3º ícone (Grid3X3) no header do HorarioForm
+2. Dialog HorasExtrasConfigDialog abre com configurações atuais
+3. Usuário navega pelas abas e configura parâmetros
+4. Ao clicar "Concluir", as configurações são salvas no estado do formulário
+5. Ao salvar o Horário, as configurações são persistidas junto com o Schedule
 ```
 
-### 3.2 Criação de Nova Escala Mensal
+## Detalhes Técnicos
 
-Botão `[+ Nova Escala]` ao lado do seletor que:
-1. Abre modal para definir nome da escala
-2. Cria um novo horário MENSAL vinculado à empresa selecionada
-3. A paleta de cores começa vazia para configuração
-
-### 3.3 Indicador de Paleta Isolada
-
-Exibir o nome da escala/empresa na paleta de cores:
-
-```text
-+----------------------------------------------------------+
-| 🎨 PALETA: Escala Turno Geral (Empresa A)  [+] [✏️] [-]  |
-+----------------------------------------------------------+
-```
-
----
-
-## Seção 4: Alterações no Modelo de Dados
-
-### 4.1 Adicionar empresa_id ao Schedule (Opcional)
-
-Para vincular explicitamente horários a empresas:
-
+### Estado do Diálogo
 ```typescript
-interface Schedule {
-  id: string;
-  numero: string;
-  descricao: string;
-  tipo: ScheduleType;
-  empresa_id?: string; // NOVO: vincula a uma empresa específica
-  desativado: boolean;
-  config: ScheduleWeekConfig | ScheduleMonthlyConfig;
-  created_at: string;
+const [activeTab, setActiveTab] = useState('gerais');
+const [config, setConfig] = useState<HorasExtrasConfig>(defaultHorasExtrasConfig);
+```
+
+### Estrutura de Faixas por Tipo de Dia
+```typescript
+interface FaixaExtra {
+  acima_de: number;  // Horas (0, 2, 4, etc.)
+  coluna: number;    // Percentual (50, 70, 100)
+}
+
+interface TipoDiaExtrasConfig {
+  controle_horas: 'diario' | 'semanal' | 'mensal';
+  numero_faixas: number;
+  faixas: FaixaExtra[];
 }
 ```
 
-Isso permitiria filtrar horários por empresa de forma nativa.
+## Benefícios da Abordagem
 
----
-
-## Seção 5: Alterações no Código
-
-### Arquivos a Modificar
-
-| Arquivo | Alteração |
-|---------|-----------|
-| `src/types/index.ts` | Adicionar `empresa_id` opcional ao `Schedule` |
-| `src/pages/movimentacoes/EscalaMensal.tsx` | Adicionar seletor de horário mensal, filtrar paleta por empresa/horário selecionado |
-| `src/services/databaseService.ts` | Modificar `getOrCreateMonthlySchedule` para aceitar `empresa_id` como parâmetro |
-
-### Nova Função: getOrCreateMonthlyScheduleForCompany
-
-```typescript
-export const getOrCreateMonthlyScheduleForCompany = (empresaId: string, nome?: string): Schedule => {
-  const schedules = getSchedules();
-  
-  // Buscar horário mensal existente para esta empresa
-  const existing = schedules.find(s => 
-    s.tipo === 'MENSAL' && s.empresa_id === empresaId
-  );
-  
-  if (existing) return existing;
-  
-  // Buscar o nome da empresa
-  const company = getCompanyById(empresaId);
-  const descricao = nome || `ESCALA MENSAL - ${company?.nome || 'EMPRESA'}`;
-  
-  // Criar novo horário mensal para esta empresa
-  return createSchedule({
-    numero: String(getNextScheduleNumber()),
-    descricao,
-    tipo: 'MENSAL',
-    empresa_id: empresaId,
-    desativado: false,
-    config: {
-      tipos_dia: [],
-      escala_padrao: Array(31).fill(''),
-    },
-  });
-};
-```
-
-### Lógica de Carregamento na EscalaMensal.tsx
-
-```typescript
-// Quando selecionar empresa
-useEffect(() => {
-  if (selectedCompany && selectedCompany !== 'all') {
-    // Buscar horários mensais desta empresa
-    const monthlySchedulesForCompany = schedules.filter(
-      s => s.tipo === 'MENSAL' && s.empresa_id === selectedCompany
-    );
-    
-    if (monthlySchedulesForCompany.length > 0) {
-      setSelectedScheduleId(monthlySchedulesForCompany[0].id);
-    }
-    
-    // Carregar tipos de dia do horário selecionado
-    loadTiposDiaFromSchedule(selectedScheduleId);
-  }
-}, [selectedCompany]);
-```
-
----
-
-## Seção 6: Fluxo de Uso Após Implementação
-
-### Cenário: Duas Empresas com Escalas Diferentes
-
-1. **Cadastrar Empresa A** (Restaurante)
-2. **Cadastrar Empresa B** (Escritório)
-3. Acessar **Movimentações > Escalas Mensais**
-4. Selecionar **Empresa A** no filtro
-   - Sistema cria automaticamente "ESCALA MENSAL - Restaurante"
-   - Criar tipos: DIA (verde), FGO (rosa), PLANTAO (azul)
-5. Selecionar **Empresa B** no filtro
-   - Sistema cria automaticamente "ESCALA MENSAL - Escritório"
-   - Criar tipos: TRABALHO (verde), FOLGA (cinza), HOME (amarelo)
-6. Cada empresa tem sua paleta isolada
-
----
-
-## Seção 7: Interface Final
-
-```text
-+----------------------------------------------------------------------+
-| 📅 ESCALAS MENSAIS                            [Salvar] [📋] [🖨️]    |
-+----------------------------------------------------------------------+
-| Empresa           | Departamento      | Escala Mensal    | Período   |
-| [Empresa A ▼]     | [Todos ▼]         | [Turno Geral ▼]  | [01/2026] |
-|                   |                   | [+ Nova Escala]  |           |
-+----------------------------------------------------------------------+
-| 🎨 PALETA: Turno Geral (Empresa A)                  [+] [✏️] [-]     |
-+----------------------------------------------------------------------+
-|   [DIA]       [FGO]       [PLANTAO]                                   |
-|    🟢          🔴           🔵                                        |
-|   ✓ Ativo                                                             |
-+----------------------------------------------------------------------+
-|       01   02   03   04   05   06   ...                               |
-| João  DIA  DIA  DIA  FGO  FGO  DIA  ...                               |
-| Maria DIA  FGO  DIA  DIA  DIA  FGO  ...                               |
-+----------------------------------------------------------------------+
-```
-
----
-
-## Resumo das Entregas
-
-1. Adicionar campo `empresa_id` opcional ao modelo `Schedule`
-2. Modificar `getOrCreateMonthlySchedule` para criar escalas por empresa
-3. Adicionar seletor de "Escala Mensal" na interface quando existir mais de uma
-4. Exibir nome da escala/empresa na paleta de cores
-5. Botão `[+ Nova Escala]` para criar escalas adicionais para a mesma empresa
-6. Filtrar paleta de cores (tipos de dia) pelo horário mensal selecionado
+1. **Configuração por Horário**: Cada turno pode ter suas próprias regras de extras
+2. **Fidelidade ao Secullum**: Interface replica exatamente o sistema de referência
+3. **Flexibilidade**: Suporta faixas múltiplas com diferentes percentuais
+4. **Reaproveitamento**: Opção "Copiar do horário" permite duplicar configurações
+5. **Integração**: Calcula automaticamente no motor de cálculo existente
 
