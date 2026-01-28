@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,7 +26,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Calendar, Printer, FileSpreadsheet, Copy, Plus, Minus, Pencil, RefreshCw } from 'lucide-react';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import { Calendar, Printer, FileSpreadsheet, Copy, Plus, Minus, Pencil, RefreshCw, Save, AlertTriangle } from 'lucide-react';
 import { format, getDaysInMonth, getDay, startOfMonth, addDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import {
@@ -42,6 +48,8 @@ import { Employee, Schedule, Company, EscalaMensal as EscalaMensalType, TipoDia,
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import TipoDiaEditor from '@/components/horarios/TipoDiaEditor';
+import GuiaEscalaMensal from '@/components/horarios/GuiaEscalaMensal';
+import DistribuicaoHelper, { analisarDistribuicao } from '@/components/horarios/DistribuicaoHelper';
 
 const DIAS_SEMANA_ABREV = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MESES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -82,6 +90,7 @@ export default function EscalaMensal() {
   const [editingTipo, setEditingTipo] = useState<TipoDia | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   
   const { toast } = useToast();
 
@@ -180,13 +189,22 @@ export default function EscalaMensal() {
     return [];
   };
 
-  const getEscalaDias = (empId: string, schedule: Schedule): string[] => {
+  const getEscalaDias = useCallback((empId: string, schedule?: Schedule): string[] => {
     const escala = escalas.get(empId);
     if (escala) {
       return escala.dias;
     }
-    return getEscalaPadrao(schedule);
-  };
+    if (schedule) {
+      return getEscalaPadrao(schedule);
+    }
+    // Fallback: try to find schedule
+    const emp = employees.find(e => e.id === empId);
+    if (emp) {
+      const s = schedules.find(sc => sc.id === emp.horario_id);
+      if (s) return getEscalaPadrao(s);
+    }
+    return [];
+  }, [escalas, employees, schedules]);
 
   const handleDayChange = (empId: string, dayIndex: number, tipoId: string) => {
     const emp = employees.find(e => e.id === empId);
@@ -214,6 +232,7 @@ export default function EscalaMensal() {
     const updated = updateEscalaMensal(escala.id, { dias: newDias });
     if (updated) {
       setEscalas(prev => new Map(prev.set(empId, updated)));
+      setHasUnsavedChanges(true);
     }
   };
 
@@ -381,6 +400,32 @@ export default function EscalaMensal() {
     return Array.from(deps);
   }, [employees]);
 
+  // Análise de distribuição para alertas visuais
+  const distribuicaoAnalise = useMemo(() => {
+    return analisarDistribuicao(
+      filteredEmployees,
+      tiposDiaGlobal,
+      daysInGrid.length,
+      (empId) => getEscalaDias(empId)
+    );
+  }, [filteredEmployees, tiposDiaGlobal, daysInGrid.length, getEscalaDias]);
+
+  // Handler para salvar tudo
+  const handleSaveAll = () => {
+    // Todas as alterações já são salvas em tempo real no localStorage
+    // Este botão serve para dar feedback ao usuário
+    setHasUnsavedChanges(false);
+    toast({
+      title: 'Escalas salvas',
+      description: 'Todas as alterações foram confirmadas com sucesso.',
+    });
+  };
+
+  // Verificar alerta para um dia específico
+  const getAlertaForDay = (dayIndex: number) => {
+    return distribuicaoAnalise.find(a => a.dia === dayIndex);
+  };
+
   return (
     <AppLayout>
       <div className="space-y-4">
@@ -393,6 +438,27 @@ export default function EscalaMensal() {
             </h1>
           </div>
           <div className="flex items-center gap-1">
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button 
+                    variant={hasUnsavedChanges ? "default" : "outline"}
+                    size="sm"
+                    className={cn(
+                      "h-8 gap-1",
+                      hasUnsavedChanges && "bg-warning hover:bg-warning/90 text-warning-foreground"
+                    )}
+                    onClick={handleSaveAll}
+                  >
+                    <Save className="w-4 h-4" />
+                    Salvar
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {hasUnsavedChanges ? 'Há alterações pendentes' : 'Todas alterações salvas'}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             <Button variant="outline" size="icon" className="h-8 w-8">
               <Copy className="w-4 h-4" />
             </Button>
@@ -460,6 +526,18 @@ export default function EscalaMensal() {
           </div>
         </div>
 
+        {/* Guia de Uso + Análise de Distribuição */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <GuiaEscalaMensal />
+          <DistribuicaoHelper
+            employees={filteredEmployees}
+            escalas={escalas}
+            tiposDia={tiposDiaGlobal}
+            daysCount={daysInGrid.length}
+            getEscalaDias={(empId) => getEscalaDias(empId)}
+          />
+        </div>
+
         {/* Main Grid Table */}
         <div className="bg-card border border-border rounded-sm overflow-hidden">
           <div className="overflow-x-auto scrollbar-thin">
@@ -472,20 +550,28 @@ export default function EscalaMensal() {
                   <th className="sticky left-[200px] z-20 bg-muted/50 border border-border px-2 py-1.5 text-left font-semibold min-w-[160px]">
                     Horário Padrão
                   </th>
-                  {daysInGrid.map((day, idx) => (
-                    <th
-                      key={idx}
-                      className={cn(
-                        "border border-border px-1 py-1.5 text-center font-medium min-w-[40px]",
-                        day.isSunday && "bg-warning/30 text-warning-foreground"
-                      )}
-                    >
-                      <div className="flex flex-col items-center leading-tight">
-                        <span>{String(day.dayNum).padStart(2, '0')}/{MESES_ABREV[parsedStart.getMonth()]}</span>
-                        <span className="text-[9px] opacity-70">{day.weekday}</span>
-                      </div>
-                    </th>
-                  ))}
+                  {daysInGrid.map((day, idx) => {
+                    const alerta = getAlertaForDay(idx);
+                    return (
+                      <th
+                        key={idx}
+                        className={cn(
+                          "border border-border px-1 py-1.5 text-center font-medium min-w-[40px] relative",
+                          day.isSunday && "bg-warning/30 text-warning-foreground",
+                          alerta?.alerta === 'warning' && "ring-2 ring-inset ring-warning",
+                          alerta?.alerta === 'critical' && "ring-2 ring-inset ring-destructive"
+                        )}
+                      >
+                        <div className="flex flex-col items-center leading-tight">
+                          <span>{String(day.dayNum).padStart(2, '0')}/{MESES_ABREV[parsedStart.getMonth()]}</span>
+                          <span className="text-[9px] opacity-70">{day.weekday}</span>
+                        </div>
+                        {alerta?.alerta === 'critical' && (
+                          <AlertTriangle className="w-3 h-3 text-destructive absolute -top-1 -right-1" />
+                        )}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
