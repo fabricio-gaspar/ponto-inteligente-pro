@@ -21,11 +21,12 @@ import {
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Users, Plus, Search, Pencil, Trash2, Camera } from 'lucide-react';
+import { Users, Plus, Search, Pencil, Trash2, Camera, Upload } from 'lucide-react';
 import {
   getEmployees,
   deleteEmployee,
   getCompanies,
+  seedFuncionariosCliente,
 } from '@/services/databaseService';
 import { Employee, Company } from '@/types';
 import { useToast } from '@/hooks/use-toast';
@@ -56,6 +57,15 @@ export default function Funcionarios() {
       });
       loadData();
     }
+  };
+
+  const handleImportFuncionarios = () => {
+    const result = seedFuncionariosCliente();
+    toast({
+      title: 'Importação concluída',
+      description: `${result.created} funcionários cadastrados. ${result.skipped} ignorados (duplicatas).`,
+    });
+    loadData();
   };
 
   const getCompanyName = (id: string) => {
@@ -93,10 +103,16 @@ export default function Funcionarios() {
               Gerencie os funcionários cadastrados no sistema
             </p>
           </div>
-          <Button onClick={() => navigate('/cadastros/funcionarios/novo')}>
-            <Plus className="w-4 h-4 mr-2" />
-            Novo Funcionário
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={handleImportFuncionarios}>
+              <Upload className="w-4 h-4 mr-2" />
+              Importar 32 Funcionários
+            </Button>
+            <Button onClick={() => navigate('/cadastros/funcionarios/novo')}>
+              <Plus className="w-4 h-4 mr-2" />
+              Novo Funcionário
+            </Button>
+          </div>
         </div>
 
         <Card>
