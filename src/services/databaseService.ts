@@ -198,6 +198,35 @@ export const createSchedule = (data: Omit<Schedule, 'id' | 'created_at'>): Sched
   return newSchedule;
 };
 
+/**
+ * Retorna ou cria um horário mensal padrão para uso na Escala Mensal.
+ * Necessário para salvar tipos de dia quando não existe nenhum horário MENSAL cadastrado.
+ */
+export const getOrCreateMonthlySchedule = (): Schedule => {
+  const schedules = getSchedules();
+  const monthly = schedules.find(s => s.tipo === 'MENSAL');
+  
+  if (monthly) return monthly;
+  
+  // Encontrar o próximo número disponível
+  const maxNumero = schedules.reduce((max, s) => {
+    const num = typeof s.numero === 'string' ? parseInt(s.numero, 10) : s.numero;
+    return Math.max(max, isNaN(num) ? 0 : num);
+  }, 0);
+  
+  // Criar novo horário mensal padrão
+  return createSchedule({
+    numero: String(maxNumero + 1),
+    descricao: 'ESCALA MENSAL PADRÃO',
+    tipo: 'MENSAL',
+    desativado: false,
+    config: {
+      tipos_dia: [],
+      escala_padrao: Array(31).fill(''),
+    },
+  });
+};
+
 export const updateSchedule = (id: string, data: Partial<Schedule>): Schedule | null => {
   const schedules = getSchedules();
   const index = schedules.findIndex(s => s.id === id);
