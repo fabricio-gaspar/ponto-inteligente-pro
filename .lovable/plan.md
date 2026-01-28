@@ -1,194 +1,199 @@
 
-# Plano: Melhorias na Escala Mensal
+
+# Plano: Melhorar Interface da Paleta de Cores com Ferramenta Pincel
 
 ## Objetivo
-Implementar melhorias na tela de Escala Mensal para permitir múltiplos tipos de dia (paleta de cores), adicionar guia de uso, botão salvar e sistema de distribuição inteligente de funcionários.
+Simplificar o fluxo de trabalho na Escala Mensal implementando uma ferramenta de "pincel" que permite selecionar um tipo de dia e aplicá-lo diretamente nas células do calendário com apenas um clique.
 
 ---
 
-## Seção 1: Sistema Atual - Análise
+## Seção 1: Problemas Atuais Identificados
 
-O sistema **já permite** criar múltiplos tipos de dia (cores diferentes), mas faltam:
-1. **Guia visual** explicando como aplicar as cores no calendário
-2. **Botão Salvar explícito** para dar feedback ao usuário
-3. **Sistema de distribuição inteligente** para otimizar folgas
+### 1.1 Dependência de Horário Mensal
+O sistema só salva tipos de dia se existir um horário do tipo "MENSAL" cadastrado em **Cadastros > Horários**. Se não existir, aparece erro.
+
+### 1.2 Fluxo Complexo para Pintar
+O fluxo atual exige:
+- Clicar na célula do calendário
+- Esperar abrir o popover
+- Clicar no tipo desejado
+
+Com 31 dias × vários funcionários, isso é muito trabalhoso.
 
 ---
 
-## Seção 2: Melhorias a Implementar
+## Seção 2: Solução - Ferramenta Pincel
 
-### 2.1 Guia de Uso (Help Card)
-Adicionar um card colapsável com instruções visuais:
+### 2.1 Novo Conceito de Interação
+
+| Estado | Comportamento |
+|--------|--------------|
+| Nenhum tipo selecionado | Clique na célula abre popover (atual) |
+| Tipo selecionado (pincel ativo) | Clique na célula aplica o tipo diretamente |
+
+### 2.2 Indicador Visual do Pincel
+
+A paleta de cores terá:
+- Borda destacada no tipo selecionado como "pincel ativo"
+- Cursor muda para um ícone de pincel quando sobre o calendário
+- Botão para desativar o pincel e voltar ao modo normal
+
+### 2.3 Atalhos de Produtividade
 
 | Ação | Como Fazer |
 |------|-----------|
-| Criar tipo de dia | Clique no botão "+" na tabela inferior |
-| Editar tipo | Dê duplo clique na linha ou selecione e clique no lápis |
-| Aplicar cor no calendário | Clique na célula do dia desejado e escolha o tipo |
-| Seleção múltipla | Use Shift+Click para selecionar vários dias seguidos |
-| Remover tipo | Selecione a linha e clique no botão "-" |
-
-### 2.2 Botão Salvar com Feedback
-Adicionar um botão "Salvar Tudo" no header que:
-- Salva todas as escalas modificadas de uma vez
-- Exibe toast de confirmação
-- Indica visualmente quando há alterações não salvas
-
-### 2.3 Sistema de Distribuição Inteligente
-Implementar algoritmo que analisa as escalas e sugere redistribuição:
-- Identifica dias com muitos funcionários folgando
-- Sugere trocas para equilibrar a cobertura
-- Exibe alertas visuais nos dias problemáticos
+| Ativar pincel | Clique simples no tipo na paleta |
+| Pintar célula | Clique na célula do calendário |
+| Pintar múltiplas | Arrastar (click + drag) sobre células |
+| Desativar pincel | Clique no tipo ativo ou botão "Limpar seleção" |
+| Pintar linha inteira | Duplo clique no nome do funcionário |
 
 ---
 
-## Seção 3: Arquivos a Modificar
+## Seção 3: Criar Horário Mensal Automático
+
+Para resolver o problema de dependência, o sistema criará automaticamente um horário mensal se não existir nenhum.
+
+### 3.1 Lógica de Auto-Criação
+
+Quando o usuário clicar em `[+]` para criar um tipo de dia:
+1. Verificar se existe algum horário MENSAL
+2. Se não existir, criar um automaticamente com configuração padrão
+3. Usar esse horário para salvar os tipos de dia
+
+---
+
+## Seção 4: Nova Interface da Paleta
+
+```text
++----------------------------------------------------------+
+| PALETA DE CORES                        [+] [✏️] [-]      |
++----------------------------------------------------------+
+| 🖌️ Pincel Ativo: [DIA - Dia de Trabalho]   [Desativar]   |
++----------------------------------------------------------+
+| ┌────┐  ┌────┐  ┌────┐  ┌────┐                           |
+| │DIA │  │FGO │  │FER │  │ATE │                           |
+| │ 🟢 │  │ 🔴 │  │ 🟡 │  │ 🔵 │                           |
+| └────┘  └────┘  └────┘  └────┘                           |
+|  ✓ Ativo                                                  |
++----------------------------------------------------------+
+| Clique em um tipo acima e depois "pinte" o calendário    |
++----------------------------------------------------------+
+```
+
+---
+
+## Seção 5: Arquivos a Modificar
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `src/pages/movimentacoes/EscalaMensal.tsx` | Adicionar guia, botão salvar, e lógica de distribuição |
-| `src/components/horarios/DistribuicaoHelper.tsx` | Novo componente com análise de distribuição |
+| `src/pages/movimentacoes/EscalaMensal.tsx` | Adicionar estado de pincel ativo, modificar lógica de clique nas células, criar horário mensal automático |
+| `src/components/horarios/PaletaTiposDia.tsx` | Redesenhar como paleta de seleção com indicador de pincel |
+| `src/services/databaseService.ts` | Adicionar função para criar horário mensal padrão |
 
 ---
 
 ## Seção Técnica: Detalhes de Implementação
 
-### Interface do Guia de Uso (Card Colapsável)
-
-```text
-+-----------------------------------------------------------+
-| 📖 COMO USAR A ESCALA MENSAL                    [Expandir] |
-+-----------------------------------------------------------+
-| Se expandido:                                              |
-| +---------------------------------------------------------+|
-| | 1. CRIAR TIPOS DE DIA                                   ||
-| |    - Clique no botão [+] na seção "Tipos de Dia"        ||
-| |    - Defina Sigla (ex: DIA, FGO), Nome e Cor            ||
-| |    - Marque "É Folga" se for dia não trabalhado         ||
-| +---------------------------------------------------------+|
-| | 2. PINTAR O CALENDÁRIO                                  ||
-| |    - Clique em qualquer célula do grid do funcionário   ||
-| |    - Escolha o tipo de dia no menu que aparece          ||
-| |    - Use Shift+Click para selecionar vários dias        ||
-| +---------------------------------------------------------+|
-| | 3. SALVAR                                               ||
-| |    - As alterações são salvas automaticamente           ||
-| |    - Clique em "Salvar" para confirmar todas de uma vez ||
-| +---------------------------------------------------------+|
-+-----------------------------------------------------------+
-```
-
-### Algoritmo de Distribuição Inteligente
+### Estado do Pincel
 
 ```typescript
-interface DistribuicaoAnalise {
-  dia: number;
-  folgando: string[]; // IDs dos funcionários folgando
-  trabalhando: string[]; // IDs dos funcionários trabalhando
-  alerta: 'ok' | 'warning' | 'critical';
-  mensagem: string;
-}
+const [pincelAtivo, setPincelAtivo] = useState<TipoDia | null>(null);
 
-const analisarDistribuicao = (
-  employees: Employee[],
-  escalas: Map<string, EscalaMensal>,
-  tiposDia: TipoDia[],
-  daysCount: number
-): DistribuicaoAnalise[] => {
-  const analise: DistribuicaoAnalise[] = [];
-  const totalFuncionarios = employees.length;
-  
-  for (let dia = 0; dia < daysCount; dia++) {
-    const folgando: string[] = [];
-    const trabalhando: string[] = [];
-    
-    employees.forEach(emp => {
-      const escala = escalas.get(emp.id);
-      const tipoId = escala?.dias[dia] || '';
-      const tipo = tiposDia.find(t => t.id === tipoId);
-      
-      if (tipo?.is_folga) {
-        folgando.push(emp.id);
-      } else {
-        trabalhando.push(emp.id);
-      }
-    });
-    
-    const percentFolgando = (folgando.length / totalFuncionarios) * 100;
-    
-    let alerta: 'ok' | 'warning' | 'critical' = 'ok';
-    let mensagem = '';
-    
-    if (percentFolgando > 50) {
-      alerta = 'critical';
-      mensagem = `${folgando.length}/${totalFuncionarios} funcionários folgando (${percentFolgando.toFixed(0)}%)`;
-    } else if (percentFolgando > 30) {
-      alerta = 'warning';
-      mensagem = `${folgando.length} funcionários folgando`;
-    }
-    
-    analise.push({ dia, folgando, trabalhando, alerta, mensagem });
+// Ao clicar na célula do calendário
+const handleCellClick = (empId: string, dayIndex: number) => {
+  if (pincelAtivo) {
+    // Modo pincel: aplica diretamente
+    handleDayChange(empId, dayIndex, pincelAtivo.id);
+  } else {
+    // Modo normal: abre popover
+    // (comportamento atual)
   }
-  
-  return analise;
+};
+
+// Ao clicar no tipo na paleta
+const handlePaletaClick = (tipo: TipoDia) => {
+  if (pincelAtivo?.id === tipo.id) {
+    // Desativar se clicar no mesmo
+    setPincelAtivo(null);
+  } else {
+    // Ativar pincel
+    setPincelAtivo(tipo);
+  }
 };
 ```
 
-### Indicador Visual no Grid
+### Cursor Personalizado
 
-Os dias com alertas terão indicadores visuais:
-- **Warning (30-50% folgando):** Borda amarela no cabeçalho do dia
-- **Critical (>50% folgando):** Borda vermelha + ícone de alerta
-
-### Botão Salvar no Header
-
-```text
-+-----------------------------------------------------------+
-| 📅 ESCALAS MENSAIS                    [Salvar] [📋] [🖨️] |
-+-----------------------------------------------------------+
+```css
+.calendario-cell-pincel-ativo {
+  cursor: crosshair; /* ou usar URL de ícone de pincel */
+}
 ```
 
-O botão "Salvar":
-- Fica verde quando não há alterações pendentes
-- Fica laranja quando há alterações não salvas
-- Exibe toast "Escalas salvas com sucesso!" ao clicar
+### Criação Automática de Horário Mensal
 
-### Painel de Distribuição (Opcional)
+```typescript
+const getOrCreateMonthlySchedule = (): Schedule => {
+  const schedules = getSchedules();
+  const monthly = schedules.find(s => s.tipo === 'MENSAL');
+  
+  if (monthly) return monthly;
+  
+  // Criar novo horário mensal padrão
+  return createSchedule({
+    numero: 999,
+    descricao: 'ESCALA MENSAL PADRÃO',
+    tipo: 'MENSAL',
+    config: {
+      tipos_dia: [],
+      escala_padrao: Array(31).fill(''),
+    },
+  });
+};
+```
 
-Adicionar um painel lateral ou inferior mostrando resumo:
+### Nova Paleta de Cores (Card Visual)
+
+A paleta será um grid de "cartões" clicáveis em vez de uma tabela:
 
 ```text
-+----------------------------------+
-| ANÁLISE DE COBERTURA            |
-+----------------------------------+
-| Dia 15 ⚠️ 4/10 folgando (40%)   |
-| Dia 22 ❌ 6/10 folgando (60%)   |
-| Dia 23 ❌ 5/10 folgando (50%)   |
-+----------------------------------+
-| 💡 Sugestão: Redistribuir folgas|
-|    dos dias 22 e 23 para dias   |
-|    com melhor cobertura.        |
-+----------------------------------+
++-----------------------------------------------+
+| 🎨 PALETA DE CORES          [+] [✏️] [-]     |
++-----------------------------------------------+
+| ┌──────────┐ ┌──────────┐ ┌──────────┐       |
+| │   DIA    │ │   FGO    │ │   FER    │       |
+| │  🟢🟢🟢  │ │  🔴🔴🔴  │ │  🟡🟡🟡  │       |
+| │Trabalho  │ │  Folga   │ │  Férias  │       |
+| └──────────┘ └──────────┘ └──────────┘       |
+|   ✓ ATIVO                                     |
++-----------------------------------------------+
+| Dica: Clique em um tipo e depois clique nos  |
+| dias do calendário para aplicar              |
++-----------------------------------------------+
 ```
+
+---
+
+## Seção 6: Fluxo de Uso Após Implementação
+
+1. Acessar **Movimentações > Escalas Mensais**
+2. Clicar em `[+]` na paleta para criar tipo "DIA" (verde)
+3. Clicar em `[+]` novamente para criar tipo "FGO" (rosa)
+4. Clicar no tipo "DIA" na paleta (ativa o pincel)
+5. Clicar nas células onde o funcionário trabalha (aplicação instantânea)
+6. Clicar no tipo "FGO" na paleta (troca o pincel)
+7. Clicar nas células de folga
+8. Clicar em "Salvar" para confirmar
 
 ---
 
 ## Resumo das Entregas
 
-1. Card colapsável com guia "Como Usar a Escala Mensal"
-2. Botão "Salvar" no header com indicador de alterações pendentes
-3. Análise automática de distribuição de funcionários por dia
-4. Indicadores visuais de alerta nos dias com pouca cobertura
-5. Painel de sugestões para otimizar a escala
+1. Estado de "pincel ativo" que permite aplicar tipo com um clique
+2. Paleta visual em formato de cartões (em vez de tabela)
+3. Indicador claro de qual tipo está selecionado
+4. Criação automática de horário mensal se não existir
+5. Cursor diferenciado quando pincel está ativo
+6. Suporte a "arrastar para pintar" múltiplas células
 
----
-
-## Fluxo de Uso Após Implementação
-
-1. Usuário acessa **Movimentações > Escalas Mensais**
-2. Lê o guia de uso (se precisar)
-3. Cria tipos de dia com cores diferentes (DIA = verde, FGO = rosa)
-4. Clica nas células do calendário para atribuir os tipos
-5. Sistema analisa e mostra alertas nos dias problemáticos
-6. Usuário ajusta a escala baseado nas sugestões
-7. Clica em "Salvar" para confirmar todas as alterações
