@@ -3,6 +3,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import { seedDemoData, seedFuncionariosCliente } from "./services/databaseService";
+
+// Inicializar dados automaticamente ao carregar a aplicação
+seedDemoData();
+seedFuncionariosCliente();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
