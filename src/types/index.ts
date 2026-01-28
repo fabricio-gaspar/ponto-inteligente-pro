@@ -146,6 +146,7 @@ export interface Schedule {
   numero: string;
   descricao: string;
   tipo: ScheduleType;
+  empresa_id?: string; // Vincula horário mensal a uma empresa específica
   desativado: boolean;
   config: ScheduleWeekConfig | ScheduleMonthlyConfig;
   created_at: string;

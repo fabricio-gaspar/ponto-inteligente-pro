@@ -201,6 +201,7 @@ export const createSchedule = (data: Omit<Schedule, 'id' | 'created_at'>): Sched
 /**
  * Retorna ou cria um horário mensal padrão para uso na Escala Mensal.
  * Necessário para salvar tipos de dia quando não existe nenhum horário MENSAL cadastrado.
+ * @deprecated Use getOrCreateMonthlyScheduleForCompany para suportar múltiplas empresas
  */
 export const getOrCreateMonthlySchedule = (): Schedule => {
   const schedules = getSchedules();
@@ -219,6 +220,79 @@ export const getOrCreateMonthlySchedule = (): Schedule => {
     numero: String(maxNumero + 1),
     descricao: 'ESCALA MENSAL PADRÃO',
     tipo: 'MENSAL',
+    desativado: false,
+    config: {
+      tipos_dia: [],
+      escala_padrao: Array(31).fill(''),
+    },
+  });
+};
+
+/**
+ * Retorna ou cria um horário mensal para uma empresa específica.
+ * Cada empresa pode ter múltiplas escalas mensais independentes.
+ */
+export const getOrCreateMonthlyScheduleForCompany = (empresaId: string, nome?: string): Schedule => {
+  const schedules = getSchedules();
+  
+  // Buscar horário mensal existente para esta empresa
+  const existing = schedules.find(s => 
+    s.tipo === 'MENSAL' && s.empresa_id === empresaId
+  );
+  
+  if (existing) return existing;
+  
+  // Buscar o nome da empresa
+  const company = getCompanyById(empresaId);
+  const descricao = nome || `ESCALA MENSAL - ${company?.nome || 'EMPRESA'}`;
+  
+  // Encontrar o próximo número disponível
+  const maxNumero = schedules.reduce((max, s) => {
+    const num = typeof s.numero === 'string' ? parseInt(s.numero, 10) : s.numero;
+    return Math.max(max, isNaN(num) ? 0 : num);
+  }, 0);
+  
+  // Criar novo horário mensal para esta empresa
+  return createSchedule({
+    numero: String(maxNumero + 1),
+    descricao,
+    tipo: 'MENSAL',
+    empresa_id: empresaId,
+    desativado: false,
+    config: {
+      tipos_dia: [],
+      escala_padrao: Array(31).fill(''),
+    },
+  });
+};
+
+/**
+ * Retorna todos os horários mensais de uma empresa específica.
+ */
+export const getMonthlySchedulesForCompany = (empresaId: string): Schedule[] => {
+  return getSchedules().filter(s => 
+    s.tipo === 'MENSAL' && s.empresa_id === empresaId
+  );
+};
+
+/**
+ * Cria uma nova escala mensal adicional para uma empresa.
+ */
+export const createMonthlyScheduleForCompany = (empresaId: string, nome: string): Schedule => {
+  const schedules = getSchedules();
+  const company = getCompanyById(empresaId);
+  
+  // Encontrar o próximo número disponível
+  const maxNumero = schedules.reduce((max, s) => {
+    const num = typeof s.numero === 'string' ? parseInt(s.numero, 10) : s.numero;
+    return Math.max(max, isNaN(num) ? 0 : num);
+  }, 0);
+  
+  return createSchedule({
+    numero: String(maxNumero + 1),
+    descricao: nome || `ESCALA MENSAL - ${company?.nome || 'EMPRESA'}`,
+    tipo: 'MENSAL',
+    empresa_id: empresaId,
     desativado: false,
     config: {
       tipos_dia: [],

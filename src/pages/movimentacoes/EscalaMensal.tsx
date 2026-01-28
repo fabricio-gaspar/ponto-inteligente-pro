@@ -3,7 +3,6 @@ import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
   SelectContent,
@@ -27,12 +26,20 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { Calendar, Printer, FileSpreadsheet, Copy, RefreshCw, Save, AlertTriangle } from 'lucide-react';
+import { Calendar, Printer, FileSpreadsheet, Copy, RefreshCw, Save, AlertTriangle, Plus, Paintbrush } from 'lucide-react';
 import { format, getDaysInMonth, getDay, startOfMonth, addDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import {
@@ -43,7 +50,9 @@ import {
   createEscalaMensal,
   updateEscalaMensal,
   updateSchedule,
-  getOrCreateMonthlySchedule,
+  getOrCreateMonthlyScheduleForCompany,
+  getMonthlySchedulesForCompany,
+  createMonthlyScheduleForCompany,
 } from '@/services/databaseService';
 import { Employee, Schedule, Company, EscalaMensal as EscalaMensalType, TipoDia, isScheduleMonthlyConfig, ScheduleMonthlyConfig } from '@/types';
 import { useToast } from '@/hooks/use-toast';
@@ -79,10 +88,12 @@ export default function EscalaMensal() {
   
   const [selectedCompany, setSelectedCompany] = useState<string>('all');
   const [selectedDepartment, setSelectedDepartment] = useState<string>('all');
+  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
   
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [monthlySchedulesForCompany, setMonthlySchedulesForCompany] = useState<Schedule[]>([]);
   const [escalas, setEscalas] = useState<Map<string, EscalaMensalType>>(new Map());
   const [tiposDiaGlobal, setTiposDiaGlobal] = useState<TipoDia[]>([]);
   
@@ -91,8 +102,11 @@ export default function EscalaMensal() {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingTipo, setEditingTipo] = useState<TipoDia | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  
+  // Estados para criação de nova escala
+  const [newScaleDialogOpen, setNewScaleDialogOpen] = useState(false);
+  const [newScaleName, setNewScaleName] = useState('');
   
   // Estado do Pincel
   const [pincelAtivo, setPincelAtivo] = useState<TipoDia | null>(null);
@@ -125,9 +139,42 @@ export default function EscalaMensal() {
     return days;
   }, [parsedStart]);
 
+  // Load initial data
+  useEffect(() => {
+    const allCompanies = getCompanies();
+    setCompanies(allCompanies);
+    
+    // Se tiver empresas e nenhuma selecionada, selecionar a primeira
+    if (allCompanies.length > 0 && selectedCompany === 'all') {
+      // Manter 'all' como padrão
+    }
+  }, []);
+
+  // Load data when company or period changes
   useEffect(() => {
     loadData();
-  }, [ano, mes]);
+  }, [ano, mes, selectedCompany, selectedScheduleId]);
+
+  // Load monthly schedules when company changes
+  useEffect(() => {
+    if (selectedCompany && selectedCompany !== 'all') {
+      const companySchedules = getMonthlySchedulesForCompany(selectedCompany);
+      setMonthlySchedulesForCompany(companySchedules);
+      
+      // Se não há escalas para esta empresa, criar uma automaticamente
+      if (companySchedules.length === 0) {
+        const newSchedule = getOrCreateMonthlyScheduleForCompany(selectedCompany);
+        setMonthlySchedulesForCompany([newSchedule]);
+        setSelectedScheduleId(newSchedule.id);
+      } else if (!selectedScheduleId || !companySchedules.find(s => s.id === selectedScheduleId)) {
+        // Selecionar a primeira escala disponível
+        setSelectedScheduleId(companySchedules[0].id);
+      }
+    } else {
+      setMonthlySchedulesForCompany([]);
+      setSelectedScheduleId(null);
+    }
+  }, [selectedCompany]);
 
   const loadData = () => {
     const allCompanies = getCompanies();
@@ -136,38 +183,51 @@ export default function EscalaMensal() {
     
     setCompanies(allCompanies);
     
-    // Filtrar apenas horários mensais
+    // Filtrar horários mensais
     const monthlySchedules = allSchedules.filter(s => s.tipo === 'MENSAL');
-    const monthlyScheduleIds = monthlySchedules.map(s => s.id);
-    
-    // Coletar todos os tipos de dia de todos os horários mensais
-    const allTiposDia: TipoDia[] = [];
-    let firstScheduleId: string | null = null;
-    
-    monthlySchedules.forEach(s => {
-      if (isScheduleMonthlyConfig(s.config)) {
-        if (!firstScheduleId) firstScheduleId = s.id;
-        s.config.tipos_dia.forEach(t => {
-          if (!allTiposDia.find(x => x.id === t.id)) {
-            allTiposDia.push(t);
-          }
-        });
-      }
-    });
-    setTiposDiaGlobal(allTiposDia);
-    setSelectedScheduleId(firstScheduleId);
-    
-    // Filtrar funcionários com horários mensais
-    const employeesWithMonthly = allEmployees.filter(
-      e => monthlyScheduleIds.includes(e.horario_id) && e.ativo
-    );
-    
-    setEmployees(employeesWithMonthly);
     setSchedules(monthlySchedules);
+    
+    // Carregar tipos de dia do schedule selecionado
+    if (selectedScheduleId) {
+      const schedule = monthlySchedules.find(s => s.id === selectedScheduleId);
+      if (schedule && isScheduleMonthlyConfig(schedule.config)) {
+        setTiposDiaGlobal(schedule.config.tipos_dia || []);
+      } else {
+        setTiposDiaGlobal([]);
+      }
+    } else if (selectedCompany === 'all') {
+      // Modo "Todas empresas": carregar todos os tipos de dia
+      const allTiposDia: TipoDia[] = [];
+      monthlySchedules.forEach(s => {
+        if (isScheduleMonthlyConfig(s.config)) {
+          s.config.tipos_dia.forEach(t => {
+            if (!allTiposDia.find(x => x.id === t.id)) {
+              allTiposDia.push(t);
+            }
+          });
+        }
+      });
+      setTiposDiaGlobal(allTiposDia);
+    } else {
+      setTiposDiaGlobal([]);
+    }
+    
+    // Filtrar funcionários por empresa e horário mensal
+    let filteredEmps = allEmployees.filter(e => e.ativo);
+    
+    if (selectedCompany !== 'all') {
+      filteredEmps = filteredEmps.filter(e => e.empresa_id === selectedCompany);
+    }
+    
+    // Filtrar apenas funcionários com horários mensais
+    const monthlyScheduleIds = monthlySchedules.map(s => s.id);
+    filteredEmps = filteredEmps.filter(e => monthlyScheduleIds.includes(e.horario_id));
+    
+    setEmployees(filteredEmps);
     
     // Carregar escalas
     const escalaMap = new Map<string, EscalaMensalType>();
-    employeesWithMonthly.forEach(emp => {
+    filteredEmps.forEach(emp => {
       const escala = getEscalaMensal(emp.id, ano, mes);
       if (escala) {
         escalaMap.set(emp.id, escala);
@@ -270,13 +330,17 @@ export default function EscalaMensal() {
   // Handlers para edição de tipos de dia
   const handleAddTipoDia = () => {
     // Garantir que existe um schedule mensal antes de adicionar
-    if (!selectedScheduleId) {
-      const schedule = getOrCreateMonthlySchedule();
+    if (!selectedScheduleId && selectedCompany !== 'all') {
+      const schedule = getOrCreateMonthlyScheduleForCompany(selectedCompany);
       setSelectedScheduleId(schedule.id);
-      // Recarregar dados para incluir o novo schedule
-      const allSchedules = getSchedules();
-      const monthlySchedules = allSchedules.filter(s => s.tipo === 'MENSAL');
-      setSchedules(monthlySchedules);
+      setMonthlySchedulesForCompany(prev => [...prev, schedule]);
+    } else if (selectedCompany === 'all') {
+      toast({
+        title: 'Selecione uma empresa',
+        description: 'Para criar tipos de dia, selecione uma empresa específica no filtro.',
+        variant: 'destructive',
+      });
+      return;
     }
     setEditingTipo(null);
     setEditDialogOpen(true);
@@ -293,11 +357,9 @@ export default function EscalaMensal() {
   };
 
   const confirmDeleteTipoDia = () => {
-    if (!selectedTipoId) return;
+    if (!selectedTipoId || !selectedScheduleId) return;
     
-    // Usar o schedule selecionado ou criar um novo
-    const scheduleId = selectedScheduleId || getOrCreateMonthlySchedule().id;
-    const schedule = schedules.find(s => s.id === scheduleId);
+    const schedule = schedules.find(s => s.id === selectedScheduleId);
     if (!schedule || !isScheduleMonthlyConfig(schedule.config)) return;
     
     const newTipos = schedule.config.tipos_dia.filter(t => t.id !== selectedTipoId);
@@ -324,7 +386,6 @@ export default function EscalaMensal() {
 
   const handleSaveTipoDia = (tipoDiaData: Omit<TipoDia, 'id'> & { id?: string }) => {
     if (!selectedScheduleId) {
-      // Se não tem schedule, criar um novo
       toast({
         title: 'Erro',
         description: 'Nenhum horário mensal encontrado para salvar o tipo de dia.',
@@ -385,6 +446,42 @@ export default function EscalaMensal() {
     });
   };
 
+  // Handler para criar nova escala mensal
+  const handleCreateNewScale = () => {
+    if (!selectedCompany || selectedCompany === 'all') {
+      toast({
+        title: 'Selecione uma empresa',
+        description: 'Para criar uma nova escala, selecione uma empresa específica.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    
+    if (!newScaleName.trim()) {
+      toast({
+        title: 'Nome inválido',
+        description: 'Digite um nome para a nova escala.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    
+    const newSchedule = createMonthlyScheduleForCompany(selectedCompany, newScaleName.trim());
+    setMonthlySchedulesForCompany(prev => [...prev, newSchedule]);
+    setSelectedScheduleId(newSchedule.id);
+    setNewScaleDialogOpen(false);
+    setNewScaleName('');
+    
+    // Recarregar todos os schedules
+    const allSchedules = getSchedules();
+    setSchedules(allSchedules.filter(s => s.tipo === 'MENSAL'));
+    
+    toast({
+      title: 'Escala criada',
+      description: `A escala "${newScaleName}" foi criada com sucesso.`,
+    });
+  };
+
   // Filtered employees
   const filteredEmployees = useMemo(() => {
     return employees.filter(emp => {
@@ -402,6 +499,20 @@ export default function EscalaMensal() {
     });
     return Array.from(deps);
   }, [employees]);
+
+  // Get selected schedule name for display
+  const selectedScheduleName = useMemo(() => {
+    if (!selectedScheduleId) return null;
+    const schedule = schedules.find(s => s.id === selectedScheduleId);
+    return schedule?.descricao || null;
+  }, [selectedScheduleId, schedules]);
+
+  // Get selected company name for display
+  const selectedCompanyName = useMemo(() => {
+    if (selectedCompany === 'all') return null;
+    const company = companies.find(c => c.id === selectedCompany);
+    return company?.nome || null;
+  }, [selectedCompany, companies]);
 
   // Análise de distribuição para alertas visuais
   const distribuicaoAnalise = useMemo(() => {
@@ -475,7 +586,7 @@ export default function EscalaMensal() {
         </div>
 
         {/* Filters */}
-        <div className="grid grid-cols-[1fr_1fr_auto] gap-4 bg-card border border-border rounded-sm p-4">
+        <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-4 bg-card border border-border rounded-sm p-4">
           <div className="space-y-1">
             <Label className="form-label-sm">Empresa</Label>
             <Select value={selectedCompany} onValueChange={setSelectedCompany}>
@@ -504,6 +615,43 @@ export default function EscalaMensal() {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          
+          {/* Seletor de Escala Mensal */}
+          <div className="space-y-1">
+            <Label className="form-label-sm">Escala Mensal</Label>
+            <div className="flex gap-2">
+              <Select 
+                value={selectedScheduleId || ''} 
+                onValueChange={setSelectedScheduleId}
+                disabled={selectedCompany === 'all'}
+              >
+                <SelectTrigger className="h-8 text-sm flex-1">
+                  <SelectValue placeholder={selectedCompany === 'all' ? 'Selecione empresa' : 'Selecione escala'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {monthlySchedulesForCompany.map(s => (
+                    <SelectItem key={s.id} value={s.id}>{s.descricao}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button 
+                      variant="outline" 
+                      size="icon" 
+                      className="h-8 w-8 shrink-0"
+                      onClick={() => setNewScaleDialogOpen(true)}
+                      disabled={selectedCompany === 'all'}
+                    >
+                      <Plus className="w-4 h-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Nova Escala Mensal</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
           </div>
           
           <div className="space-y-1">
@@ -581,7 +729,9 @@ export default function EscalaMensal() {
                 {filteredEmployees.length === 0 ? (
                   <tr>
                     <td colSpan={daysInGrid.length + 2} className="text-center py-8 text-muted-foreground">
-                      Nenhum funcionário com horário mensal encontrado.
+                      {selectedCompany === 'all' 
+                        ? 'Selecione uma empresa para ver os funcionários e gerenciar a escala.'
+                        : 'Nenhum funcionário com horário mensal encontrado para esta empresa.'}
                     </td>
                   </tr>
                 ) : (
@@ -681,14 +831,29 @@ export default function EscalaMensal() {
         </div>
 
         {/* Nova Paleta de Cores com Pincel */}
-        <PaletaPincel
-          tiposDia={tiposDiaGlobal}
-          pincelAtivo={pincelAtivo}
-          onPincelSelect={setPincelAtivo}
-          onAdd={handleAddTipoDia}
-          onEdit={handleEditTipoDia}
-          onDelete={handleDeleteTipoDia}
-        />
+        <div className="space-y-2">
+          {/* Indicador de escala/empresa selecionada */}
+          {selectedScheduleName && selectedCompanyName && (
+            <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-sm border border-border">
+              <Paintbrush className="w-4 h-4 text-primary" />
+              <span className="text-sm font-medium text-foreground">
+                Paleta: {selectedScheduleName}
+              </span>
+              <span className="text-sm text-muted-foreground">
+                ({selectedCompanyName})
+              </span>
+            </div>
+          )}
+          
+          <PaletaPincel
+            tiposDia={tiposDiaGlobal}
+            pincelAtivo={pincelAtivo}
+            onPincelSelect={setPincelAtivo}
+            onAdd={handleAddTipoDia}
+            onEdit={handleEditTipoDia}
+            onDelete={handleDeleteTipoDia}
+          />
+        </div>
       </div>
 
       {/* Editor Dialog */}
@@ -716,6 +881,42 @@ export default function EscalaMensal() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Nova Escala Dialog */}
+      <Dialog open={newScaleDialogOpen} onOpenChange={setNewScaleDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Nova Escala Mensal</DialogTitle>
+            <DialogDescription>
+              Crie uma nova escala mensal para a empresa selecionada. Cada escala terá sua própria paleta de cores.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="scaleName">Nome da Escala</Label>
+              <Input
+                id="scaleName"
+                placeholder="Ex: Turno Noturno, Escala Folguistas..."
+                value={newScaleName}
+                onChange={(e) => setNewScaleName(e.target.value)}
+              />
+            </div>
+            {selectedCompanyName && (
+              <p className="text-sm text-muted-foreground">
+                Esta escala será criada para: <strong>{selectedCompanyName}</strong>
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNewScaleDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleCreateNewScale}>
+              Criar Escala
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }
