@@ -706,3 +706,136 @@ export const seedDemoData = (): void => {
   
   console.log('📦 Dados de demonstração criados com sucesso!');
 };
+
+/**
+ * Cadastra os funcionários fornecidos pelo usuário
+ */
+export const seedFuncionariosCliente = (): { created: number; skipped: number } => {
+  // Buscar ou criar empresa e horário
+  let companies = getCompanies();
+  let schedules = getSchedules();
+  
+  // Se não tem empresa, criar uma
+  if (companies.length === 0) {
+    const company = createCompany({
+      nome: 'Minha Empresa LTDA',
+      tipo_documento: 'CNPJ',
+      cnpj: '00.000.000/0001-00',
+      inscricao: 'ISENTO',
+      endereco: 'Endereço a definir',
+      bairro: 'Centro',
+      cidade: 'Cidade',
+      cep: '00000-000',
+      estado: 'SP',
+      pais: 'Brasil',
+      responsavel_nome: 'Responsável',
+      responsavel_cargo: 'Diretor',
+      rep_c: false,
+      rep_a: false,
+      rep_p: true,
+      rep_config: {
+        permitir_foto: true,
+        permitir_geolocalizacao: true,
+        tolerancia_minutos: 10
+      }
+    });
+    companies = [company];
+  }
+  
+  // Se não tem horário, criar um
+  if (schedules.length === 0) {
+    const schedule = createSchedule({
+      numero: '1',
+      descricao: 'HORARIO PADRÃO',
+      tipo: 'SEMANAL',
+      desativado: false,
+      config: {
+        dias: [
+          { dia: 1, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '18:00', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: true, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '09:00', is_extra: false },
+          { dia: 2, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '18:00', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: true, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '09:00', is_extra: false },
+          { dia: 3, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '18:00', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: true, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '09:00', is_extra: false },
+          { dia: 4, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '18:00', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: true, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '09:00', is_extra: false },
+          { dia: 5, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: true, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '08:00', is_extra: false },
+          { dia: 6, entrada1: '', saida1: '', entrada2: '', saida2: '', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: false, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '00:00', is_extra: true },
+          { dia: 0, entrada1: '', saida1: '', entrada2: '', saida2: '', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: false, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '00:00', is_extra: true },
+        ]
+      }
+    });
+    schedules = [schedule];
+  }
+  
+  const empresa = companies[0];
+  const horario = schedules[0];
+  
+  // Lista de funcionários fornecidos
+  const funcionarios = [
+    { nome: 'ADEMIR APARECIDO DOS SANTOS', numero_folha: '72', numero_identificador: '72', cpf: '290.683.778-41', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'ADJANIA ALVES CARVALHO', numero_folha: '136', numero_identificador: '136', cpf: '304.701.798-05', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'ADRIANA DE JESUS SOARES DOS SANTOS', numero_folha: '20', numero_identificador: '20', cpf: '456.423.608-33', pis_pasep: '', departamento: 'RESIDENCIAL' },
+    { nome: 'ADRIANA PAULA DA SILVA', numero_folha: '1000', numero_identificador: '1000', cpf: '184.017.108-12', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'ALESSANDRA R.SANTOS ZANON', numero_folha: '106', numero_identificador: '106', cpf: '330.162.658-00', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'ANA FLAVIA DE ARRUDA ROSA', numero_folha: '12', numero_identificador: '12', cpf: '144.847.668-25', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'ANDRÉIA DA SILVA BATISTA', numero_folha: '5', numero_identificador: '5', cpf: '278.760.418-84', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'DAIANE PLACEDINO DE OLIVEIRA DUARTE', numero_folha: '130', numero_identificador: '130', cpf: '386.721.018-71', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'DANIELA GONCALVES VIEIRA', numero_folha: '99', numero_identificador: '99', cpf: '536.400.188-18', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'DAVI DE MORAES', numero_folha: '61', numero_identificador: '61', cpf: '144.942.318-35', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'EDILEIA IVONETE DE OLIVEIRA', numero_folha: '22', numero_identificador: '22', cpf: '197.361.788-97', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'ELISANGELA DA C. VICENCOTTO', numero_folha: '109', numero_identificador: '109', cpf: '360.318.328-28', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'ELISANGELA DA SILVA EPIFÂNIO', numero_folha: '114', numero_identificador: '114', cpf: '149.694.018-02', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'ELIZABETE DA CONCEIÇÃO GOMES', numero_folha: '138', numero_identificador: '138', cpf: '377.646.258-25', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'ELLIENAY DOS SANTOS TAVARES', numero_folha: '112', numero_identificador: '112', cpf: '423.256.808-51', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'FERNANDA DA SILVA SANTOS', numero_folha: '104', numero_identificador: '104', cpf: '505.855.448-83', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'FLAVIA ALMEIDA SILVA', numero_folha: '78', numero_identificador: '78', cpf: '563.829.758-85', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'IRENE SOUZA BARBOSA', numero_folha: '74', numero_identificador: '74', cpf: '008.888.975-02', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'JENIFFER THAIS URBANSKI RIBEIRO', numero_folha: '3000', numero_identificador: '3000', cpf: '451.681.298-38', pis_pasep: '', departamento: 'RESIDENCIAL' },
+    { nome: 'JESSICA CAROLINA GOMES DOS SANTOS', numero_folha: '131', numero_identificador: '131', cpf: '419.900.608-70', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'JESSICA SILVA DE MENEZES', numero_folha: '10', numero_identificador: '10', cpf: '234.396.818-74', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'JULIA VIANA DOS SANTOS', numero_folha: '16', numero_identificador: '16', cpf: '325.571.998-42', pis_pasep: '', departamento: 'RESIDENCIAL' },
+    { nome: 'JUSSARA VIANA RAMOS DE ASSUNÇÃO', numero_folha: '91', numero_identificador: '91', cpf: '330.625.738-99', pis_pasep: '', departamento: 'RESIDENCIAL' },
+    { nome: 'KELLY CRISTINA DA SILVA GOMES', numero_folha: '125', numero_identificador: '125', cpf: '464.418.208-70', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'LUZIANE DA CRUZ FRANCA', numero_folha: '123', numero_identificador: '123', cpf: '921.435.205-49', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'MARCIA APARECIDA BENEDITO', numero_folha: '8', numero_identificador: '8', cpf: '198.207.818-92', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'MARIA DAS GRAÇAS GADELHA SOARES', numero_folha: '80', numero_identificador: '80', cpf: '316.120.018-74', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'MARIA DE FATIMA DOS SANTOS', numero_folha: '77', numero_identificador: '77', cpf: '422.161.248-77', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'MARIA DE FATIMA S.RIGOLINO', numero_folha: '120', numero_identificador: '120', cpf: '280.491.498-46', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'RAQUEL VIEIRA SILVA', numero_folha: '52', numero_identificador: '52', cpf: '393.837.948-01', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'RENATA DOS SANTOS SAVIOLI', numero_folha: '113', numero_identificador: '113', cpf: '236.966.518-18', pis_pasep: '', departamento: 'INDUSTRIAL' },
+    { nome: 'TALISSA LUISA HERNANDES LOMBARDI', numero_folha: '2000', numero_identificador: '2000', cpf: '492.155.858-26', pis_pasep: '', departamento: 'RESIDENCIAL' },
+  ];
+  
+  let created = 0;
+  let skipped = 0;
+  
+  // Verificar CPFs existentes para evitar duplicatas
+  const existingEmployees = getEmployees();
+  const existingCPFs = new Set(existingEmployees.map(e => e.cpf.replace(/\D/g, '')));
+  
+  funcionarios.forEach((func, index) => {
+    const cpfClean = func.cpf.replace(/\D/g, '');
+    
+    if (existingCPFs.has(cpfClean)) {
+      skipped++;
+      return;
+    }
+    
+    createEmployee({
+      nome: func.nome,
+      cpf: func.cpf,
+      numero_folha: func.numero_folha,
+      numero_identificador: func.numero_identificador,
+      pis_pasep: func.pis_pasep,
+      matricula: func.numero_folha,
+      empresa_id: empresa.id,
+      horario_id: horario.id,
+      departamento: func.departamento,
+      facial_enabled: false,
+      ativo: true
+    });
+    
+    created++;
+    existingCPFs.add(cpfClean);
+  });
+  
+  console.log(`✅ Funcionários cadastrados: ${created} | Ignorados (duplicatas): ${skipped}`);
+  return { created, skipped };
+};
