@@ -32,7 +32,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { Calendar, Printer, FileSpreadsheet, Copy, Plus, Minus, Pencil, RefreshCw, Save, AlertTriangle } from 'lucide-react';
+import { Calendar, Printer, FileSpreadsheet, Copy, RefreshCw, Save, AlertTriangle } from 'lucide-react';
 import { format, getDaysInMonth, getDay, startOfMonth, addDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import {
@@ -43,6 +43,7 @@ import {
   createEscalaMensal,
   updateEscalaMensal,
   updateSchedule,
+  getOrCreateMonthlySchedule,
 } from '@/services/databaseService';
 import { Employee, Schedule, Company, EscalaMensal as EscalaMensalType, TipoDia, isScheduleMonthlyConfig, ScheduleMonthlyConfig } from '@/types';
 import { useToast } from '@/hooks/use-toast';
@@ -50,6 +51,7 @@ import { cn } from '@/lib/utils';
 import TipoDiaEditor from '@/components/horarios/TipoDiaEditor';
 import GuiaEscalaMensal from '@/components/horarios/GuiaEscalaMensal';
 import DistribuicaoHelper, { analisarDistribuicao } from '@/components/horarios/DistribuicaoHelper';
+import PaletaPincel from '@/components/horarios/PaletaPincel';
 
 const DIAS_SEMANA_ABREV = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MESES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -91,6 +93,9 @@ export default function EscalaMensal() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  
+  // Estado do Pincel
+  const [pincelAtivo, setPincelAtivo] = useState<TipoDia | null>(null);
   
   const { toast } = useToast();
 
@@ -264,42 +269,35 @@ export default function EscalaMensal() {
 
   // Handlers para edição de tipos de dia
   const handleAddTipoDia = () => {
+    // Garantir que existe um schedule mensal antes de adicionar
+    if (!selectedScheduleId) {
+      const schedule = getOrCreateMonthlySchedule();
+      setSelectedScheduleId(schedule.id);
+      // Recarregar dados para incluir o novo schedule
+      const allSchedules = getSchedules();
+      const monthlySchedules = allSchedules.filter(s => s.tipo === 'MENSAL');
+      setSchedules(monthlySchedules);
+    }
     setEditingTipo(null);
     setEditDialogOpen(true);
   };
 
-  const handleEditTipoDia = () => {
-    if (!selectedTipoId) {
-      toast({
-        title: 'Selecione um tipo de dia',
-        description: 'Clique em uma linha da tabela para selecionar.',
-        variant: 'destructive',
-      });
-      return;
-    }
-    const tipo = tiposDiaGlobal.find(t => t.id === selectedTipoId);
-    if (tipo) {
-      setEditingTipo(tipo);
-      setEditDialogOpen(true);
-    }
+  const handleEditTipoDia = (tipo: TipoDia) => {
+    setEditingTipo(tipo);
+    setEditDialogOpen(true);
   };
 
-  const handleDeleteTipoDia = () => {
-    if (!selectedTipoId) {
-      toast({
-        title: 'Selecione um tipo de dia',
-        description: 'Clique em uma linha da tabela para selecionar.',
-        variant: 'destructive',
-      });
-      return;
-    }
+  const handleDeleteTipoDia = (tipo: TipoDia) => {
+    setSelectedTipoId(tipo.id);
     setDeleteDialogOpen(true);
   };
 
   const confirmDeleteTipoDia = () => {
-    if (!selectedTipoId || !selectedScheduleId) return;
+    if (!selectedTipoId) return;
     
-    const schedule = schedules.find(s => s.id === selectedScheduleId);
+    // Usar o schedule selecionado ou criar um novo
+    const scheduleId = selectedScheduleId || getOrCreateMonthlySchedule().id;
+    const schedule = schedules.find(s => s.id === scheduleId);
     if (!schedule || !isScheduleMonthlyConfig(schedule.config)) return;
     
     const newTipos = schedule.config.tipos_dia.filter(t => t.id !== selectedTipoId);
@@ -312,6 +310,11 @@ export default function EscalaMensal() {
     setTiposDiaGlobal(newTipos);
     setSelectedTipoId(null);
     setDeleteDialogOpen(false);
+    
+    // Se o tipo removido era o pincel ativo, desativar
+    if (pincelAtivo?.id === selectedTipoId) {
+      setPincelAtivo(null);
+    }
     
     toast({
       title: 'Tipo de dia removido',
@@ -602,6 +605,32 @@ export default function EscalaMensal() {
                           const tipo = tiposDia.find(t => t.id === tipoId);
                           const bgColor = getCellColor(tipo, day.isSaturday, day.isSunday);
                           
+                          // Modo Pincel: clique direto aplica tipo
+                          if (pincelAtivo) {
+                            return (
+                              <td
+                                key={dayIndex}
+                                className="border border-border px-0 py-0 text-center"
+                              >
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    "w-full h-full py-1 px-1 font-bold text-[10px] transition-all",
+                                    "cursor-crosshair hover:ring-2 hover:ring-inset hover:ring-primary"
+                                  )}
+                                  style={{
+                                    backgroundColor: bgColor,
+                                    color: '#000',
+                                  }}
+                                  onClick={() => handleDayChange(emp.id, dayIndex, pincelAtivo.id)}
+                                >
+                                  {tipo?.sigla || ''}
+                                </button>
+                              </td>
+                            );
+                          }
+                          
+                          // Modo Normal: popover para escolher
                           return (
                             <td
                               key={dayIndex}
@@ -651,100 +680,15 @@ export default function EscalaMensal() {
           </div>
         </div>
 
-        {/* Tipos de Dia - Tabela Simplificada */}
-        <div className="bg-card border border-border rounded-sm overflow-hidden">
-          <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border-b border-border">
-            <span className="text-xs font-semibold uppercase text-muted-foreground">
-              Tipos de Dia (Paleta de Cores)
-            </span>
-            <div className="flex items-center gap-1">
-              <Button variant="outline" size="icon" className="h-7 w-7" onClick={handleAddTipoDia} title="Adicionar novo tipo">
-                <Plus className="w-3.5 h-3.5" />
-              </Button>
-              <Button variant="outline" size="icon" className="h-7 w-7" onClick={handleEditTipoDia} title="Editar tipo selecionado">
-                <Pencil className="w-3.5 h-3.5" />
-              </Button>
-              <Button variant="outline" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={handleDeleteTipoDia} title="Remover tipo selecionado">
-                <Minus className="w-3.5 h-3.5" />
-              </Button>
-            </div>
-          </div>
-          
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr className="bg-muted/30">
-                  <th className="border border-border px-3 py-2 text-center font-semibold w-[60px]">Cor</th>
-                  <th className="border border-border px-3 py-2 text-center font-semibold w-[80px]">Sigla</th>
-                  <th className="border border-border px-3 py-2 text-left font-semibold">Nome</th>
-                  <th className="border border-border px-3 py-2 text-center font-semibold w-[80px]">Folga</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tiposDiaGlobal.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="text-center py-6 text-muted-foreground">
-                      <p>Nenhum tipo de dia cadastrado.</p>
-                      <p className="text-xs mt-1">Clique em "+" para adicionar turnos, folgas, etc.</p>
-                    </td>
-                  </tr>
-                ) : (
-                  tiposDiaGlobal.map((tipo) => {
-                    const isSelected = selectedTipoId === tipo.id;
-                    
-                    return (
-                      <tr 
-                        key={tipo.id} 
-                        className={cn(
-                          "cursor-pointer transition-all hover:bg-muted/20",
-                          isSelected && "bg-primary/10 ring-1 ring-inset ring-primary"
-                        )}
-                        onClick={() => setSelectedTipoId(tipo.id)}
-                        onDoubleClick={() => {
-                          setEditingTipo(tipo);
-                          setEditDialogOpen(true);
-                        }}
-                      >
-                        <td className="border border-border px-3 py-2">
-                          <div className="flex justify-center">
-                            <div 
-                              className="w-6 h-6 rounded border border-border/50"
-                              style={{ backgroundColor: tipo.cor }}
-                            />
-                          </div>
-                        </td>
-                        <td className="border border-border px-3 py-2 text-center">
-                          <span 
-                            className="inline-block px-2 py-0.5 rounded text-xs font-bold"
-                            style={{ 
-                              backgroundColor: tipo.cor,
-                              color: isLightColor(tipo.cor) ? '#000' : '#fff'
-                            }}
-                          >
-                            {tipo.sigla}
-                          </span>
-                        </td>
-                        <td className="border border-border px-3 py-2 font-medium">
-                          {tipo.nome}
-                        </td>
-                        <td className="border border-border px-3 py-2 text-center">
-                          <span className={cn(
-                            "inline-block px-2 py-0.5 rounded text-xs font-medium",
-                            tipo.is_folga 
-                              ? "bg-warning/20 text-warning-foreground" 
-                              : "bg-muted text-muted-foreground"
-                          )}>
-                            {tipo.is_folga ? 'Sim' : 'Não'}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        {/* Nova Paleta de Cores com Pincel */}
+        <PaletaPincel
+          tiposDia={tiposDiaGlobal}
+          pincelAtivo={pincelAtivo}
+          onPincelSelect={setPincelAtivo}
+          onAdd={handleAddTipoDia}
+          onEdit={handleEditTipoDia}
+          onDelete={handleDeleteTipoDia}
+        />
       </div>
 
       {/* Editor Dialog */}
