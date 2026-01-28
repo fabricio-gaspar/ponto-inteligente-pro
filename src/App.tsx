@@ -13,6 +13,7 @@ import FuncionarioForm from "./pages/cadastros/FuncionarioForm";
 import Horarios from "./pages/cadastros/Horarios";
 import HorarioForm from "./pages/cadastros/HorarioForm";
 import Departamentos from "./pages/cadastros/Departamentos";
+import Funcoes from "./pages/cadastros/Funcoes";
 import Feriados from "./pages/cadastros/Feriados";
 import Batidas from "./pages/movimentacoes/Batidas";
 import Justificativas from "./pages/movimentacoes/Justificativas";
@@ -50,6 +51,7 @@ const App = () => (
           <Route path="/cadastros/horarios/novo" element={<HorarioForm />} />
           <Route path="/cadastros/horarios/:id" element={<HorarioForm />} />
           <Route path="/cadastros/departamentos" element={<Departamentos />} />
+          <Route path="/cadastros/funcoes" element={<Funcoes />} />
           <Route path="/cadastros/feriados" element={<Feriados />} />
           <Route path="/movimentacoes/batidas" element={<Batidas />} />
           <Route path="/movimentacoes/justificativas" element={<Justificativas />} />

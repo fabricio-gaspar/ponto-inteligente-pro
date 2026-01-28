@@ -48,6 +48,7 @@ const menuItems: MenuItem[] = [
       { title: 'Funcionários', href: '/cadastros/funcionarios' },
       { title: 'Horários', href: '/cadastros/horarios' },
       { title: 'Departamentos', href: '/cadastros/departamentos' },
+      { title: 'Funções', href: '/cadastros/funcoes' },
       { title: 'Feriados', href: '/cadastros/feriados' },
     ]
   },
