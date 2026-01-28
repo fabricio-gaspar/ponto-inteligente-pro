@@ -41,7 +41,10 @@ import {
   ScheduleMonthlyConfig,
   isScheduleWeekConfig,
   isScheduleMonthlyConfig,
+  HorasExtrasConfig,
+  defaultHorasExtrasConfig,
 } from '@/types';
+import { HorasExtrasConfigDialog } from '@/components/horarios';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
@@ -147,8 +150,8 @@ export default function HorarioForm() {
 
   const [diasConfig, setDiasConfig] = useState<ScheduleDayConfig[]>(createDefaultWeekConfig());
   const [ciclosConfig, setCiclosConfig] = useState<CicloConfig[]>(createDefaultCiclos());
-  
-  // Horário padrão para mensal
+  const [horasExtrasConfig, setHorasExtrasConfig] = useState<HorasExtrasConfig>(defaultHorasExtrasConfig);
+  const [horasExtrasDialogOpen, setHorasExtrasDialogOpen] = useState(false);
   const [horarioPadrao, setHorarioPadrao] = useState<ScheduleDayConfig>({
     dia: 0,
     entrada1: '',
@@ -375,7 +378,14 @@ export default function HorarioForm() {
             <Button variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30">
               <Monitor className="w-4 h-4" />
             </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30">
+            <Button 
+              type="button"
+              variant="outline" 
+              size="icon" 
+              className="h-8 w-8 border-muted-foreground/30"
+              onClick={() => setHorasExtrasDialogOpen(true)}
+              title="Configurações de Horas Extras"
+            >
               <Grid3X3 className="w-4 h-4" />
             </Button>
           </div>
@@ -1041,6 +1051,14 @@ export default function HorarioForm() {
           </div>
         </form>
       </div>
+
+      {/* Dialog de Configurações de Horas Extras */}
+      <HorasExtrasConfigDialog
+        open={horasExtrasDialogOpen}
+        onOpenChange={setHorasExtrasDialogOpen}
+        config={horasExtrasConfig}
+        onSave={setHorasExtrasConfig}
+      />
     </AppLayout>
   );
 }

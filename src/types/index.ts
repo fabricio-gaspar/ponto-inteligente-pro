@@ -149,6 +149,7 @@ export interface Schedule {
   empresa_id?: string; // Vincula horário mensal a uma empresa específica
   desativado: boolean;
   config: ScheduleWeekConfig | ScheduleMonthlyConfig;
+  horas_extras_config?: HorasExtrasConfig;
   created_at: string;
 }
 
@@ -296,3 +297,105 @@ export interface BancoHorasResult {
   debitos: number;
   saldoFormatado: string;
 }
+
+// ============= HORAS EXTRAS CONFIG =============
+
+export interface FaixaExtra {
+  acima_de: number;  // Horas (0, 2, 4, etc.)
+  coluna: number;    // Percentual (50, 70, 100)
+}
+
+export interface TipoDiaExtrasConfig {
+  controle_horas: 'diario' | 'semanal' | 'mensal';
+  numero_faixas: number;
+  faixas: FaixaExtra[];
+}
+
+export interface HorasExtrasConfigGerais {
+  acumular: 'independentes' | 'diario' | 'semanal';
+  descontar_faltas_extras: boolean;
+  tipo_desconto: 'mais_significativas' | 'menos_significativas';
+  descontar_extras_noturnas: boolean;
+  interjornada_menor_que: { ativo: boolean; horas: number };
+  calcular_coluna_separada: boolean;
+  enviar_banco_horas: boolean;
+  separar_noturnas_normais: boolean;
+  separar_intervalos: boolean;
+  multiplicar_percentual: boolean;
+  habilitar_multiplicador_banco: boolean;
+  multiplicar_saldo_positivo: boolean;
+  agrupar_mesma_porcentagem: boolean;
+  usar_grupo_extras: boolean;
+}
+
+export interface HorasExtrasConfig {
+  gerais: HorasExtrasConfigGerais;
+  tipos_dia: {
+    dias_uteis: TipoDiaExtrasConfig;
+    sabados: TipoDiaExtrasConfig;
+    domingos: TipoDiaExtrasConfig;
+    feriados: TipoDiaExtrasConfig;
+    folgas: TipoDiaExtrasConfig;
+    dia_especial: TipoDiaExtrasConfig;
+    noturnas_dias_uteis: TipoDiaExtrasConfig;
+    noturnas_sabados: TipoDiaExtrasConfig;
+    noturnas_domingos: TipoDiaExtrasConfig;
+    noturnas_feriados: TipoDiaExtrasConfig;
+    noturnas_folgas: TipoDiaExtrasConfig;
+    intervalo_dias_uteis: TipoDiaExtrasConfig;
+    intervalo_sabados: TipoDiaExtrasConfig;
+    intervalo_domingos: TipoDiaExtrasConfig;
+    intervalo_feriados: TipoDiaExtrasConfig;
+    intervalo_folgas: TipoDiaExtrasConfig;
+    extras_autorizadas: TipoDiaExtrasConfig;
+    divisoes_noturnas: TipoDiaExtrasConfig;
+  };
+}
+
+export const defaultTipoDiaExtrasConfig: TipoDiaExtrasConfig = {
+  controle_horas: 'diario',
+  numero_faixas: 2,
+  faixas: [
+    { acima_de: 0, coluna: 50 },
+    { acima_de: 2, coluna: 70 },
+  ],
+};
+
+export const defaultHorasExtrasConfig: HorasExtrasConfig = {
+  gerais: {
+    acumular: 'independentes',
+    descontar_faltas_extras: false,
+    tipo_desconto: 'mais_significativas',
+    descontar_extras_noturnas: false,
+    interjornada_menor_que: { ativo: false, horas: 11 },
+    calcular_coluna_separada: false,
+    enviar_banco_horas: false,
+    separar_noturnas_normais: false,
+    separar_intervalos: false,
+    multiplicar_percentual: false,
+    habilitar_multiplicador_banco: false,
+    multiplicar_saldo_positivo: false,
+    agrupar_mesma_porcentagem: true,
+    usar_grupo_extras: false,
+  },
+  tipos_dia: {
+    dias_uteis: { ...defaultTipoDiaExtrasConfig },
+    sabados: { ...defaultTipoDiaExtrasConfig, faixas: [{ acima_de: 0, coluna: 70 }] },
+    domingos: { ...defaultTipoDiaExtrasConfig, faixas: [{ acima_de: 0, coluna: 100 }] },
+    feriados: { ...defaultTipoDiaExtrasConfig, faixas: [{ acima_de: 0, coluna: 100 }] },
+    folgas: { ...defaultTipoDiaExtrasConfig, faixas: [{ acima_de: 0, coluna: 100 }] },
+    dia_especial: { ...defaultTipoDiaExtrasConfig },
+    noturnas_dias_uteis: { ...defaultTipoDiaExtrasConfig },
+    noturnas_sabados: { ...defaultTipoDiaExtrasConfig },
+    noturnas_domingos: { ...defaultTipoDiaExtrasConfig },
+    noturnas_feriados: { ...defaultTipoDiaExtrasConfig },
+    noturnas_folgas: { ...defaultTipoDiaExtrasConfig },
+    intervalo_dias_uteis: { ...defaultTipoDiaExtrasConfig },
+    intervalo_sabados: { ...defaultTipoDiaExtrasConfig },
+    intervalo_domingos: { ...defaultTipoDiaExtrasConfig },
+    intervalo_feriados: { ...defaultTipoDiaExtrasConfig },
+    intervalo_folgas: { ...defaultTipoDiaExtrasConfig },
+    extras_autorizadas: { ...defaultTipoDiaExtrasConfig },
+    divisoes_noturnas: { ...defaultTipoDiaExtrasConfig },
+  },
+};
