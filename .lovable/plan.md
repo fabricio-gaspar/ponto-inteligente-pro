@@ -1,150 +1,149 @@
 
 
-# Plano: Melhorar Interface da Paleta de Cores com Ferramenta Pincel
+# Plano: Suporte a Múltiplas Escalas Mensais por Empresa
 
 ## Objetivo
-Simplificar o fluxo de trabalho na Escala Mensal implementando uma ferramenta de "pincel" que permite selecionar um tipo de dia e aplicá-lo diretamente nas células do calendário com apenas um clique.
+Permitir que o sistema gerencie múltiplas escalas mensais independentes, possibilitando que cada empresa tenha sua própria paleta de cores (tipos de dia) e escalas para seus funcionários.
 
 ---
 
-## Seção 1: Problemas Atuais Identificados
+## Seção 1: Análise da Arquitetura Atual
 
-### 1.1 Dependência de Horário Mensal
-O sistema só salva tipos de dia se existir um horário do tipo "MENSAL" cadastrado em **Cadastros > Horários**. Se não existir, aparece erro.
+### Como Funciona Hoje
 
-### 1.2 Fluxo Complexo para Pintar
-O fluxo atual exige:
-- Clicar na célula do calendário
-- Esperar abrir o popover
-- Clicar no tipo desejado
+| Componente | Comportamento Atual |
+|------------|---------------------|
+| **Horários (Schedules)** | Um horário MENSAL guarda os `tipos_dia` (paleta de cores) |
+| **Funcionários** | Cada funcionário tem `empresa_id` + `horario_id` |
+| **Escala Mensal** | Uma escala é criada por funcionário/mês, referenciando o `horario_id` |
+| **Paleta de Cores** | Atualmente, todos os tipos de dia são carregados globalmente de TODOS os horários mensais |
 
-Com 31 dias × vários funcionários, isso é muito trabalhoso.
-
----
-
-## Seção 2: Solução - Ferramenta Pincel
-
-### 2.1 Novo Conceito de Interação
-
-| Estado | Comportamento |
-|--------|--------------|
-| Nenhum tipo selecionado | Clique na célula abre popover (atual) |
-| Tipo selecionado (pincel ativo) | Clique na célula aplica o tipo diretamente |
-
-### 2.2 Indicador Visual do Pincel
-
-A paleta de cores terá:
-- Borda destacada no tipo selecionado como "pincel ativo"
-- Cursor muda para um ícone de pincel quando sobre o calendário
-- Botão para desativar o pincel e voltar ao modo normal
-
-### 2.3 Atalhos de Produtividade
-
-| Ação | Como Fazer |
-|------|-----------|
-| Ativar pincel | Clique simples no tipo na paleta |
-| Pintar célula | Clique na célula do calendário |
-| Pintar múltiplas | Arrastar (click + drag) sobre células |
-| Desativar pincel | Clique no tipo ativo ou botão "Limpar seleção" |
-| Pintar linha inteira | Duplo clique no nome do funcionário |
+### Problema Atual
+O sistema usa `getOrCreateMonthlySchedule()` que busca OU cria **um único** horário mensal global. Isso significa que:
+1. Todas as empresas compartilham a mesma paleta de cores
+2. Não há separação por empresa
 
 ---
 
-## Seção 3: Criar Horário Mensal Automático
+## Seção 2: Solução Proposta
 
-Para resolver o problema de dependência, o sistema criará automaticamente um horário mensal se não existir nenhum.
+### 2.1 Associar Horários Mensais a Empresas
 
-### 3.1 Lógica de Auto-Criação
+Cada empresa terá seu próprio horário mensal com sua paleta de cores independente:
 
-Quando o usuário clicar em `[+]` para criar um tipo de dia:
-1. Verificar se existe algum horário MENSAL
-2. Se não existir, criar um automaticamente com configuração padrão
-3. Usar esse horário para salvar os tipos de dia
+| Empresa | Horário Mensal | Tipos de Dia |
+|---------|----------------|--------------|
+| Empresa A | "Escala Mensal - Empresa A" | DIA (verde), FGO (rosa), FER (amarelo) |
+| Empresa B | "Escala Mensal - Empresa B" | TRB (azul), FOLGA (vermelho), ATE (laranja) |
 
----
+### 2.2 Fluxo de Seleção
 
-## Seção 4: Nova Interface da Paleta
+Ao acessar **Movimentações > Escalas Mensais**:
+1. Usuário seleciona a **Empresa** no filtro superior
+2. Sistema filtra funcionários E carrega a paleta de cores específica daquela empresa
+3. Tipos de dia criados ficam vinculados ao horário mensal daquela empresa
+
+### 2.3 Filtro de Horário Mensal (Opcional)
+
+Adicionar um seletor de "Escala" quando existir mais de um horário mensal para a mesma empresa:
 
 ```text
 +----------------------------------------------------------+
-| PALETA DE CORES                        [+] [✏️] [-]      |
-+----------------------------------------------------------+
-| 🖌️ Pincel Ativo: [DIA - Dia de Trabalho]   [Desativar]   |
-+----------------------------------------------------------+
-| ┌────┐  ┌────┐  ┌────┐  ┌────┐                           |
-| │DIA │  │FGO │  │FER │  │ATE │                           |
-| │ 🟢 │  │ 🔴 │  │ 🟡 │  │ 🔵 │                           |
-| └────┘  └────┘  └────┘  └────┘                           |
-|  ✓ Ativo                                                  |
-+----------------------------------------------------------+
-| Clique em um tipo acima e depois "pinte" o calendário    |
+| Empresa: [Empresa A ▼]  Escala: [Escala Turno 1 ▼]       |
 +----------------------------------------------------------+
 ```
 
 ---
 
-## Seção 5: Arquivos a Modificar
+## Seção 3: Alterações na Interface
 
-| Arquivo | Alteração |
-|---------|-----------|
-| `src/pages/movimentacoes/EscalaMensal.tsx` | Adicionar estado de pincel ativo, modificar lógica de clique nas células, criar horário mensal automático |
-| `src/components/horarios/PaletaTiposDia.tsx` | Redesenhar como paleta de seleção com indicador de pincel |
-| `src/services/databaseService.ts` | Adicionar função para criar horário mensal padrão |
+### 3.1 Novo Seletor de Horário Mensal
+
+Quando uma empresa for selecionada, exibir um dropdown com os horários mensais disponíveis:
+
+```text
++----------------------------------------------------------+
+| Empresa         | Departamento      | Escala Mensal       |
+| [Empresa A ▼]   | [Todos ▼]         | [Turno Geral ▼]     |
++----------------------------------------------------------+
+```
+
+### 3.2 Criação de Nova Escala Mensal
+
+Botão `[+ Nova Escala]` ao lado do seletor que:
+1. Abre modal para definir nome da escala
+2. Cria um novo horário MENSAL vinculado à empresa selecionada
+3. A paleta de cores começa vazia para configuração
+
+### 3.3 Indicador de Paleta Isolada
+
+Exibir o nome da escala/empresa na paleta de cores:
+
+```text
++----------------------------------------------------------+
+| 🎨 PALETA: Escala Turno Geral (Empresa A)  [+] [✏️] [-]  |
++----------------------------------------------------------+
+```
 
 ---
 
-## Seção Técnica: Detalhes de Implementação
+## Seção 4: Alterações no Modelo de Dados
 
-### Estado do Pincel
+### 4.1 Adicionar empresa_id ao Schedule (Opcional)
+
+Para vincular explicitamente horários a empresas:
 
 ```typescript
-const [pincelAtivo, setPincelAtivo] = useState<TipoDia | null>(null);
-
-// Ao clicar na célula do calendário
-const handleCellClick = (empId: string, dayIndex: number) => {
-  if (pincelAtivo) {
-    // Modo pincel: aplica diretamente
-    handleDayChange(empId, dayIndex, pincelAtivo.id);
-  } else {
-    // Modo normal: abre popover
-    // (comportamento atual)
-  }
-};
-
-// Ao clicar no tipo na paleta
-const handlePaletaClick = (tipo: TipoDia) => {
-  if (pincelAtivo?.id === tipo.id) {
-    // Desativar se clicar no mesmo
-    setPincelAtivo(null);
-  } else {
-    // Ativar pincel
-    setPincelAtivo(tipo);
-  }
-};
-```
-
-### Cursor Personalizado
-
-```css
-.calendario-cell-pincel-ativo {
-  cursor: crosshair; /* ou usar URL de ícone de pincel */
+interface Schedule {
+  id: string;
+  numero: string;
+  descricao: string;
+  tipo: ScheduleType;
+  empresa_id?: string; // NOVO: vincula a uma empresa específica
+  desativado: boolean;
+  config: ScheduleWeekConfig | ScheduleMonthlyConfig;
+  created_at: string;
 }
 ```
 
-### Criação Automática de Horário Mensal
+Isso permitiria filtrar horários por empresa de forma nativa.
+
+---
+
+## Seção 5: Alterações no Código
+
+### Arquivos a Modificar
+
+| Arquivo | Alteração |
+|---------|-----------|
+| `src/types/index.ts` | Adicionar `empresa_id` opcional ao `Schedule` |
+| `src/pages/movimentacoes/EscalaMensal.tsx` | Adicionar seletor de horário mensal, filtrar paleta por empresa/horário selecionado |
+| `src/services/databaseService.ts` | Modificar `getOrCreateMonthlySchedule` para aceitar `empresa_id` como parâmetro |
+
+### Nova Função: getOrCreateMonthlyScheduleForCompany
 
 ```typescript
-const getOrCreateMonthlySchedule = (): Schedule => {
+export const getOrCreateMonthlyScheduleForCompany = (empresaId: string, nome?: string): Schedule => {
   const schedules = getSchedules();
-  const monthly = schedules.find(s => s.tipo === 'MENSAL');
   
-  if (monthly) return monthly;
+  // Buscar horário mensal existente para esta empresa
+  const existing = schedules.find(s => 
+    s.tipo === 'MENSAL' && s.empresa_id === empresaId
+  );
   
-  // Criar novo horário mensal padrão
+  if (existing) return existing;
+  
+  // Buscar o nome da empresa
+  const company = getCompanyById(empresaId);
+  const descricao = nome || `ESCALA MENSAL - ${company?.nome || 'EMPRESA'}`;
+  
+  // Criar novo horário mensal para esta empresa
   return createSchedule({
-    numero: 999,
-    descricao: 'ESCALA MENSAL PADRÃO',
+    numero: String(getNextScheduleNumber()),
+    descricao,
     tipo: 'MENSAL',
+    empresa_id: empresaId,
+    desativado: false,
     config: {
       tipos_dia: [],
       escala_padrao: Array(31).fill(''),
@@ -153,47 +152,76 @@ const getOrCreateMonthlySchedule = (): Schedule => {
 };
 ```
 
-### Nova Paleta de Cores (Card Visual)
+### Lógica de Carregamento na EscalaMensal.tsx
 
-A paleta será um grid de "cartões" clicáveis em vez de uma tabela:
-
-```text
-+-----------------------------------------------+
-| 🎨 PALETA DE CORES          [+] [✏️] [-]     |
-+-----------------------------------------------+
-| ┌──────────┐ ┌──────────┐ ┌──────────┐       |
-| │   DIA    │ │   FGO    │ │   FER    │       |
-| │  🟢🟢🟢  │ │  🔴🔴🔴  │ │  🟡🟡🟡  │       |
-| │Trabalho  │ │  Folga   │ │  Férias  │       |
-| └──────────┘ └──────────┘ └──────────┘       |
-|   ✓ ATIVO                                     |
-+-----------------------------------------------+
-| Dica: Clique em um tipo e depois clique nos  |
-| dias do calendário para aplicar              |
-+-----------------------------------------------+
+```typescript
+// Quando selecionar empresa
+useEffect(() => {
+  if (selectedCompany && selectedCompany !== 'all') {
+    // Buscar horários mensais desta empresa
+    const monthlySchedulesForCompany = schedules.filter(
+      s => s.tipo === 'MENSAL' && s.empresa_id === selectedCompany
+    );
+    
+    if (monthlySchedulesForCompany.length > 0) {
+      setSelectedScheduleId(monthlySchedulesForCompany[0].id);
+    }
+    
+    // Carregar tipos de dia do horário selecionado
+    loadTiposDiaFromSchedule(selectedScheduleId);
+  }
+}, [selectedCompany]);
 ```
 
 ---
 
 ## Seção 6: Fluxo de Uso Após Implementação
 
-1. Acessar **Movimentações > Escalas Mensais**
-2. Clicar em `[+]` na paleta para criar tipo "DIA" (verde)
-3. Clicar em `[+]` novamente para criar tipo "FGO" (rosa)
-4. Clicar no tipo "DIA" na paleta (ativa o pincel)
-5. Clicar nas células onde o funcionário trabalha (aplicação instantânea)
-6. Clicar no tipo "FGO" na paleta (troca o pincel)
-7. Clicar nas células de folga
-8. Clicar em "Salvar" para confirmar
+### Cenário: Duas Empresas com Escalas Diferentes
+
+1. **Cadastrar Empresa A** (Restaurante)
+2. **Cadastrar Empresa B** (Escritório)
+3. Acessar **Movimentações > Escalas Mensais**
+4. Selecionar **Empresa A** no filtro
+   - Sistema cria automaticamente "ESCALA MENSAL - Restaurante"
+   - Criar tipos: DIA (verde), FGO (rosa), PLANTAO (azul)
+5. Selecionar **Empresa B** no filtro
+   - Sistema cria automaticamente "ESCALA MENSAL - Escritório"
+   - Criar tipos: TRABALHO (verde), FOLGA (cinza), HOME (amarelo)
+6. Cada empresa tem sua paleta isolada
+
+---
+
+## Seção 7: Interface Final
+
+```text
++----------------------------------------------------------------------+
+| 📅 ESCALAS MENSAIS                            [Salvar] [📋] [🖨️]    |
++----------------------------------------------------------------------+
+| Empresa           | Departamento      | Escala Mensal    | Período   |
+| [Empresa A ▼]     | [Todos ▼]         | [Turno Geral ▼]  | [01/2026] |
+|                   |                   | [+ Nova Escala]  |           |
++----------------------------------------------------------------------+
+| 🎨 PALETA: Turno Geral (Empresa A)                  [+] [✏️] [-]     |
++----------------------------------------------------------------------+
+|   [DIA]       [FGO]       [PLANTAO]                                   |
+|    🟢          🔴           🔵                                        |
+|   ✓ Ativo                                                             |
++----------------------------------------------------------------------+
+|       01   02   03   04   05   06   ...                               |
+| João  DIA  DIA  DIA  FGO  FGO  DIA  ...                               |
+| Maria DIA  FGO  DIA  DIA  DIA  FGO  ...                               |
++----------------------------------------------------------------------+
+```
 
 ---
 
 ## Resumo das Entregas
 
-1. Estado de "pincel ativo" que permite aplicar tipo com um clique
-2. Paleta visual em formato de cartões (em vez de tabela)
-3. Indicador claro de qual tipo está selecionado
-4. Criação automática de horário mensal se não existir
-5. Cursor diferenciado quando pincel está ativo
-6. Suporte a "arrastar para pintar" múltiplas células
+1. Adicionar campo `empresa_id` opcional ao modelo `Schedule`
+2. Modificar `getOrCreateMonthlySchedule` para criar escalas por empresa
+3. Adicionar seletor de "Escala Mensal" na interface quando existir mais de uma
+4. Exibir nome da escala/empresa na paleta de cores
+5. Botão `[+ Nova Escala]` para criar escalas adicionais para a mesma empresa
+6. Filtrar paleta de cores (tipos de dia) pelo horário mensal selecionado
 
