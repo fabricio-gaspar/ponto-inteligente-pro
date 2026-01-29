@@ -892,52 +892,51 @@ export const seedPunchesForAdemir = (): number => {
       p.timestamp.startsWith(`${year}-${String(month).padStart(2, '0')}`))
   );
   
-  // Definir batidas de teste cobrindo todos os cenários
+  // Definir batidas de teste ALINHADAS com a escala mensal do Ademir:
+  // Folga: 01, 02, 09, 10, 11, 18, 19, 26, 27, 28
+  // Trabalho: 03, 04, 05, 06, 07, 08, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25, 29, 30, 31
   const testPunches: { day: string; times: string[]; comment?: string }[] = [
-    // 02/01 (Qui) - Normal
-    { day: '02', times: ['08:00', '12:00', '13:00', '18:00'], comment: 'Normal' },
-    // 03/01 (Sex) - Hora Extra 50% (entrada adiantada + saída atrasada)
-    { day: '03', times: ['07:30', '12:00', '13:00', '20:00'], comment: 'Extra 50%' },
+    // === Dias de TRABALHO (D) conforme escala ===
+    // 03/01 (Sex) - Normal
+    { day: '03', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
+    // 04/01 (Sáb) - Trabalho conforme escala
+    { day: '04', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
+    // 05/01 (Dom) - Trabalho conforme escala
+    { day: '05', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
     // 06/01 (Seg) - Atraso 30min
-    { day: '06', times: ['08:30', '12:00', '13:00', '18:00'], comment: 'Atraso 30min' },
-    // 07/01 (Ter) - Saída antecipada 1:30
+    { day: '06', times: ['08:30', '12:00', '13:00', '17:48'], comment: 'Atraso 30min' },
+    // 07/01 (Ter) - Saída antecipada
     { day: '07', times: ['08:00', '12:00', '13:00', '16:30'], comment: 'Saída antecipada' },
-    // 08/01 (Qua) - Normal
-    { day: '08', times: ['08:00', '12:00', '13:00', '18:00'], comment: 'Normal' },
-    // 09/01 (Qui) - Normal + 3º turno (hora extra noturna)
-    { day: '09', times: ['08:00', '12:00', '13:00', '17:00', '19:00', '22:00'], comment: '3º turno/Extra noturna' },
-    // 10/01 (Sex) - Meio período (falta parcial à tarde)
-    { day: '10', times: ['08:00', '12:00'], comment: 'Falta parcial (tarde)' },
-    // 11/01 (Sáb) - Extra 100%
-    { day: '11', times: ['08:00', '12:00'], comment: 'Sábado - Extra 100%' },
+    // 08/01 (Qua) - Normal com hora extra
+    { day: '08', times: ['07:00', '12:00', '13:00', '20:00'], comment: 'Hora extra' },
+    // 09-11 são FOLGA - sem batidas
+    // 12/01 (Dom) - Trabalho conforme escala
+    { day: '12', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
     // 13/01 (Seg) - Normal
-    { day: '13', times: ['08:00', '12:00', '13:00', '18:00'], comment: 'Normal' },
-    // 14/01 (Ter) - Falta Total (sem batidas)
-    // Não adicionar nenhuma batida para simular falta
+    { day: '13', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
+    // 14/01 (Ter) - Falta Total (sem batidas para simular falta)
     // 15/01 (Qua) - Hora Extra grande
-    { day: '15', times: ['06:00', '12:00', '13:00', '21:00'], comment: 'Extra grande (6h-21h)' },
+    { day: '15', times: ['06:00', '12:00', '13:00', '21:00'], comment: 'Extra grande' },
     // 16/01 (Qui) - Normal
-    { day: '16', times: ['08:00', '12:00', '13:00', '18:00'], comment: 'Normal' },
-    // 17/01 (Sex) - Normal (sexta com horário reduzido)
-    { day: '17', times: ['08:00', '12:00', '13:00', '17:00'], comment: 'Sexta reduzida' },
+    { day: '16', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
+    // 17/01 (Sex) - Normal
+    { day: '17', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
+    // 18-19 são FOLGA - sem batidas
     // 20/01 (Seg) - Normal
-    { day: '20', times: ['08:00', '12:00', '13:00', '18:00'], comment: 'Normal' },
+    { day: '20', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
     // 21/01 (Ter) - Hora Extra
-    { day: '21', times: ['07:00', '12:00', '13:00', '19:30'], comment: 'Extra' },
+    { day: '21', times: ['07:00', '12:00', '13:00', '19:30'], comment: 'Hora extra' },
     // 22/01 (Qua) - Normal
-    { day: '22', times: ['08:00', '12:00', '13:00', '18:00'], comment: 'Normal' },
+    { day: '22', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
     // 23/01 (Qui) - Normal
-    { day: '23', times: ['08:00', '12:00', '13:00', '18:00'], comment: 'Normal' },
+    { day: '23', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
     // 24/01 (Sex) - Normal
-    { day: '24', times: ['08:00', '12:00', '13:00', '17:00'], comment: 'Sexta reduzida' },
-    // 26/01 (Dom) - Extra 100%
-    { day: '26', times: ['07:00', '11:00'], comment: 'Domingo - Extra 100%' },
-    // 27/01 (Seg) - Normal
-    { day: '27', times: ['08:00', '12:00', '13:00', '18:00'], comment: 'Normal' },
-    // 28/01 (Ter) - Normal
-    { day: '28', times: ['08:00', '12:00', '13:00', '18:00'], comment: 'Normal' },
-    // 29/01 (Qua) - Hoje (data atual do sistema)
-    { day: '29', times: ['08:00', '12:00', '13:00', '18:00'], comment: 'Até hoje' },
+    { day: '24', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
+    // 25/01 (Sáb) - Trabalho conforme escala
+    { day: '25', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
+    // 26-28 são FOLGA - sem batidas
+    // 29/01 (Qua) - Normal (data atual do sistema)
+    { day: '29', times: ['08:00', '12:00', '13:00', '17:48'], comment: 'Dia de trabalho' },
   ];
   
   let count = 0;
