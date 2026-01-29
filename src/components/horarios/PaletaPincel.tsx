@@ -11,6 +11,7 @@ interface PaletaPincelProps {
   onAdd: () => void;
   onEdit: (tipo: TipoDia) => void;
   onDelete: (tipo: TipoDia) => void;
+  onQuickFill?: (tipoId: string, diasSemana: number[]) => void;
 }
 
 // Helper para determinar se a cor é clara ou escura
@@ -29,7 +30,8 @@ export default function PaletaPincel({
   onPincelSelect, 
   onAdd,
   onEdit,
-  onDelete
+  onDelete,
+  onQuickFill
 }: PaletaPincelProps) {
   
   const handleCardClick = (tipo: TipoDia) => {
@@ -190,9 +192,50 @@ export default function PaletaPincel({
       {/* Dica de uso */}
       <div className="px-3 py-2 bg-muted/20 border-t border-border">
         <p className="text-[10px] text-muted-foreground text-center">
-          <strong>Dica:</strong> Clique em um tipo acima para ativar o pincel, depois clique nas células do calendário para aplicar.
+          <strong>Dica:</strong> Clique em um tipo acima para ativar o pincel, depois <strong>clique e arraste</strong> pelas células para pintar.
         </p>
       </div>
+
+      {/* Atalhos de preenchimento rápido */}
+      {pincelAtivo && onQuickFill && (
+        <div className="px-3 py-2 bg-primary/5 border-t border-primary/20">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-primary">Preenchimento Rápido:</span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 text-xs gap-1"
+              onClick={() => onQuickFill(pincelAtivo.id, [0])}
+            >
+              Todos Domingos
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 text-xs gap-1"
+              onClick={() => onQuickFill(pincelAtivo.id, [6])}
+            >
+              Todos Sábados
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 text-xs gap-1"
+              onClick={() => onQuickFill(pincelAtivo.id, [1, 2, 3, 4, 5])}
+            >
+              Dias Úteis
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 text-xs gap-1"
+              onClick={() => onQuickFill(pincelAtivo.id, [0, 1, 2, 3, 4, 5, 6])}
+            >
+              Mês Inteiro
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
