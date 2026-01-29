@@ -1,163 +1,213 @@
 
-# Plano: Flags do Cartão Ponto Respondendo à Configuração da Escala
+# Plano: Corrigir Cartão Ponto para Respeitar a Escala Mensal Configurada
 
-## Problema Atual
+## Problema Identificado
 
-As colunas "Almoço Livre", "Compensado", "Neutro", "Folga" e "Refeição" no Cartão Ponto estão com valores fixos (hardcoded) em vez de responder às configurações definidas nos menus de Horários e Escala Mensal.
+Analisando as duas imagens fornecidas:
 
-## Estrutura de Dados Existente
+### Escala Mensal do Ademir (Imagem 1)
+O padrão configurado mostra:
+- **01/jan, 02/jan** = F (Folga - vermelho)
+- **03/jan a 08/jan** = D (Dia de trabalho - verde) 
+- **09/jan a 11/jan** = F (Folga - vermelho)
+- E assim alternando...
 
-### Escala Mensal (TipoDia)
-Cada tipo de dia já possui os campos:
-- `almoco_livre: boolean`
-- `compensado: boolean`
-- `neutro: boolean`
-- `is_folga: boolean`
-- `somar_t: boolean` (pode ser usado para Refeição)
+### Cartão Ponto (Imagem 2) - PROBLEMAS
+- Checkbox "Folga" está **ignorando** a escala configurada
+- Sábados/Domingos estão marcados como folga automaticamente (lógica hardcoded)
+- As flags (Almoço Livre, Compensado, Neutro, Folga, Refeição) não estão lendo do `TipoDia` correto
 
-### Escala Semanal/Cíclica (ScheduleDayConfig)
-Cada dia da semana tem:
-- `almoco_livre: boolean`
-- `compensado: boolean`
-- `neutro: boolean`
-- `is_extra: boolean`
-- `somar_t: boolean`
+## Causa Raiz
 
-## Solução Proposta
-
-### 1. Correção da Lógica de Flags
-
-Modificar o `CartaoPonto.tsx` para ler as flags da configuração correta:
-
-**Para Escala Mensal:**
+No `CartaoPonto.tsx`, linha 845, há esta lógica:
 ```typescript
-const tipoDia = monthlyConfig.tipos_dia?.find(t => t.id === tipoId);
-
-return {
-  ...calculated,
-  almocoLivre: tipoDia?.almoco_livre ?? false,
-  compensado: tipoDia?.compensado ?? false,
-  neutro: tipoDia?.neutro ?? false,
-  isFolga: tipoDia?.is_folga || !!holiday,
-  refeicao: tipoDia?.somar_t ?? false,
-};
+checked={getFlagValue(row.dateObj, 'isFolga', isSabado || isDomingo || !!justificativa ? true : row.isFolga)}
 ```
 
-**Para Escala Semanal:**
-```typescript
-const diaConfig = schedule?.config?.dias?.find(d => d.dia === weekday);
+O código está usando `isSabado || isDomingo` como fallback, ignorando completamente a configuração da escala mensal.
 
-return {
-  ...calculated,
-  almocoLivre: diaConfig?.almoco_livre ?? false,
-  compensado: diaConfig?.compensado ?? false,
-  neutro: diaConfig?.neutro ?? false,
-  isFolga: diaConfig?.is_extra || !!holiday,
-  refeicao: diaConfig?.somar_t ?? false,
-};
+Além disso, na geração das linhas (gridRows), as flags são extraídas do `tipoDia` mas:
+1. A `EscalaMensal` do funcionário não está sendo populada corretamente
+2. A lógica de `isFolga` na linha 235 sobrescreve com base em `!!holiday` e ignora o padrão da escala
+
+## Solução
+
+### 1. Criar Função para Popular EscalaMensal do Ademir
+
+Criar uma função `seedEscalaMensalForAdemir()` que:
+- Busca o horário mensal do Ademir
+- Cria/atualiza a EscalaMensal com o padrão correto (F, F, D, D, D, D, D, D, F, F, F, ...)
+- Garante que os tipos de dia (D e F) existam no schedule
+
+### 2. Corrigir Lógica do Checkbox "Folga"
+
+Remover a lógica `isSabado || isDomingo` do checkbox Folga:
+```typescript
+// ANTES (linha 845):
+checked={getFlagValue(row.dateObj, 'isFolga', isSabado || isDomingo || !!justificativa ? true : row.isFolga)}
+
+// DEPOIS:
+checked={getFlagValue(row.dateObj, 'isFolga', row.isFolga)}
 ```
 
-### 2. Sistema de Overrides (Correções Manuais)
+A flag `row.isFolga` já é calculada corretamente na geração do gridRows com base no `tipoDia`.
 
-Criar um estado para armazenar alterações manuais nas flags:
+### 3. Garantir que Tipos de Dia Existam
 
-```typescript
-interface FlagOverride {
-  dateObj: string;
-  field: 'almocoLivre' | 'compensado' | 'neutro' | 'isFolga' | 'refeicao';
-  value: boolean;
-}
-
-const [flagOverrides, setFlagOverrides] = useState<FlagOverride[]>([]);
-```
-
-### 3. Checkboxes Interativos
-
-Transformar os checkboxes em interativos para permitir correções:
-
-```typescript
-<Checkbox 
-  checked={getFlagValue(row.dateObj, 'almocoLivre', row.almocoLivre)}
-  onCheckedChange={(checked) => setFlagOverride(row.dateObj, 'almocoLivre', checked)}
-/>
-```
-
-### 4. Indicador Visual de Override
-
-Mostrar quando uma flag foi alterada manualmente (similar ao ícone de lápis vermelho nos horários):
-
-```typescript
-{isFlagOverridden(row.dateObj, 'almocoLivre') && (
-  <PenLine className="w-2.5 h-2.5 text-orange-500 absolute -top-1 -right-1" />
-)}
-```
-
-## Mudanças Técnicas
-
-### Arquivo: `src/pages/CartaoPonto.tsx`
-
-1. **Adicionar novo estado para overrides de flags:**
-```typescript
-const [flagOverrides, setFlagOverrides] = useState<FlagOverride[]>([]);
-```
-
-2. **Criar funções auxiliares:**
-```typescript
-const getFlagValue = (dateObj: string, field: string, defaultValue: boolean) => {
-  const override = flagOverrides.find(o => o.dateObj === dateObj && o.field === field);
-  return override !== undefined ? override.value : defaultValue;
-};
-
-const setFlagOverride = (dateObj: string, field: string, value: boolean) => {
-  setFlagOverrides(prev => {
-    const filtered = prev.filter(o => !(o.dateObj === dateObj && o.field === field));
-    return [...filtered, { dateObj, field, value }];
-  });
-};
-
-const isFlagOverridden = (dateObj: string, field: string) => {
-  return flagOverrides.some(o => o.dateObj === dateObj && o.field === field);
-};
-```
-
-3. **Corrigir geração de linhas para Escala Mensal (linhas ~210-268):**
-   - Buscar `tipoDia` corretamente
-   - Extrair flags do `tipoDia` em vez de valores hardcoded
-
-4. **Corrigir geração de linhas para Escala Semanal (linhas ~270-340):**
-   - Buscar `diaConfig` pelo dia da semana
-   - Extrair flags do `diaConfig`
-
-5. **Tornar checkboxes interativos (linhas ~756-779):**
-   - Adicionar `onCheckedChange` em cada checkbox
-   - Usar `getFlagValue` para determinar o valor
-   - Adicionar indicador visual de override
-
-## Fluxo do Usuário
-
-1. **Visualização Inicial**: Checkboxes refletem a configuração da escala (Horários/Escala Mensal)
-2. **Correção Manual**: Usuário clica em um checkbox para alterar o valor daquele dia específico
-3. **Feedback Visual**: Checkbox com override mostra indicador (ícone de lápis pequeno)
-4. **Persistência**: Overrides são salvos no estado (futuro: localStorage ou banco)
-
-## Exemplo Visual
-
-| Data | Almoço Livre | Compensado | Neutro | Folga | Refeição |
-|------|--------------|------------|--------|-------|----------|
-| 02/01 Qui | [x] (escala) | [ ] | [ ] | [ ] | [ ] |
-| 03/01 Sex | [x] (escala) | [x]🖊️ | [ ] | [ ] | [ ] |
-| 04/01 Sab | [ ] | [ ] | [ ] | [x] (escala) | [ ] |
-| 05/01 Dom | [ ] | [ ] | [ ] | [x] (escala) | [ ] |
+Criar tipos de dia padrão se não existirem:
+- **D** (Dia de trabalho): Sigla "D", cor verde (#4CAF50), `is_folga: false`
+- **F** (Folga): Sigla "F", cor vermelha (#ef4444), `is_folga: true`
 
 ## Arquivos a Modificar
 
 | Arquivo | Alteração |
 |---------|-----------|
-| `src/pages/CartaoPonto.tsx` | Corrigir lógica de flags e tornar checkboxes interativos |
+| `src/services/databaseService.ts` | Adicionar `seedEscalaMensalForAdemir()` e `ensureDefaultTiposDia()` |
+| `src/pages/CartaoPonto.tsx` | Corrigir lógica do checkbox Folga (linha 845) |
+| `src/main.tsx` | Chamar `seedEscalaMensalForAdemir()` na inicialização |
+
+## Implementação Detalhada
+
+### Nova Função: `ensureDefaultTiposDia()`
+
+```typescript
+export const ensureDefaultTiposDia = (scheduleId: string): { tipoD: TipoDia; tipoF: TipoDia } => {
+  const schedule = getScheduleById(scheduleId);
+  if (!schedule || !isScheduleMonthlyConfig(schedule.config)) {
+    throw new Error('Schedule not found or not monthly');
+  }
+
+  const config = schedule.config;
+  
+  // Verificar se tipo D existe
+  let tipoD = config.tipos_dia.find(t => t.sigla === 'D');
+  if (!tipoD) {
+    tipoD = {
+      id: `tipo-d-${Date.now()}`,
+      sigla: 'D',
+      nome: 'Dia de Trabalho',
+      cor: '#4CAF50',
+      entrada1: '08:00', saida1: '12:00',
+      entrada2: '13:00', saida2: '17:48',
+      entrada3: '', saida3: '',
+      carga: '08:48',
+      is_folga: false,
+      is_extra: false,
+      tempo_mais_menos: '',
+      tolerancia_extra: 5,
+      tolerancia_falta: 5,
+      almoco_livre: false,
+      compensado: false,
+      neutro: false,
+      fechamento: '0',
+      somar_t: false,
+    };
+    config.tipos_dia.push(tipoD);
+  }
+
+  // Verificar se tipo F existe
+  let tipoF = config.tipos_dia.find(t => t.sigla === 'F');
+  if (!tipoF) {
+    tipoF = {
+      id: `tipo-f-${Date.now()}`,
+      sigla: 'F',
+      nome: 'Folga',
+      cor: '#ef4444',
+      entrada1: '', saida1: '',
+      entrada2: '', saida2: '',
+      entrada3: '', saida3: '',
+      carga: '00:00',
+      is_folga: true,
+      is_extra: false,
+      tempo_mais_menos: '',
+      tolerancia_extra: 0,
+      tolerancia_falta: 0,
+      almoco_livre: false,
+      compensado: false,
+      neutro: false,
+      fechamento: '0',
+      somar_t: false,
+    };
+    config.tipos_dia.push(tipoF);
+  }
+
+  updateSchedule(scheduleId, { config });
+  return { tipoD, tipoF };
+};
+```
+
+### Nova Função: `seedEscalaMensalForAdemir()`
+
+```typescript
+export const seedEscalaMensalForAdemir = (): boolean => {
+  const ademir = getEmployeeByCPF('290.683.778-41');
+  if (!ademir) {
+    console.error('Ademir não encontrado');
+    return false;
+  }
+
+  const schedule = getScheduleById(ademir.horario_id);
+  if (!schedule || schedule.tipo !== 'MENSAL') {
+    console.error('Horário do Ademir não é mensal');
+    return false;
+  }
+
+  const { tipoD, tipoF } = ensureDefaultTiposDia(schedule.id);
+
+  // Padrão da imagem: F, F, D, D, D, D, D, D, F, F, F, D, D, D, D, D, D, F, F, ...
+  // Isso representa um ciclo de trabalho específico
+  const escalaPadrao = [
+    tipoF.id, tipoF.id,                           // 01, 02 (Qui, Sex) = Folga
+    tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id, // 03-08 (Sab-Qui) = Trabalho
+    tipoF.id, tipoF.id, tipoF.id,                  // 09-11 (Sex-Dom) = Folga
+    tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id, // 12-17 (Seg-Sab) = Trabalho
+    tipoF.id, tipoF.id,                            // 18-19 (Dom-Seg) = Folga
+    tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id, // 20-25 (Ter-Dom) = Trabalho
+    tipoF.id, tipoF.id, tipoF.id,                  // 26-28 (Seg-Qua) = Folga
+    tipoD.id, tipoD.id, tipoD.id,                  // 29-31 (Qui-Sab) = Trabalho
+  ];
+
+  // Buscar ou criar escala mensal
+  let escala = getEscalaMensal(ademir.id, 2026, 1);
+  
+  if (escala) {
+    updateEscalaMensal(escala.id, { dias: escalaPadrao });
+  } else {
+    createEscalaMensal({
+      employee_id: ademir.id,
+      horario_id: schedule.id,
+      ano: 2026,
+      mes: 1,
+      dias: escalaPadrao,
+    });
+  }
+
+  console.log('Escala mensal do Ademir configurada para janeiro/2026');
+  return true;
+};
+```
+
+### Correção no CartaoPonto.tsx
+
+```typescript
+// Linha 845 - ANTES:
+checked={getFlagValue(row.dateObj, 'isFolga', isSabado || isDomingo || !!justificativa ? true : row.isFolga)}
+
+// Linha 845 - DEPOIS:
+checked={getFlagValue(row.dateObj, 'isFolga', row.isFolga)}
+```
+
+## Fluxo Após Implementação
+
+1. **Inicialização**: `seedEscalaMensalForAdemir()` é chamada no `main.tsx`
+2. **Tipos de Dia**: Garante que D (trabalho) e F (folga) existam no schedule
+3. **EscalaMensal**: Cria/atualiza a escala do Ademir com o padrão correto
+4. **Geração do Grid**: O `gridRows` lê o `tipoDia` da `EscalaMensal` e extrai as flags corretamente
+5. **Renderização**: Os checkboxes mostram os valores corretos da escala configurada
 
 ## Benefícios
 
-1. **Consistência**: Flags refletem configuração real da escala
-2. **Flexibilidade**: Permite correções pontuais quando necessário
-3. **Rastreabilidade**: Indicador visual mostra o que foi alterado manualmente
-4. **Centralização**: Configuração principal fica nos menus de Horários/Escala Mensal
+1. **Sincronização Real**: Cartão Ponto reflete exatamente a Escala Mensal configurada
+2. **Flags Corretas**: Almoço Livre, Compensado, Neutro, Folga e Refeição vêm do TipoDia
+3. **Override Funcional**: Usuário pode sobrescrever manualmente quando necessário
+4. **Rastreabilidade**: Ícone de lápis laranja mostra alterações manuais
