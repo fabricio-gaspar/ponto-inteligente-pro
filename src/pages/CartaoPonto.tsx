@@ -730,7 +730,8 @@ export default function CartaoPonto() {
               {gridRows.map((row) => {
                 const isDomingo = row.dayOfWeek === 0;
                 const isSabado = row.dayOfWeek === 6;
-                const isFolgaCompleta = row.isFolga && (isSabado || isDomingo);
+                // isFolgaCompleta agora usa row.isFolga diretamente (vem da escala mensal/semanal)
+                const isFolgaCompleta = row.isFolga;
                 const justificativa = getJustificativa(row.dateObj);
                 
                 return (
