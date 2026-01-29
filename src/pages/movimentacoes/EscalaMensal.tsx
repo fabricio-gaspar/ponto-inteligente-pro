@@ -61,7 +61,7 @@ import TipoDiaEditor from '@/components/horarios/TipoDiaEditor';
 import GuiaEscalaMensal from '@/components/horarios/GuiaEscalaMensal';
 import DistribuicaoHelper, { analisarDistribuicao } from '@/components/horarios/DistribuicaoHelper';
 import PaletaPincel from '@/components/horarios/PaletaPincel';
-
+import FloatingActionBar from '@/components/horarios/FloatingActionBar';
 const DIAS_SEMANA_ABREV = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MESES_ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
@@ -110,6 +110,10 @@ export default function EscalaMensal() {
   
   // Estado do Pincel
   const [pincelAtivo, setPincelAtivo] = useState<TipoDia | null>(null);
+  
+  // Estados para drag-to-paint e seleção múltipla
+  const [isDragging, setIsDragging] = useState(false);
+  const [selectedCells, setSelectedCells] = useState<Map<string, number[]>>(new Map());
   
   const { toast } = useToast();
 
@@ -301,30 +305,106 @@ export default function EscalaMensal() {
     }
   };
 
-  // Lógica de cores conforme Secullum
+  // Lógica de cores - PRIORIZA a cor definida no tipo de dia
   const getCellColor = (tipo: TipoDia | undefined, isSaturday: boolean, isSunday: boolean): string => {
-    if (!tipo) return 'transparent';
-    
-    // Domingos sempre amarelo
-    if (isSunday) return '#FFFF99';
-    
-    // Sábados amarelo se não for folga
-    if (isSaturday && !tipo.is_folga) return '#FFFF99';
-    
-    // Folgas rosa/vermelho
-    if (tipo.is_folga) return '#FFB6C1';
-    
-    // Almoço amarelo
-    if (tipo.sigla === 'ALÇ' || tipo.nome.toLowerCase().includes('almoço')) {
-      return '#FFFF99';
+    // Se tem tipo definido, SEMPRE usar a cor do tipo
+    if (tipo && tipo.cor) {
+      return tipo.cor;
     }
     
-    // Trabalho verde
-    if (tipo.sigla === 'DIA' || tipo.nome.toLowerCase().includes('trabalh') || !tipo.is_folga) {
-      return '#90EE90';
-    }
+    // Fallback apenas para células sem tipo definido
+    return 'transparent';
+  };
+
+  // Handlers para drag-to-paint
+  const handleCellMouseDown = (empId: string, dayIndex: number, e: React.MouseEvent) => {
+    if (!pincelAtivo) return;
+    e.preventDefault();
+    setIsDragging(true);
+    // Aplicar imediatamente na célula inicial
+    handleDayChange(empId, dayIndex, pincelAtivo.id);
+  };
+
+  const handleCellMouseEnter = (empId: string, dayIndex: number) => {
+    if (!isDragging || !pincelAtivo) return;
+    handleDayChange(empId, dayIndex, pincelAtivo.id);
+  };
+
+  const handleCellMouseUp = () => {
+    setIsDragging(false);
+  };
+
+  // Handler para seleção múltipla com Ctrl+Click
+  const handleCellCtrlClick = (empId: string, dayIndex: number, e: React.MouseEvent) => {
+    if (!e.ctrlKey && !e.metaKey) return false;
     
-    return tipo.cor;
+    e.preventDefault();
+    setSelectedCells(prev => {
+      const newMap = new Map(prev);
+      const empSelected = newMap.get(empId) || [];
+      
+      if (empSelected.includes(dayIndex)) {
+        // Remove da seleção
+        const filtered = empSelected.filter(d => d !== dayIndex);
+        if (filtered.length === 0) {
+          newMap.delete(empId);
+        } else {
+          newMap.set(empId, filtered);
+        }
+      } else {
+        // Adiciona à seleção
+        newMap.set(empId, [...empSelected, dayIndex]);
+      }
+      
+      return newMap;
+    });
+    return true;
+  };
+
+  // Contar total de células selecionadas
+  const totalSelectedCells = useMemo(() => {
+    let count = 0;
+    selectedCells.forEach(days => {
+      count += days.length;
+    });
+    return count;
+  }, [selectedCells]);
+
+  // Aplicar tipo a todas células selecionadas
+  const handleApplyToSelected = (tipoId: string) => {
+    selectedCells.forEach((days, empId) => {
+      days.forEach(dayIndex => {
+        handleDayChange(empId, dayIndex, tipoId);
+      });
+    });
+    setSelectedCells(new Map());
+  };
+
+  // Limpar seleção
+  const handleClearSelection = () => {
+    setSelectedCells(new Map());
+  };
+
+  // Preenchimento rápido por dia da semana
+  const handleQuickFill = (tipoId: string, diasSemana: number[]) => {
+    filteredEmployees.forEach(emp => {
+      daysInGrid.forEach((day, idx) => {
+        if (diasSemana.includes(getDay(day.date))) {
+          handleDayChange(emp.id, idx, tipoId);
+        }
+      });
+    });
+    
+    toast({
+      title: 'Preenchimento aplicado',
+      description: `Tipo aplicado a ${diasSemana.length === 7 ? 'todos os dias' : diasSemana.length === 1 ? 'todos os ' + DIAS_SEMANA_ABREV[diasSemana[0]] : 'dias selecionados'} do mês.`,
+    });
+  };
+
+  // Verificar se célula está selecionada
+  const isCellSelected = (empId: string, dayIndex: number): boolean => {
+    const empSelected = selectedCells.get(empId);
+    return empSelected?.includes(dayIndex) || false;
   };
 
   // Handlers para edição de tipos de dia
@@ -690,9 +770,19 @@ export default function EscalaMensal() {
         </div>
 
         {/* Main Grid Table */}
-        <div className="bg-card border border-border rounded-sm overflow-hidden">
+        <div 
+          className={cn(
+            "bg-card border border-border rounded-sm overflow-hidden",
+            pincelAtivo && "ring-2 ring-primary"
+          )}
+          onMouseUp={handleCellMouseUp}
+          onMouseLeave={handleCellMouseUp}
+        >
           <div className="overflow-x-auto scrollbar-thin">
-            <table className="w-full border-collapse text-[11px]">
+            <table className={cn(
+              "w-full border-collapse text-[11px] select-none",
+              pincelAtivo && "cursor-crosshair"
+            )}>
               <thead>
                 <tr className="bg-muted/50">
                   <th className="sticky left-0 z-20 bg-muted/50 border border-border px-2 py-1.5 text-left font-semibold min-w-[200px]">
@@ -754,46 +844,58 @@ export default function EscalaMensal() {
                           const tipoId = dias[dayIndex] || '';
                           const tipo = tiposDia.find(t => t.id === tipoId);
                           const bgColor = getCellColor(tipo, day.isSaturday, day.isSunday);
+                          const isSelected = isCellSelected(emp.id, dayIndex);
                           
-                          // Modo Pincel: clique direto aplica tipo
+                          // Modo Pincel: suporta drag-to-paint
                           if (pincelAtivo) {
                             return (
                               <td
                                 key={dayIndex}
-                                className="border border-border px-0 py-0 text-center"
+                                className={cn(
+                                  "border border-border px-0 py-0 text-center",
+                                  isSelected && "ring-2 ring-inset ring-primary"
+                                )}
+                                onMouseDown={(e) => handleCellMouseDown(emp.id, dayIndex, e)}
+                                onMouseEnter={() => handleCellMouseEnter(emp.id, dayIndex)}
                               >
-                                <button
-                                  type="button"
+                                <div
                                   className={cn(
                                     "w-full h-full py-1 px-1 font-bold text-[10px] transition-all",
-                                    "cursor-crosshair hover:ring-2 hover:ring-inset hover:ring-primary"
+                                    "hover:brightness-90"
                                   )}
                                   style={{
                                     backgroundColor: bgColor,
-                                    color: '#000',
+                                    color: tipo && isLightColor(tipo.cor) ? '#000' : tipo ? '#fff' : '#000',
                                   }}
-                                  onClick={() => handleDayChange(emp.id, dayIndex, pincelAtivo.id)}
                                 >
                                   {tipo?.sigla || ''}
-                                </button>
+                                </div>
                               </td>
                             );
                           }
                           
-                          // Modo Normal: popover para escolher
+                          // Modo Normal: popover para escolher ou Ctrl+Click para seleção
                           return (
                             <td
                               key={dayIndex}
-                              className="border border-border px-0 py-0 text-center"
+                              className={cn(
+                                "border border-border px-0 py-0 text-center",
+                                isSelected && "ring-2 ring-inset ring-primary"
+                              )}
                             >
                               <Popover>
                                 <PopoverTrigger asChild>
                                   <button
                                     type="button"
-                                    className="w-full h-full py-1 px-1 font-bold text-[10px] cursor-pointer hover:opacity-80 transition-opacity"
+                                    className="w-full h-full py-1 px-1 font-bold text-[10px] cursor-pointer hover:brightness-90 transition-all"
                                     style={{
                                       backgroundColor: bgColor,
-                                      color: '#000',
+                                      color: tipo && isLightColor(tipo.cor) ? '#000' : tipo ? '#fff' : '#000',
+                                    }}
+                                    onClick={(e) => {
+                                      if (handleCellCtrlClick(emp.id, dayIndex, e)) {
+                                        return;
+                                      }
                                     }}
                                   >
                                     {tipo?.sigla || ''}
@@ -852,8 +954,17 @@ export default function EscalaMensal() {
             onAdd={handleAddTipoDia}
             onEdit={handleEditTipoDia}
             onDelete={handleDeleteTipoDia}
+            onQuickFill={handleQuickFill}
           />
         </div>
+
+        {/* Barra de Ação Flutuante para Seleção Múltipla */}
+        <FloatingActionBar
+          selectedCount={totalSelectedCells}
+          tiposDia={tiposDiaGlobal}
+          onApplyTipo={handleApplyToSelected}
+          onClear={handleClearSelection}
+        />
       </div>
 
       {/* Editor Dialog */}
