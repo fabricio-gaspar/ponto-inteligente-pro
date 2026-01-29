@@ -1045,7 +1045,7 @@ export const ensureDefaultTiposDia = (scheduleId: string): { tipoD: TipoDia; tip
 
 /**
  * Configura a escala mensal do Ademir para janeiro/2026
- * Padrão da imagem: F, F, D, D, D, D, D, D, F, F, F, D, D, D, D, D, D, F, F, ...
+ * Padrão conforme imagem: F, F, D, D, D, D, D, D, F, F, F, D, D, D, D, D, D, F, F, ...
  */
 export const seedEscalaMensalForAdemir = (): boolean => {
   // Buscar Ademir
