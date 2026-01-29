@@ -20,6 +20,7 @@ import {
   Users,
   Grid3X3,
   Pencil,
+  PenLine,
   Trash2,
   Monitor,
   Calendar as CalendarIcon,
@@ -123,6 +124,15 @@ interface Justificativa {
   observacao?: string;
 }
 
+// Override de flags
+type FlagField = 'almocoLivre' | 'compensado' | 'neutro' | 'isFolga' | 'refeicao';
+
+interface FlagOverride {
+  dateObj: string;
+  field: FlagField;
+  value: boolean;
+}
+
 const JUSTIFICATIVAS_CONFIG: Record<JustificativaTipo, { label: string; color: string; icon: React.ElementType }> = {
   FOLGA: { label: 'Folga', color: 'bg-emerald-100 text-emerald-700 border-emerald-300', icon: Coffee },
   AFASTAMENTO: { label: 'Afastamento', color: 'bg-amber-100 text-amber-700 border-amber-300', icon: Home },
@@ -149,6 +159,9 @@ export default function CartaoPonto() {
   
   // Estado para justificativas por dia
   const [justificativas, setJustificativas] = useState<Justificativa[]>([]);
+  
+  // Estado para overrides de flags
+  const [flagOverrides, setFlagOverrides] = useState<FlagOverride[]>([]);
   
   const { toast } = useToast();
 
@@ -252,17 +265,18 @@ export default function CartaoPonto() {
         return {
           ...calculated,
           dayOfWeek: weekday,
-          almocoLivre: !isFolga && !isDomingo,
-          compensado: false,
-          neutro: false,
-          isFolga: isFolga,
-          refeicao: false,
+          // Flags extraídas do tipoDia configurado
+          almocoLivre: tipoDia?.almoco_livre ?? false,
+          compensado: tipoDia?.compensado ?? false,
+          neutro: tipoDia?.neutro ?? false,
+          isFolga: tipoDia?.is_folga || !!holiday,
+          refeicao: tipoDia?.somar_t ?? false,
           e1Edited: false,
-          s1Edited: Math.random() > 0.7,
-          e2Edited: Math.random() > 0.7,
+          s1Edited: false,
+          e2Edited: false,
           s2Edited: false,
           e3Edited: false,
-          s3Edited: Math.random() > 0.8,
+          s3Edited: false,
         };
       });
     }
@@ -281,6 +295,12 @@ export default function CartaoPonto() {
     };
     const cargaDiaria = getCargaDiariaMinutos();
     const diasTrabalho = getDiasTrabalho();
+    
+    // Obter config do schedule para extrair flags por dia da semana
+    const getWeekdayConfig = (dayOfWeek: number) => {
+      if (!schedule || !isScheduleWeekConfig(schedule.config) || !schedule.config.dias) return null;
+      return schedule.config.dias.find(d => d.dia === dayOfWeek);
+    };
 
     const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
@@ -295,6 +315,9 @@ export default function CartaoPonto() {
       const isFolga = !diasTrabalho.includes(weekday);
       const isDomingo = weekday === 0;
       const isSabado = weekday === 6;
+      
+      // Buscar config do dia da semana para extrair flags
+      const diaConfig = getWeekdayConfig(weekday);
 
       const getTime = (index: number) => {
         if (dayPunches[index]) {
@@ -324,17 +347,18 @@ export default function CartaoPonto() {
       return {
         ...calculated,
         dayOfWeek: weekday,
-        almocoLivre: !isFolga && !isDomingo && !holiday,
-        compensado: false,
-        neutro: false,
-        isFolga: (isFolga || !!holiday) && isSabado,
-        refeicao: false,
+        // Flags extraídas do diaConfig (escala semanal/cíclica)
+        almocoLivre: diaConfig?.almoco_livre ?? false,
+        compensado: diaConfig?.compensado ?? false,
+        neutro: diaConfig?.neutro ?? false,
+        isFolga: diaConfig?.is_extra || isFolga || !!holiday,
+        refeicao: diaConfig?.somar_t ?? false,
         e1Edited: false,
-        s1Edited: Math.random() > 0.7,
-        e2Edited: Math.random() > 0.7,
+        s1Edited: false,
+        e2Edited: false,
         s2Edited: false,
         e3Edited: false,
-        s3Edited: Math.random() > 0.8,
+        s3Edited: false,
       };
     });
   }, [selectedEmployee, punches, holidays, currentMonth]);
@@ -476,6 +500,25 @@ export default function CartaoPonto() {
   const getJustificativa = useCallback((dateObj: string) => {
     return justificativas.find(j => j.dateObj === dateObj);
   }, [justificativas]);
+
+  // Obtém o valor da flag considerando overrides
+  const getFlagValue = useCallback((dateObj: string, field: FlagField, defaultValue: boolean) => {
+    const override = flagOverrides.find(o => o.dateObj === dateObj && o.field === field);
+    return override !== undefined ? override.value : defaultValue;
+  }, [flagOverrides]);
+
+  // Seta um override de flag
+  const setFlagOverride = useCallback((dateObj: string, field: FlagField, value: boolean) => {
+    setFlagOverrides(prev => {
+      const filtered = prev.filter(o => !(o.dateObj === dateObj && o.field === field));
+      return [...filtered, { dateObj, field, value }];
+    });
+  }, []);
+
+  // Verifica se uma flag foi overriden
+  const isFlagOverridden = useCallback((dateObj: string, field: FlagField) => {
+    return flagOverrides.some(o => o.dateObj === dateObj && o.field === field);
+  }, [flagOverrides]);
 
   const formatDateLabel = (row: TimeCardRow) => {
     const dateFormatted = format(parseISO(row.dateObj), 'dd/MM/yyyy');
@@ -755,27 +798,72 @@ export default function CartaoPonto() {
                         
                         {/* Almoço Livre */}
                         <td className="border border-slate-200 text-center py-1 px-1">
-                          <Checkbox checked={row.almocoLivre} className="h-4 w-4" />
+                          <div className="relative inline-flex items-center justify-center">
+                            <Checkbox 
+                              checked={getFlagValue(row.dateObj, 'almocoLivre', row.almocoLivre)}
+                              onCheckedChange={(checked) => setFlagOverride(row.dateObj, 'almocoLivre', !!checked)}
+                              className="h-4 w-4" 
+                            />
+                            {isFlagOverridden(row.dateObj, 'almocoLivre') && (
+                              <PenLine className="w-2.5 h-2.5 text-orange-500 absolute -top-1 -right-2" />
+                            )}
+                          </div>
                         </td>
                         
                         {/* Compensado */}
                         <td className="border border-slate-200 text-center py-1 px-1">
-                          <Checkbox checked={row.compensado} className="h-4 w-4" />
+                          <div className="relative inline-flex items-center justify-center">
+                            <Checkbox 
+                              checked={getFlagValue(row.dateObj, 'compensado', row.compensado)}
+                              onCheckedChange={(checked) => setFlagOverride(row.dateObj, 'compensado', !!checked)}
+                              className="h-4 w-4" 
+                            />
+                            {isFlagOverridden(row.dateObj, 'compensado') && (
+                              <PenLine className="w-2.5 h-2.5 text-orange-500 absolute -top-1 -right-2" />
+                            )}
+                          </div>
                         </td>
                         
                         {/* Neutro */}
                         <td className="border border-slate-200 text-center py-1 px-1">
-                          <Checkbox checked={row.neutro} className="h-4 w-4" />
+                          <div className="relative inline-flex items-center justify-center">
+                            <Checkbox 
+                              checked={getFlagValue(row.dateObj, 'neutro', row.neutro)}
+                              onCheckedChange={(checked) => setFlagOverride(row.dateObj, 'neutro', !!checked)}
+                              className="h-4 w-4" 
+                            />
+                            {isFlagOverridden(row.dateObj, 'neutro') && (
+                              <PenLine className="w-2.5 h-2.5 text-orange-500 absolute -top-1 -right-2" />
+                            )}
+                          </div>
                         </td>
                         
                         {/* Folga */}
                         <td className="border border-slate-200 text-center py-1 px-1">
-                          <Checkbox checked={isSabado || isDomingo || !!justificativa ? true : row.isFolga} className="h-4 w-4" />
+                          <div className="relative inline-flex items-center justify-center">
+                            <Checkbox 
+                              checked={getFlagValue(row.dateObj, 'isFolga', isSabado || isDomingo || !!justificativa ? true : row.isFolga)}
+                              onCheckedChange={(checked) => setFlagOverride(row.dateObj, 'isFolga', !!checked)}
+                              className="h-4 w-4" 
+                            />
+                            {isFlagOverridden(row.dateObj, 'isFolga') && (
+                              <PenLine className="w-2.5 h-2.5 text-orange-500 absolute -top-1 -right-2" />
+                            )}
+                          </div>
                         </td>
                         
                         {/* Refeição */}
                         <td className="border border-slate-200 text-center py-1 px-1">
-                          <Checkbox checked={row.refeicao} className="h-4 w-4" />
+                          <div className="relative inline-flex items-center justify-center">
+                            <Checkbox 
+                              checked={getFlagValue(row.dateObj, 'refeicao', row.refeicao)}
+                              onCheckedChange={(checked) => setFlagOverride(row.dateObj, 'refeicao', !!checked)}
+                              className="h-4 w-4" 
+                            />
+                            {isFlagOverridden(row.dateObj, 'refeicao') && (
+                              <PenLine className="w-2.5 h-2.5 text-orange-500 absolute -top-1 -right-2" />
+                            )}
+                          </div>
                         </td>
                         
                         {/* Empty column */}
