@@ -1,4 +1,4 @@
-import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, AuditLog, AssinaturaEspelho, isScheduleMonthlyConfig } from '../types';
+import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, AuditLog, AssinaturaEspelho, isScheduleMonthlyConfig, TipoDia, ScheduleMonthlyConfig } from '../types';
 import { generatePunchHash, defaultExtraConfig } from './calculationEngine';
 
 // Simulação de banco de dados com LocalStorage
@@ -963,4 +963,168 @@ export const seedPunchesForAdemir = (): number => {
   console.log(`✅ ${count} batidas criadas para Ademir (CPF: 290.683.778-41) em janeiro/2026`);
   console.log('📋 Cenários: Normal, Extra, Atraso, Falta, Sábado/Domingo');
   return count;
+};
+
+// ============= ENSURE DEFAULT TIPOS DIA =============
+
+/**
+ * Garante que os tipos de dia padrão D (Trabalho) e F (Folga) existam no schedule mensal
+ */
+export const ensureDefaultTiposDia = (scheduleId: string): { tipoD: TipoDia; tipoF: TipoDia } | null => {
+  const schedule = getScheduleById(scheduleId);
+  if (!schedule || !isScheduleMonthlyConfig(schedule.config)) {
+    console.error('Schedule not found or not monthly');
+    return null;
+  }
+
+  const config = schedule.config as ScheduleMonthlyConfig;
+  let modified = false;
+  
+  // Verificar se tipo D existe
+  let tipoD = config.tipos_dia.find(t => t.sigla === 'D');
+  if (!tipoD) {
+    tipoD = {
+      id: `tipo-d-${Date.now()}`,
+      sigla: 'D',
+      nome: 'Dia de Trabalho',
+      cor: '#4CAF50',
+      entrada1: '08:00', saida1: '12:00',
+      entrada2: '13:00', saida2: '17:48',
+      entrada3: '', saida3: '',
+      carga: '08:48',
+      is_folga: false,
+      is_extra: false,
+      tempo_mais_menos: '',
+      tolerancia_extra: 5,
+      tolerancia_falta: 5,
+      almoco_livre: false,
+      compensado: false,
+      neutro: false,
+      fechamento: '0',
+      somar_t: false,
+    };
+    config.tipos_dia.push(tipoD);
+    modified = true;
+  }
+
+  // Verificar se tipo F existe
+  let tipoF = config.tipos_dia.find(t => t.sigla === 'F');
+  if (!tipoF) {
+    tipoF = {
+      id: `tipo-f-${Date.now() + 1}`,
+      sigla: 'F',
+      nome: 'Folga',
+      cor: '#ef4444',
+      entrada1: '', saida1: '',
+      entrada2: '', saida2: '',
+      entrada3: '', saida3: '',
+      carga: '00:00',
+      is_folga: true,
+      is_extra: false,
+      tempo_mais_menos: '',
+      tolerancia_extra: 0,
+      tolerancia_falta: 0,
+      almoco_livre: false,
+      compensado: false,
+      neutro: false,
+      fechamento: '0',
+      somar_t: false,
+    };
+    config.tipos_dia.push(tipoF);
+    modified = true;
+  }
+
+  if (modified) {
+    updateSchedule(scheduleId, { config });
+  }
+  
+  return { tipoD, tipoF };
+};
+
+// ============= SEED ESCALA MENSAL FOR ADEMIR =============
+
+/**
+ * Configura a escala mensal do Ademir para janeiro/2026
+ * Padrão da imagem: F, F, D, D, D, D, D, D, F, F, F, D, D, D, D, D, D, F, F, ...
+ */
+export const seedEscalaMensalForAdemir = (): boolean => {
+  // Buscar Ademir
+  const ademir = getEmployeeByCPF('290.683.778-41');
+  if (!ademir) {
+    console.log('❌ Ademir não encontrado para configurar escala mensal');
+    return false;
+  }
+
+  // Buscar schedule do Ademir
+  let schedule = getScheduleById(ademir.horario_id);
+  
+  // Se não é mensal, criar um novo horário mensal para ele
+  if (!schedule || schedule.tipo !== 'MENSAL') {
+    console.log('📅 Criando horário MENSAL para Ademir...');
+    
+    const schedules = getSchedules();
+    const maxNumero = schedules.reduce((max, s) => {
+      const num = typeof s.numero === 'string' ? parseInt(s.numero, 10) : s.numero;
+      return Math.max(max, isNaN(num) ? 0 : num);
+    }, 0);
+    
+    schedule = createSchedule({
+      numero: String(maxNumero + 1),
+      descricao: 'ESCALA MENSAL - ADEMIR',
+      tipo: 'MENSAL',
+      desativado: false,
+      config: {
+        tipos_dia: [],
+        escala_padrao: Array(31).fill(''),
+      } as ScheduleMonthlyConfig,
+    });
+    
+    // Atualizar funcionário com o novo horário
+    updateEmployee(ademir.id, { horario_id: schedule.id });
+    console.log(`✅ Horário MENSAL ${schedule.numero} criado e vinculado ao Ademir`);
+  }
+
+  // Garantir tipos de dia D e F
+  const tipos = ensureDefaultTiposDia(schedule.id);
+  if (!tipos) {
+    console.error('❌ Falha ao criar tipos de dia');
+    return false;
+  }
+  
+  const { tipoD, tipoF } = tipos;
+
+  // Padrão exato da imagem fornecida pelo usuário para janeiro/2026:
+  // 01/jan (Qua) = F, 02/jan (Qui) = F
+  // 03-08 = D (trabalho), 09-11 = F (folga), 12-17 = D, 18-19 = F, 20-25 = D, 26-28 = F, 29-31 = D
+  
+  const escalaPadrao = [
+    tipoF.id, tipoF.id,                                           // 01, 02 = Folga
+    tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id,   // 03-08 = Trabalho
+    tipoF.id, tipoF.id, tipoF.id,                                 // 09-11 = Folga
+    tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id,   // 12-17 = Trabalho
+    tipoF.id, tipoF.id,                                           // 18-19 = Folga
+    tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id, tipoD.id,   // 20-25 = Trabalho
+    tipoF.id, tipoF.id, tipoF.id,                                 // 26-28 = Folga
+    tipoD.id, tipoD.id, tipoD.id,                                 // 29-31 = Trabalho
+  ];
+
+  // Buscar ou criar escala mensal
+  let escala = getEscalaMensal(ademir.id, 2026, 1);
+  
+  if (escala) {
+    updateEscalaMensal(escala.id, { dias: escalaPadrao });
+    console.log('✅ Escala mensal do Ademir ATUALIZADA para janeiro/2026');
+  } else {
+    createEscalaMensal({
+      employee_id: ademir.id,
+      horario_id: schedule.id,
+      ano: 2026,
+      mes: 1,
+      dias: escalaPadrao,
+    });
+    console.log('✅ Escala mensal do Ademir CRIADA para janeiro/2026');
+  }
+
+  console.log('📅 Padrão da escala: F,F,D,D,D,D,D,D,F,F,F,D,D,D,D,D,D,F,F,D,D,D,D,D,D,F,F,F,D,D,D');
+  return true;
 };
