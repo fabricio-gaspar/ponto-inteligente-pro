@@ -1,186 +1,189 @@
 
+# Plano: Melhorar a Marcação da Escala Mensal
 
-# Plano: Configurações de Horas Extras no Menu Horário
+## Problemas Identificados
 
-## Resumo
+Após análise do código, identifiquei os seguintes problemas:
 
-Implementar um diálogo modal completo de "Configurações de Horas Extras" no formulário de Horários, ativado pelo terceiro ícone (Grid3X3) no cabeçalho do formulário. Este recurso replica fielmente a interface do Secullum mostrada nas imagens, com uma navegação lateral por abas e configurações detalhadas por tipo de dia.
+### 1. Troca Inesperada de Cor
+A função `getCellColor` (linhas 305-328) sobrescreve a cor definida pelo usuário com cores padrão baseadas em regras automáticas:
 
-## Arquitetura Proposta
-
-A configuração de horas extras será **vinculada a cada horário individualmente** em vez de ser global. Isto é mais adequado porque:
-- Diferentes turnos podem ter regras diferentes de extras
-- Permite personalização por empresa/setor
-- Mantém a fidelidade ao sistema Secullum original
-
-## Mudanças Necessárias
-
-### 1. Atualização de Tipos (`src/types/index.ts`)
-
-Adicionar uma nova interface `HorasExtrasConfig` com todas as configurações mostradas nas imagens:
-
-```text
-HorasExtrasConfig
-├── gerais (configurações gerais)
-│   ├── acumular: 'independentes' | 'diario' | 'semanal'
-│   ├── descontar_faltas_extras: boolean
-│   ├── tipo_desconto: 'mais_significativas' | 'menos_significativas'
-│   ├── descontar_extras_noturnas: boolean
-│   ├── interjornada_menor_que: { ativo: boolean, horas: number }
-│   ├── calcular_coluna_separada: boolean
-│   ├── enviar_banco_horas: boolean
-│   ├── separar_noturnas_normais: boolean
-│   ├── separar_intervalos: boolean
-│   ├── multiplicar_percentual: boolean
-│   ├── habilitar_multiplicador_banco: boolean
-│   ├── multiplicar_saldo_positivo: boolean
-│   ├── agrupar_mesma_porcentagem: boolean
-│   └── usar_grupo_extras: boolean
-└── tipos_dia (configuração por tipo de dia)
-    ├── dias_uteis
-    ├── sabados
-    ├── domingos
-    ├── feriados
-    ├── folgas
-    ├── dia_especial
-    ├── noturnas_dias_uteis
-    ├── noturnas_sabados
-    ├── noturnas_domingos
-    ├── noturnas_feriados
-    ├── noturnas_folgas
-    ├── intervalo_dias_uteis
-    ├── intervalo_sabados
-    ├── intervalo_domingos
-    ├── intervalo_feriados
-    ├── intervalo_folgas
-    ├── extras_autorizadas
-    └── divisoes_noturnas
+```
+Se domingo -> força amarelo (#FFFF99)
+Se sábado e não folga -> força amarelo (#FFFF99)
+Se folga -> força rosa (#FFB6C1)
+Se trabalho -> força verde (#90EE90)
 ```
 
-Cada tipo de dia terá:
-- `controle_horas`: 'diario' | 'semanal' | 'mensal'
-- `numero_faixas`: number (1-5)
-- `faixas`: Array de { acima_de: number, coluna: number }
+**Resultado**: Mesmo que o usuário selecione um tipo de dia com cor específica, o sistema exibe outra cor baseada nestas regras.
 
-### 2. Novo Componente de Diálogo (`src/components/horarios/HorasExtrasConfigDialog.tsx`)
+### 2. Experiência do Pincel Confusa
+O pincel atual funciona assim:
+- Usuário clica na paleta para ativar
+- Depois clica célula por célula para aplicar
 
-Criar um componente de diálogo modal que replica a interface Secullum:
+**Problemas**:
+- Não suporta "arrastar" para pintar múltiplas células
+- Não há feedback visual claro de que o pincel está ativo na área do grid
+- Precisa alternar entre paleta e grid constantemente
 
-**Layout:**
-- Painel esquerdo: Lista navegável de categorias (Gerais, Dias Úteis, Sábados, etc.)
-- Painel direito: Formulário específico para a categoria selecionada
-- Rodapé: Botões "Concluir" e "Cancelar", seletor "Copiar do horário"
+### 3. Falta de Seleção em Massa
+O sistema não oferece formas práticas de:
+- Selecionar múltiplos dias de uma vez
+- Aplicar o mesmo tipo a uma semana inteira
+- Preencher padrões repetitivos (ex: 6x1)
 
-**Categorias (17 itens):**
-1. Gerais
-2. Dias Úteis
-3. Sábados
-4. Domingos
-5. Feriados
-6. Folgas
-7. Dia Especial
-8. Noturnas - Dias Úteis
-9. Noturnas - Sábados
-10. Noturnas - Domingos
-11. Noturnas - Feriados
-12. Noturnas - Folgas
-13. Intervalo - Dias Úteis
-14. Intervalo - Sábados
-15. Intervalo - Domingos
-16. Intervalo - Feriados
-17. Intervalo - Folgas
-18. Extras Autorizadas
-19. Divisões Noturnas
+## Solução Proposta
 
-### 3. Atualização do Formulário de Horário (`src/pages/cadastros/HorarioForm.tsx`)
+### Novo Sistema de Interação com 3 Modos
 
-- Adicionar estado para controlar a abertura do diálogo
-- Vincular o terceiro botão (Grid3X3) para abrir o diálogo
-- Armazenar a configuração de extras dentro do objeto Schedule
+1. **Modo Clique Individual** (padrão)
+   - Clique abre popover para escolher tipo
+   - Comportamento atual mantido
 
-### 4. Atualização do Tipo Schedule
+2. **Modo Pincel com Drag**
+   - Seleciona cor na paleta
+   - Arrasta pelo grid para "pintar" múltiplas células
+   - Cursor muda para indicar modo ativo
 
-Adicionar campo `horas_extras_config` ao tipo `Schedule` para persistir as configurações vinculadas ao horário.
+3. **Modo Seleção Múltipla**
+   - Shift+Click para selecionar range
+   - Ctrl+Click para adicionar/remover da seleção
+   - Barra de ação flutuante para aplicar tipo selecionado
 
-## Componentes de Interface
+### Correção das Cores
 
-### Aba "Gerais"
-Contém todos os checkboxes e selects globais mostrados na primeira imagem:
-- Dropdown "Acumular" (Independentes/Diário/Semanal)
-- Checkbox "Descontar faltas das extras" + dropdown tipo
-- Checkbox "Descontar também das extras noturnas"
-- Checkbox "Interjornada menor que" + input horas
-- Checkbox "Calcular em coluna separada"
-- Checkbox "Enviar horas para o banco de horas"
-- Checkbox "Separar Extras Noturnas de Extras Normais"
-- Checkbox "Separar Extras Intervalos..."
-- Checkbox "Multiplicar extras pelo percentual"
-- Checkbox "Habilitar multiplicador de faixas em banco de horas"
-- Checkbox "Multiplicar somente se saldo for positivo"
-- Checkbox "Agrupar extras de mesma porcentagem" (checked by default)
-- Checkbox "Usar horas somente a partir do grupo de extras"
+Respeitar a cor definida no tipo de dia, usando `getCellColor` apenas como fallback quando não há cor específica.
 
-### Abas de Tipos de Dia
-Cada aba de tipo de dia contém:
-- Dropdown "Controle de horas" (Diário/Semanal/Mensal)
-- Input numérico "Número de faixas" (1-5)
-- Tabela dinâmica de faixas:
-  | | Horas | Coluna |
-  |---|---|---|
-  | Acima de | 0 | 50 |
-  | Acima de | 2 | 70 |
+## Mudanças Técnicas
 
-### Rodapé do Diálogo
-- Botão "Concluir" (azul/cyan)
-- Botão "Cancelar"
-- Dropdown "Copiar do horário" (lista de horários existentes)
+### 1. Novo Estado de Interação
+Adicionar ao `EscalaMensal.tsx`:
+- `selectedCells`: Map de empId -> dayIndexes[] para seleção múltipla
+- `isDragging`: boolean para modo arrasto
+- `dragStartCell`: { empId, dayIndex } para início do arrasto
 
-## Arquivos a Serem Modificados
+### 2. Handlers de Mouse Melhorados
+Implementar handlers para suportar drag:
+- `onMouseDown`: Iniciar arrasto se pincel ativo
+- `onMouseEnter`: Aplicar cor se arrastando
+- `onMouseUp`: Finalizar arrasto
 
-| Arquivo | Ação |
-|---------|------|
-| `src/types/index.ts` | Adicionar interface HorasExtrasConfig |
-| `src/components/horarios/HorasExtrasConfigDialog.tsx` | **CRIAR** - Componente principal do diálogo |
-| `src/components/horarios/index.ts` | Exportar o novo componente |
-| `src/pages/cadastros/HorarioForm.tsx` | Integrar o diálogo ao botão Grid3X3 |
-
-## Fluxo de Dados
-
-```text
-1. Usuário clica no 3º ícone (Grid3X3) no header do HorarioForm
-2. Dialog HorasExtrasConfigDialog abre com configurações atuais
-3. Usuário navega pelas abas e configura parâmetros
-4. Ao clicar "Concluir", as configurações são salvas no estado do formulário
-5. Ao salvar o Horário, as configurações são persistidas junto com o Schedule
-```
-
-## Detalhes Técnicos
-
-### Estado do Diálogo
+### 3. Correção da Função `getCellColor`
+Priorizar a cor do tipo de dia sobre as regras automáticas:
 ```typescript
-const [activeTab, setActiveTab] = useState('gerais');
-const [config, setConfig] = useState<HorasExtrasConfig>(defaultHorasExtrasConfig);
+const getCellColor = (tipo: TipoDia | undefined, ...): string => {
+  // Se o tipo tem cor definida, usar ela
+  if (tipo && tipo.cor) {
+    return tipo.cor;
+  }
+  // Fallback apenas para células sem tipo
+  return 'transparent';
+};
 ```
 
-### Estrutura de Faixas por Tipo de Dia
+### 4. Barra de Ação Flutuante
+Adicionar componente que aparece quando há células selecionadas:
+- Mostra quantidade de células selecionadas
+- Botões rápidos para cada tipo de dia
+- Botão "Limpar Seleção"
+
+### 5. Atalhos de Preenchimento Rápido
+Na paleta, adicionar:
+- "Aplicar a todos os domingos"
+- "Aplicar a todos os sábados"
+- "Aplicar padrão 6x1"
+
+## Arquivos a Modificar
+
+| Arquivo | Alteração |
+|---------|-----------|
+| `src/pages/movimentacoes/EscalaMensal.tsx` | Novos estados, handlers de drag, correção getCellColor |
+| `src/components/horarios/PaletaPincel.tsx` | Adicionar botões de preenchimento rápido |
+| `src/components/horarios/FloatingActionBar.tsx` | **CRIAR** - Barra de ações para seleção múltipla |
+| `src/components/horarios/index.ts` | Exportar novo componente |
+
+## Detalhes de Implementação
+
+### Grid Cell com Suporte a Drag
+
 ```typescript
-interface FaixaExtra {
-  acima_de: number;  // Horas (0, 2, 4, etc.)
-  coluna: number;    // Percentual (50, 70, 100)
-}
-
-interface TipoDiaExtrasConfig {
-  controle_horas: 'diario' | 'semanal' | 'mensal';
-  numero_faixas: number;
-  faixas: FaixaExtra[];
-}
+<td
+  onMouseDown={(e) => handleCellMouseDown(emp.id, dayIndex, e)}
+  onMouseEnter={() => handleCellMouseEnter(emp.id, dayIndex)}
+  onMouseUp={handleCellMouseUp}
+  className={cn(
+    "border px-0 py-0 text-center select-none",
+    isSelected && "ring-2 ring-primary ring-inset"
+  )}
+>
 ```
 
-## Benefícios da Abordagem
+### Lógica de Arrasto
 
-1. **Configuração por Horário**: Cada turno pode ter suas próprias regras de extras
-2. **Fidelidade ao Secullum**: Interface replica exatamente o sistema de referência
-3. **Flexibilidade**: Suporta faixas múltiplas com diferentes percentuais
-4. **Reaproveitamento**: Opção "Copiar do horário" permite duplicar configurações
-5. **Integração**: Calcula automaticamente no motor de cálculo existente
+```typescript
+const handleCellMouseDown = (empId: string, dayIndex: number, e: React.MouseEvent) => {
+  if (!pincelAtivo) return;
+  e.preventDefault();
+  setIsDragging(true);
+  setDragStartCell({ empId, dayIndex });
+  // Aplicar imediatamente na célula inicial
+  handleDayChange(empId, dayIndex, pincelAtivo.id);
+};
 
+const handleCellMouseEnter = (empId: string, dayIndex: number) => {
+  if (!isDragging || !pincelAtivo) return;
+  handleDayChange(empId, dayIndex, pincelAtivo.id);
+};
+
+const handleCellMouseUp = () => {
+  setIsDragging(false);
+  setDragStartCell(null);
+};
+```
+
+### Feedback Visual Melhorado
+
+Quando pincel ativo:
+- Cursor muda para `crosshair` em toda a área do grid
+- Células "pintadas" têm animação de ripple
+- Borda do grid fica destacada com cor do pincel
+
+### Preenchimento por Padrão
+
+```typescript
+const aplicarPadrao = (tipoId: string, diasDaSemana: number[]) => {
+  // diasDaSemana: 0=dom, 1=seg, ..., 6=sab
+  filteredEmployees.forEach(emp => {
+    daysInGrid.forEach((day, idx) => {
+      if (diasDaSemana.includes(getDay(day.date))) {
+        handleDayChange(emp.id, idx, tipoId);
+      }
+    });
+  });
+};
+```
+
+## Fluxo do Usuário (Novo)
+
+1. **Marcação Rápida com Arrasto**:
+   - Clicar no tipo de dia na paleta (ativa pincel)
+   - Clicar e arrastar pelas células do grid
+   - Todas as células por onde passar recebem o tipo
+   - Soltar o mouse finaliza
+
+2. **Preenchimento em Massa**:
+   - Com pincel ativo, clicar em "Aplicar a todos os Domingos"
+   - Sistema marca automaticamente todos os domingos do mês
+
+3. **Seleção Múltipla**:
+   - Ctrl+Click em várias células
+   - Barra flutuante aparece
+   - Clicar no tipo desejado aplica a todas
+
+## Benefícios
+
+1. **Produtividade**: Marcar 31 dias leva segundos em vez de minutos
+2. **Consistência**: Cores respeitam o que foi configurado
+3. **Flexibilidade**: 3 modos diferentes para diferentes necessidades
+4. **Feedback Visual**: Sempre claro qual modo está ativo
