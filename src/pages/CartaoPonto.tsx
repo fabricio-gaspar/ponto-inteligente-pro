@@ -842,7 +842,7 @@ export default function CartaoPonto() {
                         <td className="border border-slate-200 text-center py-1 px-1">
                           <div className="relative inline-flex items-center justify-center">
                             <Checkbox 
-                              checked={getFlagValue(row.dateObj, 'isFolga', isSabado || isDomingo || !!justificativa ? true : row.isFolga)}
+                              checked={getFlagValue(row.dateObj, 'isFolga', row.isFolga)}
                               onCheckedChange={(checked) => setFlagOverride(row.dateObj, 'isFolga', !!checked)}
                               className="h-4 w-4" 
                             />
