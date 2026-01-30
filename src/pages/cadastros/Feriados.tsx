@@ -19,6 +19,16 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -30,7 +40,7 @@ import { Badge } from '@/components/ui/badge';
 import { CalendarDays, Plus, Search, Pencil, Trash2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { getHolidays, createHoliday } from '@/services/databaseService';
+import { getHolidays, createHoliday, updateHoliday, deleteHoliday } from '@/services/databaseService';
 import { Holiday } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 
@@ -38,6 +48,8 @@ export default function Feriados() {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingHoliday, setEditingHoliday] = useState<Holiday | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     data: '',
     descricao: '',
@@ -53,27 +65,77 @@ export default function Feriados() {
     setHolidays(getHolidays());
   };
 
+  const resetForm = () => {
+    setFormData({ data: '', descricao: '', tipo: 'NACIONAL' });
+    setEditingHoliday(null);
+  };
+
+  const handleOpenDialog = (holiday?: Holiday) => {
+    if (holiday) {
+      setEditingHoliday(holiday);
+      setFormData({
+        data: holiday.data,
+        descricao: holiday.descricao,
+        tipo: 'NACIONAL',
+      });
+    } else {
+      resetForm();
+    }
+    setIsDialogOpen(true);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      createHoliday({
-        data: formData.data,
-        descricao: formData.descricao,
-      });
-      toast({
-        title: 'Feriado cadastrado',
-        description: 'O feriado foi cadastrado com sucesso.',
-      });
+      if (editingHoliday) {
+        updateHoliday(editingHoliday.id, {
+          data: formData.data,
+          descricao: formData.descricao,
+        });
+        toast({
+          title: 'Feriado atualizado',
+          description: 'O feriado foi atualizado com sucesso.',
+        });
+      } else {
+        createHoliday({
+          data: formData.data,
+          descricao: formData.descricao,
+        });
+        toast({
+          title: 'Feriado cadastrado',
+          description: 'O feriado foi cadastrado com sucesso.',
+        });
+      }
       setIsDialogOpen(false);
-      setFormData({ data: '', descricao: '', tipo: 'NACIONAL' });
+      resetForm();
       loadHolidays();
     } catch (error) {
       toast({
         title: 'Erro',
-        description: 'Não foi possível cadastrar o feriado.',
+        description: 'Não foi possível salvar o feriado.',
         variant: 'destructive',
       });
     }
+  };
+
+  const handleDelete = () => {
+    if (!deleteId) return;
+    
+    try {
+      deleteHoliday(deleteId);
+      toast({
+        title: 'Feriado excluído',
+        description: 'O feriado foi excluído com sucesso.',
+      });
+      loadHolidays();
+    } catch (error) {
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível excluir o feriado.',
+        variant: 'destructive',
+      });
+    }
+    setDeleteId(null);
   };
 
   const formatDate = (dateStr: string) => {
@@ -98,16 +160,21 @@ export default function Feriados() {
               Gerencie os feriados nacionais, estaduais e municipais
             </p>
           </div>
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <Dialog open={isDialogOpen} onOpenChange={(open) => {
+            setIsDialogOpen(open);
+            if (!open) resetForm();
+          }}>
             <DialogTrigger asChild>
-              <Button>
+              <Button onClick={() => handleOpenDialog()}>
                 <Plus className="w-4 h-4 mr-2" />
                 Novo Feriado
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Cadastrar Feriado</DialogTitle>
+                <DialogTitle>
+                  {editingHoliday ? 'Editar Feriado' : 'Cadastrar Feriado'}
+                </DialogTitle>
               </DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-2">
@@ -157,7 +224,10 @@ export default function Feriados() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setIsDialogOpen(false)}
+                    onClick={() => {
+                      setIsDialogOpen(false);
+                      resetForm();
+                    }}
                   >
                     Cancelar
                   </Button>
@@ -213,10 +283,18 @@ export default function Feriados() {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="icon">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleOpenDialog(holiday)}
+                          >
                             <Pencil className="w-4 h-4" />
                           </Button>
-                          <Button variant="ghost" size="icon">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setDeleteId(holiday.id)}
+                          >
                             <Trash2 className="w-4 h-4 text-destructive" />
                           </Button>
                         </div>
@@ -229,6 +307,24 @@ export default function Feriados() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Dialog de confirmação de exclusão */}
+      <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir este feriado? Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppLayout>
   );
 }

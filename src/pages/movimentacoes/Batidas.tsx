@@ -43,10 +43,7 @@ import { format, parseISO, startOfMonth, endOfMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { getPunches, getEmployees } from '@/services/databaseService';
 import { Employee, Punch } from '@/types';
-
-interface PunchWithEmployee extends Punch {
-  employee?: Employee;
-}
+import { useToast } from '@/hooks/use-toast';
 
 interface PunchWithEmployee extends Punch {
   employee?: Employee;
@@ -68,6 +65,7 @@ export default function Batidas() {
     null
   );
   const [isDetailOpen, setIsDetailOpen] = useState(false);
+  const { toast } = useToast();
 
   useEffect(() => {
     loadData();
@@ -119,6 +117,36 @@ export default function Batidas() {
       .toUpperCase();
   };
 
+  const handleExport = () => {
+    const rows = [
+      ['Funcionário', 'Matrícula', 'Data/Hora', 'Tipo', 'Origem', 'Latitude', 'Longitude', 'Status'].join(';'),
+      ...filteredPunches.map(p => [
+        p.employee?.nome || 'Desconhecido',
+        p.employee?.matricula || '',
+        format(parseISO(p.timestamp), 'dd/MM/yyyy HH:mm:ss'),
+        getTypeLabel(p.type).label,
+        p.device_id?.includes('kiosk') ? 'Quiosque' : 'App',
+        p.lat?.toFixed(6) || '',
+        p.lng?.toFixed(6) || '',
+        p.synced ? 'Sincronizado' : 'Pendente',
+      ].join(';'))
+    ];
+
+    const csv = rows.join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `batidas_${dateFrom}_${dateTo}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    toast({
+      title: 'Exportação concluída',
+      description: `${filteredPunches.length} batidas exportadas com sucesso.`,
+    });
+  };
+
   const filteredPunches = punches
     .filter((p) => {
       const matchesSearch =
@@ -148,7 +176,7 @@ export default function Batidas() {
               Visualize todas as marcações de ponto registradas
             </p>
           </div>
-          <Button variant="outline">
+          <Button variant="outline" onClick={handleExport}>
             <Download className="w-4 h-4 mr-2" />
             Exportar
           </Button>

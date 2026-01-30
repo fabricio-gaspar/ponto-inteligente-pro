@@ -437,6 +437,24 @@ export const createHoliday = (data: Omit<Holiday, 'id'>): Holiday => {
   return newHoliday;
 };
 
+export const updateHoliday = (id: string, data: Partial<Holiday>): Holiday | null => {
+  const holidays = getHolidays();
+  const index = holidays.findIndex(h => h.id === id);
+  if (index === -1) return null;
+  
+  holidays[index] = { ...holidays[index], ...data };
+  setStorage(STORAGE_KEYS.HOLIDAYS, holidays);
+  return holidays[index];
+};
+
+export const deleteHoliday = (id: string): boolean => {
+  const holidays = getHolidays();
+  const filtered = holidays.filter(h => h.id !== id);
+  if (filtered.length === holidays.length) return false;
+  setStorage(STORAGE_KEYS.HOLIDAYS, filtered);
+  return true;
+};
+
 // ============= EXTRA CONFIG =============
 
 export const getExtraConfig = (): ExtraConfig => {

@@ -20,10 +20,16 @@ import {
 } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Clock, Plus, Search, Trash2, Filter, ChevronUp, ChevronDown } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { getSchedules, deleteSchedule } from '@/services/databaseService';
 import { Schedule } from '@/types';
 import { useToast } from '@/hooks/use-toast';
-import { cn } from '@/lib/utils';
 
 const TIPO_LABELS: Record<string, string> = {
   'SEMANAL': 'Semanal',
@@ -40,6 +46,9 @@ export default function Horarios() {
   const [currentPage, setCurrentPage] = useState(1);
   const [sortColumn, setSortColumn] = useState<'numero' | 'descricao' | 'tipo' | 'desativado'>('numero');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [filterTipo, setFilterTipo] = useState<string>('todos');
+  const [filterDesativado, setFilterDesativado] = useState<string>('todos');
   const { toast } = useToast();
 
   useEffect(() => {
@@ -91,10 +100,17 @@ export default function Horarios() {
   };
 
   const filteredSchedules = schedules
-    .filter((s) =>
-      s.descricao.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.numero?.toLowerCase().includes(searchTerm.toLowerCase())
-    )
+    .filter((s) => {
+      const matchesSearch =
+        s.descricao.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        s.numero?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesTipo = filterTipo === 'todos' || s.tipo === filterTipo;
+      const matchesDesativado =
+        filterDesativado === 'todos' ||
+        (filterDesativado === 'ativo' && !s.desativado) ||
+        (filterDesativado === 'desativado' && s.desativado);
+      return matchesSearch && matchesTipo && matchesDesativado;
+    })
     .sort((a, b) => {
       let valueA = '', valueB = '';
       if (sortColumn === 'numero') {
@@ -143,6 +159,7 @@ export default function Horarios() {
               variant="outline" 
               size="icon" 
               className="h-8 w-8 border-muted-foreground/30"
+              onClick={() => setIsFilterOpen(true)}
             >
               <Filter className="w-4 h-4" />
             </Button>
@@ -319,6 +336,58 @@ export default function Horarios() {
           </div>
         </div>
       </div>
+
+      {/* Dialog de Filtros */}
+      <Dialog open={isFilterOpen} onOpenChange={setIsFilterOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Filtrar Horários</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Tipo de Horário</Label>
+              <Select value={filterTipo} onValueChange={setFilterTipo}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">Todos os tipos</SelectItem>
+                  <SelectItem value="SEMANAL">Semanal</SelectItem>
+                  <SelectItem value="CICLICO">Escala Cíclica</SelectItem>
+                  <SelectItem value="MENSAL">Escala Mensal</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <Select value={filterDesativado} onValueChange={setFilterDesativado}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">Todos</SelectItem>
+                  <SelectItem value="ativo">Apenas ativos</SelectItem>
+                  <SelectItem value="desativado">Apenas desativados</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setFilterTipo('todos');
+                  setFilterDesativado('todos');
+                }}
+              >
+                Limpar
+              </Button>
+              <Button onClick={() => setIsFilterOpen(false)}>
+                Aplicar
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }
