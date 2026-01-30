@@ -32,12 +32,28 @@ export const calcDiff = (start: string, end: string): number => {
 /**
  * Calcula uma linha completa do cartão ponto.
  * Prioridade de Extras: Feriado > Domingo > Sábado > Folga > Útil.
+ * 
+ * ALMOÇO LIVRE:
+ * Quando almocoLivre = true, o funcionário pode sair para almoço em qualquer horário.
+ * O sistema valida apenas:
+ * - Se cumpriu a carga diária total
+ * - Se teve intervalo mínimo de 1h para refeição (CLT)
  */
 export const calculateRow = (row: PointRow, cargaDiaria: number, tipoExtra: 'UTIL' | 'SABADO' | 'DOMINGO' | 'FERIADO' | 'FOLGA' = 'UTIL', extraConfig: ExtraConfig = defaultExtraConfig): CalculatedRow => {
   // Calcula tempo trabalhado em cada período
   const t1 = calcDiff(row.e1, row.s1);
   const t2 = calcDiff(row.e2, row.s2);
   const t3 = calcDiff(row.e3, row.s3);
+  
+  // ============= ALMOÇO LIVRE: Validação de Intervalo =============
+  // Intervalo entre período 1 (saída) e período 2 (entrada) = intervalo de almoço
+  const intervaloAlmoco = calcDiff(row.s1, row.e2);
+  const intervaloMinimo = row.intervaloMinimo ?? 60; // Padrão CLT: 1 hora
+  const almocoLivre = row.almocoLivre ?? false;
+  
+  // Gera alerta se intervalo menor que mínimo (só quando há intervalo detectado)
+  // Quando almocoLivre está ativo, valida apenas o intervalo mínimo
+  const alertaIntervalo = almocoLivre && intervaloAlmoco > 0 && intervaloAlmoco < intervaloMinimo;
   
   const totalTrabalhado = t1 + t2 + t3;
   const cargaMins = row.folga ? 0 : cargaDiaria;
@@ -92,7 +108,8 @@ export const calculateRow = (row: PointRow, cargaDiaria: number, tipoExtra: 'UTI
     faltas: toHHMM(faltas),
     ex50,
     ex70,
-    ex100
+    ex100,
+    alertaIntervalo,
   };
 };
 
