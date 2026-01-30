@@ -80,6 +80,12 @@ export default {
           absence: "hsl(var(--day-absence))",
           extra: "hsl(var(--day-extra))",
         },
+        olive: {
+          50: "hsl(var(--olive-50))",
+          400: "hsl(var(--olive-400))",
+          700: "hsl(var(--olive-700))",
+          900: "hsl(var(--olive-900))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

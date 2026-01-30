@@ -72,6 +72,12 @@
     --day-holiday: 0 84% 92%;
     --day-absence: 0 84% 60%;
     --day-extra: 142 76% 90%;
+    
+    /* Folga (olive) */
+    --olive-50: 80 60% 94%;
+    --olive-400: 80 45% 45%;
+    --olive-700: 80 45% 30%;
+    --olive-900: 80 50% 15%;
   }
 
   .dark {
