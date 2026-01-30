@@ -1,80 +1,355 @@
 
-Objetivo
-- Parar a confusão “Espelho não puxa corretamente” quando o dia é FOLGA (ex.: 01 e 02/01 do Ademir).
-- Garantir que o Espelho mostre claramente quando um dia é “Folga” (e opcionalmente qual “Tipo de Dia” da Escala Mensal foi aplicado), em vez de apenas “-”.
+# Plano: Persistir e Propagar Alterações do Cartão Ponto para Todo o Sistema
 
-O que está acontecendo (análise)
-1) O Cartão Ponto e o Espelho usam fontes diferentes de “como renderizar” um dia sem marcação:
-   - Cartão Ponto (src/pages/CartaoPonto.tsx) tem uma regra visual explícita: quando o dia é folga, ele imprime “Folga” dentro das células de horários (renderTimeCell retorna uma célula com texto “Folga” e fundo verde-oliva).
-   - Espelho (src/pages/relatorios/Espelho.tsx) NÃO tem essa regra visual. Ele renderiza as células assim:
-     - `{row.e1 || '-'}` (e similares)
-     - Se não há batida, aparece “-”, mesmo quando o dia é folga pela Escala Mensal.
-2) Isso faz parecer que o Espelho “não está puxando a escala”, mas na prática ele está:
-   - O Espelho chama `generateTimecard()` (src/services/timecardService.ts).
-   - `generateTimecard()` para horário mensal usa `getEscalaMensal()` e determina `isFolga` por `tipoDia?.is_folga` (e também `holiday` atualmente).
-   - Só que o Espelho não “imprime a palavra Folga” na UI, então folga vira “-”.
+## Problema Identificado
 
-Por que você tem razão sobre 01 e 02
-- Se 01 e 02 estão como Folga na Escala Mensal, então o correto é o Espelho evidenciar isso.
-- Hoje, ele pode estar “correto nos dados”, mas “ruim na apresentação”.
+Analisando o código, identifiquei que as alterações feitas no Cartão Ponto **não são persistidas e não propagam** para o resto do sistema por três razões:
 
-Mudanças propostas (o que vou implementar)
-A) Melhorar a UI do Espelho para exibir Folga claramente
-Arquivo: src/pages/relatorios/Espelho.tsx
+### 1. Estados Apenas em Memória (Sem Persistência)
 
-1) Adicionar uma função helper para renderizar célula de horário no Espelho:
-   - Se `row.folga === true`: mostrar “Folga” (em vez de “-”) nas colunas E1/S1/E2/S2/E3/S3.
-   - Se `row.holiday` e você quiser: pode mostrar “Feriado” (ou “Feriado: {descricao}”) — isso é opcional; o essencial é “Folga”.
-   - Caso contrário: manter `{hora || '-'}`.
+No `CartaoPonto.tsx`, os seguintes estados são apenas locais:
 
-2) Ajustar o estilo das linhas:
-   - Se `row.folga`: aplicar um background parecido com o Cartão Ponto (ex.: verde-oliva suave) para bater o visual e reduzir confusão.
-   - Manter diferenciação de domingo/feriado como já existe, mas dar prioridade visual para folga (porque folga é o “estado do dia” na escala).
+```typescript
+const [manualEdits, setManualEdits] = useState<ManualEdit[]>([]);       // Edições manuais de horários
+const [justificativas, setJustificativas] = useState<Justificativa[]>([]); // Justificativas por dia
+const [flagOverrides, setFlagOverrides] = useState<FlagOverride[]>([]);   // Overrides de flags
+```
 
-Resultado esperado:
-- No Espelho, 01 e 02/01 do Ademir vão aparecer claramente como “Folga” (não só “-”).
-- Visualmente fica alinhado com o Cartão Ponto.
+Esses dados são perdidos ao recarregar a página porque não são salvos no localStorage.
 
-B) (Opcional, mas recomendado) Mostrar o “Tipo de Dia” no Espelho
-Arquivo: src/pages/relatorios/Espelho.tsx
+### 2. Botão "Salvar" Não Faz Nada
 
-1) Inserir uma coluna “Tipo” (ou “Escala”) na tabela:
-   - Mostrar `row.tipoDia?.sigla` quando existir (para mensal) — ex.: “F” ou “D”.
-   - Isso explica rapidamente se o dia veio da escala mensal, sem o usuário precisar inferir por marcações.
+O botão Salvar na linha 598-600 não tem função onClick:
 
-2) Export CSV:
-   - Atualizar `handleExportCSV()` para incluir `tipoDia`/`tipoExtra` (se você usa esse CSV para conferência).
+```typescript
+<Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3">
+  <Save className="w-4 h-4" />
+</Button>
+```
 
-C) Verificações rápidas para garantir que não há “leitura errada”
-Sem mudar regra de negócio (apenas confirmar):
-1) Confirmar no Espelho que o filtro está em:
-   - Funcionário: Ademir
-   - Mês/Ano: 01/2026
-2) Confirmar no timecardService que para mensal:
-   - `tipoId` vem de `escalaMensal.dias[index]`
-   - `tipoDia` é encontrado em `monthlyConfig.tipos_dia`
-3) Se em algum ambiente existir o caso “dia deveria ser folga mas row.folga vem false”:
-   - Aí o problema seria dado (ID de tipoDia não batendo), e eu ajusto no seed/garantias para manter consistência.
-   - Mas pelo código atual, o sintoma mais consistente com o que você descreve é “UI do Espelho não mostra Folga, só ‘-’”.
+### 3. Espelho Não Considera Edições Manuais
 
-Arquivos envolvidos
-- src/pages/relatorios/Espelho.tsx (principal: renderização e/ou nova coluna)
-- (Opcional) src/services/exportService.ts ou ajuste no export no próprio Espelho.tsx (se formos incluir “Tipo” no CSV)
+O `timecardService.ts` e o `Espelho.tsx` leem apenas os dados do banco (`getPunchesByEmployee`), sem considerar as edições manuais feitas no Cartão Ponto.
 
-Critérios de aceite (como você valida)
-1) Abrir Espelho de Ponto → selecionar Ademir → Janeiro/2026
-2) Verificar dias 01 e 02:
-   - Colunas E1/S1/E2/S2: devem exibir “Folga” (e não “-”)
-   - Linha com destaque visual de folga
-3) Verificar um dia de trabalho (ex.: 03/01):
-   - Deve mostrar os horários normalmente (08:00, 12:00, 13:00, 17:48 etc.)
-4) (Se adicionarmos coluna Tipo):
-   - 01 e 02 devem mostrar “F”
-   - 03-08 devem mostrar “D”
+## Solução Proposta
 
-Riscos e cuidados
-- O Espelho é um relatório “oficial”; a mudança proposta é somente de apresentação (trocar “-” por “Folga” em dias de folga) e não altera cálculos.
-- Não mexeremos na lógica central do timecardService a menos que seja detectado que `row.folga` está vindo errado (o que seria um problema de dados/IDs).
+### Parte A: Criar Persistência no databaseService.ts
 
-Próximo passo
-- Implementar A (e opcionalmente B) e validar visualmente no Espelho de Ponto do Ademir em 01/2026, comparando com o Cartão Ponto (sua imagem).
+Adicionar novas chaves no LocalStorage e funções CRUD:
+
+| Nova Chave | Finalidade |
+|------------|------------|
+| `pontoweb_manual_edits` | Edições manuais de horários |
+| `pontoweb_flag_overrides` | Overrides de flags (Folga, Almoço Livre, etc.) |
+| `pontoweb_day_justificativas` | Justificativas por dia (Atestado, Férias, etc.) |
+
+Funções a criar:
+
+- `saveManualEdits(employeeId, year, month, edits)`
+- `getManualEdits(employeeId, year, month)`
+- `saveFlagOverrides(employeeId, year, month, overrides)`
+- `getFlagOverrides(employeeId, year, month)`
+- `saveDayJustificativas(employeeId, year, month, justificativas)`
+- `getDayJustificativas(employeeId, year, month)`
+
+### Parte B: Atualizar CartaoPonto.tsx
+
+1. **Carregar dados persistidos no useEffect**:
+   - Ao selecionar funcionário/mês, carregar `manualEdits`, `flagOverrides` e `justificativas` do localStorage
+
+2. **Implementar função handleSave()**:
+   - Salvar os três estados no localStorage
+   - Mostrar toast de confirmação
+   - Criar AuditLog para rastreabilidade
+
+3. **Auto-save opcional**:
+   - Salvar automaticamente a cada alteração (debounced)
+
+### Parte C: Atualizar timecardService.ts
+
+Modificar `generateTimecard()` para considerar edições manuais:
+
+```typescript
+export const generateTimecard = (
+  employeeId: string,
+  year: number,
+  month: number,
+  options?: {
+    includeManualEdits?: boolean; // default: true
+    includeFlagOverrides?: boolean; // default: true
+  }
+): TimecardResult | null => {
+  // ...
+  const manualEdits = getManualEdits(employeeId, year, month);
+  const flagOverrides = getFlagOverrides(employeeId, year, month);
+  
+  // Aplicar edições manuais aos horários
+  // Aplicar overrides de flags
+};
+```
+
+### Parte D: Espelho e Relatórios
+
+O Espelho já usa `generateTimecard()`, então automaticamente receberá as edições manuais após a Parte C ser implementada.
+
+## Arquivos a Modificar
+
+| Arquivo | Alteração |
+|---------|-----------|
+| `src/services/databaseService.ts` | Adicionar CRUD para manualEdits, flagOverrides, justificativas |
+| `src/pages/CartaoPonto.tsx` | Carregar/salvar estados, implementar handleSave() |
+| `src/services/timecardService.ts` | Aplicar edições manuais e overrides no cálculo |
+| `src/types/index.ts` | Adicionar tipos para persistência de edições |
+
+## Fluxo Após Implementação
+
+```text
+Usuário edita horário no Cartão Ponto
+           ↓
+Estado local é atualizado (para UI imediata)
+           ↓
+Clica em "Salvar" (ou auto-save)
+           ↓
+databaseService salva no localStorage
+           ↓
+timecardService lê as edições ao gerar dados
+           ↓
+Espelho/Resumo/Extras mostram dados corretos
+```
+
+## Detalhamento Técnico
+
+### Novos Tipos (types/index.ts)
+
+```typescript
+// Edição manual de horário persistida
+export interface PersistedManualEdit {
+  dateObj: string;
+  field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3';
+  value: string;
+  editedAt: string; // timestamp da edição
+  editedBy?: string; // ID do usuário que editou
+}
+
+// Override de flag persistido
+export interface PersistedFlagOverride {
+  dateObj: string;
+  field: 'almocoLivre' | 'compensado' | 'neutro' | 'isFolga' | 'refeicao';
+  value: boolean;
+  editedAt: string;
+}
+
+// Justificativa por dia persistida
+export interface PersistedDayJustificativa {
+  dateObj: string;
+  tipo: 'FOLGA' | 'AFASTAMENTO' | 'ATESTADO' | 'FERIAS' | 'LICENCA';
+  observacao?: string;
+  createdAt: string;
+}
+
+// Container para todas as edições de um período
+export interface TimecardEdits {
+  employee_id: string;
+  year: number;
+  month: number;
+  manualEdits: PersistedManualEdit[];
+  flagOverrides: PersistedFlagOverride[];
+  justificativas: PersistedDayJustificativa[];
+  updatedAt: string;
+}
+```
+
+### Novas Funções (databaseService.ts)
+
+```typescript
+const STORAGE_KEYS = {
+  // ... existentes ...
+  TIMECARD_EDITS: 'pontoweb_timecard_edits',
+};
+
+// Obtém as edições de um período
+export const getTimecardEdits = (
+  employeeId: string, 
+  year: number, 
+  month: number
+): TimecardEdits | null => {
+  const allEdits = getStorage<TimecardEdits>(STORAGE_KEYS.TIMECARD_EDITS);
+  return allEdits.find(e => 
+    e.employee_id === employeeId && 
+    e.year === year && 
+    e.month === month
+  ) || null;
+};
+
+// Salva as edições de um período
+export const saveTimecardEdits = (edits: TimecardEdits): void => {
+  const allEdits = getStorage<TimecardEdits>(STORAGE_KEYS.TIMECARD_EDITS);
+  const index = allEdits.findIndex(e => 
+    e.employee_id === edits.employee_id && 
+    e.year === edits.year && 
+    e.month === edits.month
+  );
+  
+  if (index >= 0) {
+    allEdits[index] = { ...edits, updatedAt: new Date().toISOString() };
+  } else {
+    allEdits.push({ ...edits, updatedAt: new Date().toISOString() });
+  }
+  
+  setStorage(STORAGE_KEYS.TIMECARD_EDITS, allEdits);
+  
+  // Criar log de auditoria
+  createAuditLog({
+    entity_type: 'TIMECARD_EDIT',
+    entity_id: `${edits.employee_id}_${edits.year}_${edits.month}`,
+    action: index >= 0 ? 'UPDATE' : 'CREATE',
+    details: `Editado cartão ponto: ${edits.manualEdits.length} horários, ${edits.flagOverrides.length} flags`,
+    user_id: 'system',
+  });
+};
+```
+
+### Modificações no CartaoPonto.tsx
+
+```typescript
+// Carregar edições persistidas ao mudar funcionário/mês
+useEffect(() => {
+  if (selectedEmployeeId) {
+    const edits = getTimecardEdits(
+      selectedEmployeeId, 
+      currentDate.getFullYear(), 
+      currentDate.getMonth() + 1
+    );
+    
+    if (edits) {
+      setManualEdits(edits.manualEdits.map(e => ({
+        dateObj: e.dateObj,
+        field: e.field,
+        value: e.value,
+        isManual: true
+      })));
+      setFlagOverrides(edits.flagOverrides.map(o => ({
+        dateObj: o.dateObj,
+        field: o.field,
+        value: o.value
+      })));
+      setJustificativas(edits.justificativas.map(j => ({
+        dateObj: j.dateObj,
+        tipo: j.tipo,
+        observacao: j.observacao
+      })));
+    } else {
+      setManualEdits([]);
+      setFlagOverrides([]);
+      setJustificativas([]);
+    }
+  }
+}, [selectedEmployeeId, currentMonth]);
+
+// Função handleSave
+const handleSave = () => {
+  if (!selectedEmployeeId) return;
+  
+  saveTimecardEdits({
+    employee_id: selectedEmployeeId,
+    year: currentDate.getFullYear(),
+    month: currentDate.getMonth() + 1,
+    manualEdits: manualEdits.map(e => ({
+      dateObj: e.dateObj,
+      field: e.field,
+      value: e.value,
+      editedAt: new Date().toISOString()
+    })),
+    flagOverrides: flagOverrides.map(o => ({
+      dateObj: o.dateObj,
+      field: o.field,
+      value: o.value,
+      editedAt: new Date().toISOString()
+    })),
+    justificativas: justificativas.map(j => ({
+      dateObj: j.dateObj,
+      tipo: j.tipo,
+      observacao: j.observacao,
+      createdAt: new Date().toISOString()
+    })),
+    updatedAt: new Date().toISOString()
+  });
+  
+  toast({
+    title: 'Salvo com sucesso',
+    description: 'As alterações do cartão ponto foram persistidas.',
+  });
+};
+
+// Conectar ao botão
+<Button onClick={handleSave} variant="default" size="sm">
+  <Save className="w-4 h-4" />
+</Button>
+```
+
+### Modificações no timecardService.ts
+
+```typescript
+import { getTimecardEdits } from './databaseService';
+
+export const generateTimecard = (
+  employeeId: string,
+  year: number,
+  month: number
+): TimecardResult | null => {
+  // ... código existente ...
+  
+  // Carregar edições manuais
+  const timecardEdits = getTimecardEdits(employeeId, year, month);
+  
+  // Aplicar edições nas linhas
+  rows = rows.map(row => {
+    let modifiedRow = { ...row };
+    
+    // Aplicar edições de horário
+    if (timecardEdits?.manualEdits) {
+      timecardEdits.manualEdits.forEach(edit => {
+        if (edit.dateObj === row.dateObj) {
+          modifiedRow[edit.field] = edit.value;
+        }
+      });
+    }
+    
+    // Aplicar overrides de flags
+    if (timecardEdits?.flagOverrides) {
+      timecardEdits.flagOverrides.forEach(override => {
+        if (override.dateObj === row.dateObj) {
+          if (override.field === 'isFolga') {
+            modifiedRow.folga = override.value;
+          }
+          // ... outros campos
+        }
+      });
+    }
+    
+    // Recalcular com os novos valores
+    const recalculated = calculateRow(modifiedRow, modifiedRow.cargaDiaria, modifiedRow.tipoExtra);
+    
+    return { ...modifiedRow, ...recalculated };
+  });
+  
+  // Recalcular resumo
+  const summary = calculateMonthSummary(rows);
+  
+  return { employee, schedule, year, month, rows, summary, horasExtrasConfig };
+};
+```
+
+## Critérios de Aceite
+
+1. Editar um horário no Cartão Ponto e clicar em Salvar
+2. Recarregar a página: a edição deve persistir
+3. Abrir o Espelho de Ponto: deve mostrar o horário editado
+4. Marcar uma folga que era dia de trabalho: deve refletir no Espelho
+5. Adicionar justificativa (Atestado): deve aparecer em ambas as telas
+
+## Riscos e Cuidados
+
+- **Auditoria**: Todas as edições manuais serão rastreadas no AuditLog
+- **Conflitos**: Se o mesmo dia tiver punch automático e edição manual, a edição manual prevalece
+- **Consistência**: O `calculateRow` será chamado novamente após aplicar edições para garantir cálculos corretos
