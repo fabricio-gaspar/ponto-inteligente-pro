@@ -40,6 +40,7 @@ import {
   getScheduleById,
   getEscalaMensal,
   getAssinatura,
+  getCompanyById,
   createAssinatura,
   getTimecardEdits,
   saveTimecardEdits,
@@ -48,6 +49,7 @@ import { Employee, Punch, Holiday, CalculatedRow, isScheduleWeekConfig, isSchedu
 import { calculateRow, calculateSummary, toMins } from '@/services/calculationEngine';
 import { exportEspelhoCSV } from '@/services/exportService';
 import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
+import { FuncionarioInfoCard } from '@/components/ponto/FuncionarioInfoCard';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
@@ -832,6 +834,24 @@ export default function CartaoPonto() {
                 ))}
               </SelectContent>
             </Select>
+            
+            {/* Ícone com HoverCard de informações do funcionário */}
+            {selectedEmployee && (
+              <FuncionarioInfoCard
+                employee={selectedEmployee}
+                schedule={getScheduleById(selectedEmployee.horario_id)}
+                companyName={getCompanyById(selectedEmployee.empresa_id)?.nome}
+              >
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="h-8 w-8 p-0 border-primary/30 hover:bg-primary/10"
+                  title="Ver informações do funcionário"
+                >
+                  <Users className="w-4 h-4 text-primary" />
+                </Button>
+              </FuncionarioInfoCard>
+            )}
           </div>
 
           {/* Navigation and Actions */}
@@ -847,9 +867,6 @@ export default function CartaoPonto() {
             </Button>
             <Button variant="outline" size="sm" className="h-8 w-8 p-0">
               <Grid3X3 className="w-4 h-4" />
-            </Button>
-            <Button variant="outline" size="sm" className="h-8 w-8 p-0">
-              <Users className="w-4 h-4" />
             </Button>
             <Button variant="default" size="sm" className="h-8 px-3 text-xs">
               Atualizar
