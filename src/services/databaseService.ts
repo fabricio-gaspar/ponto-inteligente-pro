@@ -1,4 +1,4 @@
-import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, AuditLog, AssinaturaEspelho, isScheduleMonthlyConfig, TipoDia, ScheduleMonthlyConfig } from '../types';
+import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, AuditLog, AssinaturaEspelho, isScheduleMonthlyConfig, TipoDia, ScheduleMonthlyConfig, TimecardEdits } from '../types';
 import { generatePunchHash, defaultExtraConfig } from './calculationEngine';
 
 // Simulação de banco de dados com LocalStorage
@@ -12,6 +12,7 @@ const STORAGE_KEYS = {
   ESCALAS_MENSAIS: 'pontoweb_escalas_mensais',
   AUDIT_LOGS: 'pontoweb_audit_logs',
   ASSINATURAS: 'pontoweb_assinaturas',
+  TIMECARD_EDITS: 'pontoweb_timecard_edits',
 };
 
 // Helpers
@@ -566,6 +567,86 @@ export const lockPunchesForPeriod = (
   });
   
   return locked;
+};
+
+// ============= TIMECARD EDITS (Persistência de Edições Manuais) =============
+
+/**
+ * Obtém as edições manuais de um cartão ponto específico
+ */
+export const getTimecardEdits = (
+  employeeId: string,
+  year: number,
+  month: number
+): TimecardEdits | null => {
+  const allEdits = getStorage<TimecardEdits>(STORAGE_KEYS.TIMECARD_EDITS);
+  return allEdits.find(e => 
+    e.employee_id === employeeId && 
+    e.year === year && 
+    e.month === month
+  ) || null;
+};
+
+/**
+ * Salva as edições manuais de um cartão ponto
+ * Propaga automaticamente para timecardService e relatórios
+ */
+export const saveTimecardEdits = (edits: TimecardEdits): void => {
+  const allEdits = getStorage<TimecardEdits>(STORAGE_KEYS.TIMECARD_EDITS);
+  const index = allEdits.findIndex(e => 
+    e.employee_id === edits.employee_id && 
+    e.year === edits.year && 
+    e.month === edits.month
+  );
+  
+  const updatedEdits = { ...edits, updatedAt: new Date().toISOString() };
+  
+  if (index >= 0) {
+    allEdits[index] = updatedEdits;
+  } else {
+    allEdits.push(updatedEdits);
+  }
+  
+  setStorage(STORAGE_KEYS.TIMECARD_EDITS, allEdits);
+  
+  // Criar log de auditoria
+  createAuditLog({
+    action: index >= 0 ? 'UPDATE_TIMECARD_EDIT' : 'CREATE_TIMECARD_EDIT',
+    entity_type: 'timecard_edit',
+    entity_id: `${edits.employee_id}_${edits.year}_${edits.month}`,
+    details: { 
+      manualEditsCount: edits.manualEdits.length,
+      flagOverridesCount: edits.flagOverrides.length,
+      justificativasCount: edits.justificativas.length,
+    },
+  });
+};
+
+/**
+ * Remove todas as edições manuais de um cartão ponto
+ */
+export const deleteTimecardEdits = (
+  employeeId: string,
+  year: number,
+  month: number
+): boolean => {
+  const allEdits = getStorage<TimecardEdits>(STORAGE_KEYS.TIMECARD_EDITS);
+  const filtered = allEdits.filter(e => 
+    !(e.employee_id === employeeId && e.year === year && e.month === month)
+  );
+  
+  if (filtered.length === allEdits.length) return false;
+  
+  setStorage(STORAGE_KEYS.TIMECARD_EDITS, filtered);
+  
+  createAuditLog({
+    action: 'DELETE_TIMECARD_EDIT',
+    entity_type: 'timecard_edit',
+    entity_id: `${employeeId}_${year}_${month}`,
+    details: {},
+  });
+  
+  return true;
 };
 
 // ============= ASSINATURAS DIGITAIS =============

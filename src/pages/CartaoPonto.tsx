@@ -40,8 +40,10 @@ import {
   getEscalaMensal,
   getAssinatura,
   createAssinatura,
+  getTimecardEdits,
+  saveTimecardEdits,
 } from '@/services/databaseService';
-import { Employee, Punch, Holiday, CalculatedRow, isScheduleWeekConfig, isScheduleMonthlyConfig } from '@/types';
+import { Employee, Punch, Holiday, CalculatedRow, isScheduleWeekConfig, isScheduleMonthlyConfig, TimecardEdits } from '@/types';
 import { calculateRow, calculateSummary, toMins } from '@/services/calculationEngine';
 import { exportEspelhoCSV } from '@/services/exportService';
 import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
@@ -182,6 +184,7 @@ export default function CartaoPonto() {
     setHolidays(getHolidays(currentDate.getFullYear()));
   }, []);
 
+  // Carregar punches e assinatura
   useEffect(() => {
     if (selectedEmployeeId) {
       const monthPunches = getPunchesByEmployee(
@@ -198,6 +201,37 @@ export default function CartaoPonto() {
         currentDate.getMonth() + 1
       );
       setAssinaturaExistente(assinatura ? { hash: assinatura.hash, timestamp: assinatura.timestamp } : null);
+      
+      // Carregar edições manuais persistidas
+      const edits = getTimecardEdits(
+        selectedEmployeeId,
+        currentDate.getFullYear(),
+        currentDate.getMonth() + 1
+      );
+      
+      if (edits) {
+        setManualEdits(edits.manualEdits.map(e => ({
+          dateObj: e.dateObj,
+          field: e.field,
+          value: e.value,
+          isManual: true
+        })));
+        setFlagOverrides(edits.flagOverrides.map(o => ({
+          dateObj: o.dateObj,
+          field: o.field,
+          value: o.value
+        })));
+        setJustificativas(edits.justificativas.map(j => ({
+          dateObj: j.dateObj,
+          tipo: j.tipo as JustificativaTipo,
+          observacao: j.observacao
+        })));
+      } else {
+        // Limpar estados se não há edições salvas
+        setManualEdits([]);
+        setFlagOverrides([]);
+        setJustificativas([]);
+      }
     }
   }, [selectedEmployeeId, currentMonth]);
 
@@ -377,6 +411,50 @@ export default function CartaoPonto() {
     if (currentIndex < employees.length - 1) {
       setSelectedEmployeeId(employees[currentIndex + 1].id);
     }
+  };
+
+  // Função para salvar todas as edições no localStorage
+  const handleSave = () => {
+    if (!selectedEmployeeId) {
+      toast({
+        title: 'Erro',
+        description: 'Selecione um funcionário primeiro.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    
+    const editsToSave: TimecardEdits = {
+      employee_id: selectedEmployeeId,
+      year: currentDate.getFullYear(),
+      month: currentDate.getMonth() + 1,
+      manualEdits: manualEdits.map(e => ({
+        dateObj: e.dateObj,
+        field: e.field,
+        value: e.value,
+        editedAt: new Date().toISOString(),
+      })),
+      flagOverrides: flagOverrides.map(o => ({
+        dateObj: o.dateObj,
+        field: o.field,
+        value: o.value,
+        editedAt: new Date().toISOString(),
+      })),
+      justificativas: justificativas.map(j => ({
+        dateObj: j.dateObj,
+        tipo: j.tipo,
+        observacao: j.observacao,
+        createdAt: new Date().toISOString(),
+      })),
+      updatedAt: new Date().toISOString(),
+    };
+    
+    saveTimecardEdits(editsToSave);
+    
+    toast({
+      title: 'Salvo com sucesso',
+      description: 'As alterações do cartão ponto foram persistidas e propagarão para os relatórios.',
+    });
   };
 
   const handleExportCSV = () => {
@@ -595,7 +673,13 @@ export default function CartaoPonto() {
             </h1>
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3">
+            <Button 
+              variant="default" 
+              size="sm" 
+              className="bg-primary hover:bg-primary/90 h-8 px-3"
+              onClick={handleSave}
+              title="Salvar alterações"
+            >
               <Save className="w-4 h-4" />
             </Button>
             <Button variant="outline" size="sm" className="h-8 px-3">
