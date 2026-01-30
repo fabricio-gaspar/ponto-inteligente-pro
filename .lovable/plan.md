@@ -1,272 +1,265 @@
 
-# Auditoria Completa: Botões, Ícones e Ações do Sistema
+# Plano: Implementar Lógica de Almoço Livre no Cálculo
 
-## Resumo da Análise
+## Situação Atual
 
-Após analisar todos os arquivos do sistema minuciosamente, identifiquei **botões que funcionam corretamente** e **botões/ações que estão desativados ou sem funcionalidade**.
+### O que está implementado:
+| Componente | Status | Detalhes |
+|------------|--------|----------|
+| Configuração (HorarioForm) | Funcionando | Flag `almoco_livre` por dia |
+| Persistência (types) | Funcionando | `ScheduleDayConfig.almoco_livre` |
+| Leitura (CartaoPonto) | Funcionando | Extraída do horário/escala |
+| Exibição (UI) | Funcionando | Checkbox com override |
+| **Cálculo (calculationEngine)** | **NÃO IMPLEMENTADO** | Flag não é usada |
 
----
+### Problema identificado:
 
-## BOTÕES E AÇÕES FUNCIONANDO CORRETAMENTE
+O `calculationEngine.calculateRow()` atualmente:
+1. Calcula `t1`, `t2`, `t3` (tempo de cada período)
+2. Soma `totalTrabalhado = t1 + t2 + t3`
+3. Compara com `cargaDiaria` para determinar normais/extras/faltas
 
-### 1. Cartão Ponto (`CartaoPonto.tsx`)
-| Elemento | Status | Observação |
-|----------|--------|------------|
-| Botão Salvar (Save) | ATIVO | Implementado com `handleSave()` |
-| Navegação funcionário (setas) | ATIVO | `goToPreviousEmployee()` / `goToNextEmployee()` |
-| Seleção de funcionário | ATIVO | Select funcional |
-| Edição de horários | ATIVO | Dialogs e células editáveis |
-| Checkboxes de flags | ATIVO | `setFlagOverride()` |
-| Menu de contexto (justificativas) | ATIVO | `addJustificativa()` |
-| Exportar CSV | ATIVO | `handleExportCSV()` |
-| Assinatura digital | ATIVO | `handleSign()` |
+**Não considera a flag `almocoLivre` para flexibilizar o intervalo.**
 
-### 2. Espelho de Ponto (`Espelho.tsx`)
-| Elemento | Status | Observação |
-|----------|--------|------------|
-| Botão Imprimir | ATIVO | `window.print()` |
-| Botão Exportar CSV | ATIVO | `handleExportCSV()` |
-| Botão Assinar | ATIVO | `handleSign()` |
-| Filtros (funcionário/mês/ano) | ATIVO | States controlados |
+## O que "Almoço Livre" deve fazer
 
-### 3. Funcionários (`Funcionarios.tsx`)
-| Elemento | Status | Observação |
-|----------|--------|------------|
-| Novo Funcionário | ATIVO | `navigate('/cadastros/funcionarios/novo')` |
-| Editar (Pencil) | ATIVO | `navigate(/cadastros/funcionarios/${emp.id})` |
-| Excluir (Trash2) | ATIVO | `handleDelete(id)` com confirmação |
-| Importar Funcionários | ATIVO | `handleImportFuncionarios()` |
+Quando `almocoLivre = true`:
+- O funcionário pode sair para almoço em qualquer horário
+- Não é obrigado a cumprir o intervalo fixo configurado (ex: 12:00-13:00)
+- O sistema deve validar apenas:
+  - Se cumpriu a carga diária total
+  - Se teve intervalo mínimo de 1h para refeição (CLT)
+- Não deve gerar alerta/falta por horário de almoço diferente
 
-### 4. Empresas (`Empresas.tsx`)
-| Elemento | Status | Observação |
-|----------|--------|------------|
-| Nova Empresa | ATIVO | `navigate('/cadastros/empresas/nova')` |
-| Editar (Pencil) | ATIVO | `navigate(/cadastros/empresas/${company.id})` |
+Quando `almocoLivre = false`:
+- O funcionário deve cumprir o intervalo exato configurado
+- Pode gerar alertas se saiu/voltou fora do tolerância
 
-### 5. Horários (`Horarios.tsx`)
-| Elemento | Status | Observação |
-|----------|--------|------------|
-| Novo Horário | ATIVO | `navigate('/cadastros/horarios/novo')` |
-| Excluir selecionados | ATIVO | `handleDeleteSelected()` |
-| Ordenação | ATIVO | `handleSort()` |
-| Paginação | ATIVO | Todas as 4 direções funcionando |
+## Solução Proposta
 
-### 6. Departamentos e Funções
-| Elemento | Status | Observação |
-|----------|--------|------------|
-| Adicionar | ATIVO | `handleNew()` |
-| Editar (duplo clique) | ATIVO | `handleEdit()` |
-| Excluir | ATIVO | `handleDelete()` |
-| Salvar formulário | ATIVO | `handleSave()` |
-| Cancelar | ATIVO | `handleCancel()` |
+### Parte A: Estender a interface `PointRow` e `calculateRow()`
 
-### 7. Escala Mensal (`EscalaMensal.tsx`)
-| Elemento | Status | Observação |
-|----------|--------|------------|
-| Adicionar Tipo de Dia | ATIVO | `handleAddTipoDia()` |
-| Editar Tipo de Dia | ATIVO | `handleEditTipoDia()` |
-| Excluir Tipo de Dia | ATIVO | `handleDeleteTipoDia()` |
-| Pincel de pintura | ATIVO | Drag-to-paint funcional |
-| Seleção múltipla (Ctrl+Click) | ATIVO | `handleCellCtrlClick()` |
+Adicionar flag `almocoLivre` ao fluxo de cálculo:
 
-### 8. Configuração de Extras (`ExtrasConfig.tsx`)
-| Elemento | Status | Observação |
-|----------|--------|------------|
-| Salvar Configuração | ATIVO | `handleSave()` |
-| Selects de coluna | ATIVO | `handleColunaChange()` |
-
----
-
-## BOTÕES E AÇÕES DESATIVADOS/SEM FUNCIONALIDADE
-
-### 1. Empresas (`Empresas.tsx`) - Linha 128
 ```typescript
-<Button variant="ghost" size="icon" disabled>
-  <Trash2 className="w-4 h-4 text-muted-foreground" />
-</Button>
+// types/index.ts
+export interface PointRow {
+  // ... campos existentes ...
+  almocoLivre?: boolean;  // Nova flag
+  intervaloMinimo?: number; // Em minutos (padrão: 60)
+}
 ```
-**Problema**: Botão de excluir empresa está explicitamente `disabled` sem handler.
 
-### 2. Feriados (`Feriados.tsx`) - Linhas 216-224
-```typescript
-<Button variant="ghost" size="icon">
-  <Pencil className="w-4 h-4" />
-</Button>
-<Button variant="ghost" size="icon">
-  <Trash2 className="w-4 h-4 text-destructive" />
-</Button>
-```
-**Problema**: Botões de editar e excluir feriados NÃO têm `onClick` handlers.
+### Parte B: Modificar `calculateRow()` para usar `almocoLivre`
 
-### 3. Abonos (`Abonos.tsx`) - Linha 142
 ```typescript
-<Button>Salvar</Button>
-```
-**Problema**: Botão Salvar no dialog de novo abono NÃO tem `onClick`. Os dados NÃO são persistidos.
-
-### 4. Justificativas (`Justificativas.tsx`) - Linha 219
-```typescript
-<Button>Salvar</Button>
-```
-**Problema**: Botão Salvar no dialog de nova justificativa NÃO tem `onClick`. Os dados NÃO são persistidos.
-
-### 5. Batidas (`Batidas.tsx`) - Linhas 151-155
-```typescript
-<Button variant="outline">
-  <Download className="w-4 h-4 mr-2" />
-  Exportar
-</Button>
-```
-**Problema**: Botão de exportar NÃO tem `onClick`.
-
-### 6. Relatório Resumo (`Resumo.tsx`) - Linha 127
-```typescript
-<Button variant="outline" onClick={handleExport}>
-```
-onde `handleExport` contém apenas:
-```typescript
-const handleExport = () => {
-  // TODO: Implementar exportação Excel
-  console.log('Exportando resumo...');
+// calculationEngine.ts
+export const calculateRow = (
+  row: PointRow, 
+  cargaDiaria: number, 
+  tipoExtra: 'UTIL' | 'SABADO' | 'DOMINGO' | 'FERIADO' | 'FOLGA' = 'UTIL',
+  extraConfig: ExtraConfig = defaultExtraConfig,
+  options?: { almocoLivre?: boolean; intervaloMinimo?: number }
+): CalculatedRow => {
+  const almocoLivre = options?.almocoLivre ?? row.almocoLivre ?? false;
+  const intervaloMinimo = options?.intervaloMinimo ?? 60; // 1h CLT
+  
+  // Calcula tempo trabalhado em cada período
+  const t1 = calcDiff(row.e1, row.s1);
+  const t2 = calcDiff(row.e2, row.s2);
+  const t3 = calcDiff(row.e3, row.s3);
+  
+  // Calcula intervalo entre períodos
+  const intervaloAlmoco = calcDiff(row.s1, row.e2);
+  
+  const totalTrabalhado = t1 + t2 + t3;
+  const cargaMins = row.folga ? 0 : cargaDiaria;
+  
+  let normais = 0;
+  let extras = 0;
+  let faltas = 0;
+  let alertaAlmoco = false;
+  
+  // Se almoço livre está ativo
+  if (almocoLivre) {
+    // Apenas valida intervalo mínimo (CLT)
+    if (intervaloAlmoco > 0 && intervaloAlmoco < intervaloMinimo) {
+      alertaAlmoco = true; // Intervalo menor que 1h
+    }
+    // Calcula normalmente baseado no total trabalhado
+    // (não importa quando foi o almoço)
+  }
+  
+  // ... resto do cálculo igual ...
 };
 ```
-**Problema**: Exportação não implementada (apenas log).
 
-### 7. Relatório Extras (`Extras.tsx`) - Linha 117
+### Parte C: Propagar flag do Horário para o Cálculo
+
+No `CartaoPonto.tsx` e `timecardService.ts`, passar a flag ao chamar `calculateRow()`:
+
 ```typescript
-<Button variant="outline">
-  <Download className="w-4 h-4 mr-2" />
-  Exportar
-</Button>
-```
-**Problema**: Botão Exportar NÃO tem `onClick`.
+// timecardService.ts - generateWeeklyScheduleRows
+const diaConfig = schedule.config.dias?.find(d => d.dia === weekday);
+const almocoLivre = diaConfig?.almoco_livre ?? false;
 
-### 8. Configuração REP (`RepConfig.tsx`) - Linha 21
+const calculated = calculateRow(
+  row, 
+  cargaDiaria, 
+  tipoExtra,
+  defaultExtraConfig,
+  { almocoLivre }
+);
+```
+
+### Parte D: Exibir alerta visual quando intervalo < 1h
+
+No `CartaoPonto.tsx`, adicionar indicador visual:
+
 ```typescript
-<Button>
-  <Save className="w-4 h-4 mr-2" />
-  Salvar
-</Button>
+{row.alertaAlmoco && (
+  <AlertCircle className="w-3 h-3 text-amber-500" title="Intervalo menor que 1h" />
+)}
 ```
-**Problema**: Botão Salvar NÃO tem `onClick`. Configurações REP-P NÃO são persistidas.
-
-### 9. Auditoria IA (`Auditoria.tsx`) - Linha 18
-```typescript
-<Button>
-  <Play className="w-4 h-4 mr-2" />
-  Executar Auditoria
-</Button>
-```
-**Problema**: Botão "Executar Auditoria" NÃO tem `onClick`.
-
-### 10. Integrações (`Integracoes.tsx`) - Linhas 70-77
-```typescript
-<Button variant="outline" size="sm">
-  <Plug className="w-4 h-4 mr-2" />
-  {int.status === 'conectado' ? 'Gerenciar' : 'Configurar'}
-</Button>
-<Button variant="ghost" size="sm">
-  <ExternalLink className="w-4 h-4 mr-2" />
-  Documentação
-</Button>
-```
-**Problema**: Ambos os botões (Configurar/Gerenciar e Documentação) NÃO têm `onClick`.
-
-### 11. Horários (`Horarios.tsx`) - Linha 146
-```typescript
-<Button variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30">
-  <Filter className="w-4 h-4" />
-</Button>
-```
-**Problema**: Botão de Filtro avançado NÃO tem `onClick`.
-
----
-
-## Plano de Correção
-
-### Etapa 1: Correções Críticas (Botões de Salvar)
-
-**1.1 Abonos.tsx**
-- Implementar `handleSaveAbono()` que persiste no localStorage
-- Conectar ao botão Salvar
-
-**1.2 Justificativas.tsx**
-- Implementar `handleSaveJustificativa()` que persiste no localStorage
-- Conectar ao botão Salvar
-
-**1.3 RepConfig.tsx**
-- Criar `handleSaveConfig()` que persiste configurações REP-P no localStorage
-- Conectar ao botão Salvar
-
-### Etapa 2: Correções de CRUD
-
-**2.1 Feriados.tsx**
-- Implementar `handleEditHoliday()` para edição
-- Implementar `handleDeleteHoliday()` para exclusão
-- Conectar aos botões Pencil e Trash2
-
-**2.2 Empresas.tsx**
-- Implementar `handleDeleteCompany()` com confirmação
-- Remover `disabled` do botão de excluir
-
-### Etapa 3: Correções de Exportação
-
-**3.1 Batidas.tsx**
-- Implementar `handleExport()` usando `exportEspelhoCSV` ou similar
-
-**3.2 Resumo.tsx**
-- Implementar `handleExport()` real para Excel/CSV
-
-**3.3 Extras.tsx**
-- Adicionar `onClick={handleExport}` e implementar função
-
-### Etapa 4: Correções de Funcionalidades Secundárias
-
-**4.1 Auditoria.tsx**
-- Implementar `handleRunAudit()` que analisa inconsistências
-- Exibir resultados em cards
-
-**4.2 Integracoes.tsx**
-- Botão Configurar: Implementar toast informando que requer Lovable Cloud
-- Botão Documentação: Abrir link externo da documentação
-
-**4.3 Horarios.tsx**
-- Implementar dialog de filtros avançados ou remover ícone
-
----
 
 ## Arquivos a Modificar
 
-| Arquivo | Alterações |
-|---------|------------|
-| `src/pages/cadastros/Feriados.tsx` | Adicionar handlers de edição/exclusão |
-| `src/pages/cadastros/Empresas.tsx` | Ativar exclusão de empresas |
-| `src/pages/movimentacoes/Abonos.tsx` | Implementar persistência de abonos |
-| `src/pages/movimentacoes/Justificativas.tsx` | Implementar persistência de justificativas |
-| `src/pages/movimentacoes/Batidas.tsx` | Implementar exportação |
-| `src/pages/relatorios/Resumo.tsx` | Implementar exportação |
-| `src/pages/relatorios/Extras.tsx` | Adicionar handler de exportação |
-| `src/pages/relatorios/Auditoria.tsx` | Implementar execução de auditoria |
-| `src/pages/config/RepConfig.tsx` | Implementar persistência de config |
-| `src/pages/config/Integracoes.tsx` | Adicionar handlers nos botões |
-| `src/pages/cadastros/Horarios.tsx` | Implementar filtro ou remover botão |
-| `src/services/databaseService.ts` | Adicionar CRUD para abonos, justificativas, repConfig |
+| Arquivo | Alteração |
+|---------|-----------|
+| `src/types/index.ts` | Adicionar `almocoLivre` e `intervaloMinimo` ao `PointRow` |
+| `src/services/calculationEngine.ts` | Receber e usar flag no cálculo |
+| `src/services/timecardService.ts` | Passar flag para `calculateRow()` |
+| `src/pages/CartaoPonto.tsx` | Exibir alerta visual quando necessário |
 
----
+## Fluxo Após Implementação
+
+```text
+Horários (Configuração)
+       ↓
+    almoco_livre: true
+       ↓
+timecardService.ts
+       ↓
+    calculateRow(..., { almocoLivre: true })
+       ↓
+calculationEngine.ts
+       ↓
+    - Valida intervalo mínimo (1h CLT)
+    - Não gera falta por horário diferente
+    - Calcula apenas total trabalhado vs carga
+       ↓
+CartaoPonto / Espelho
+       ↓
+    Checkbox marcado + alerta se intervalo < 1h
+```
+
+## Comportamento Esperado
+
+### Exemplo COM Almoço Livre:
+- Horário configurado: 08:00-12:00 / 13:00-18:00
+- Funcionário bateu: 08:00-11:30 / 12:30-18:00
+- Intervalo: 1h (12:30 - 11:30 = 1h)
+- **Resultado**: 9h trabalhadas, sem falta, sem alerta
+
+### Exemplo SEM Almoço Livre:
+- Horário configurado: 08:00-12:00 / 13:00-18:00
+- Funcionário bateu: 08:00-11:30 / 12:30-18:00
+- **Resultado**: Pode gerar alerta por sair 30min antes do horário de almoço
+
+### Exemplo com intervalo curto:
+- Funcionário bateu: 08:00-12:00 / 12:30-18:00
+- Intervalo: 30min (menos que 1h)
+- **Resultado**: 9h30 trabalhadas + alerta de intervalo insuficiente
+
+## Detalhamento Técnico
+
+### Tipos atualizados (types/index.ts)
+
+```typescript
+export interface PointRow {
+  dateObj: string;
+  day: string;
+  weekday: string;
+  e1: string;
+  s1: string;
+  e2: string;
+  s2: string;
+  e3: string;
+  s3: string;
+  folga: boolean;
+  isSpecialDay: boolean;
+  specialDayName?: string;
+  // NOVAS FLAGS
+  almocoLivre?: boolean;
+  intervaloMinimo?: number;
+}
+
+export interface CalculatedRow extends PointRow {
+  normais: string;
+  faltas: string;
+  ex50: string;
+  ex70: string;
+  ex100: string;
+  // NOVO CAMPO
+  alertaIntervalo?: boolean;
+}
+```
+
+### Função de cálculo atualizada (calculationEngine.ts)
+
+```typescript
+export const calculateRow = (
+  row: PointRow, 
+  cargaDiaria: number, 
+  tipoExtra: 'UTIL' | 'SABADO' | 'DOMINGO' | 'FERIADO' | 'FOLGA' = 'UTIL',
+  extraConfig: ExtraConfig = defaultExtraConfig
+): CalculatedRow => {
+  const t1 = calcDiff(row.e1, row.s1);
+  const t2 = calcDiff(row.e2, row.s2);
+  const t3 = calcDiff(row.e3, row.s3);
+  
+  // Intervalo entre período 1 e 2 (almoço)
+  const intervaloAlmoco = calcDiff(row.s1, row.e2);
+  const intervaloMinimo = row.intervaloMinimo ?? 60;
+  
+  // Alerta se intervalo menor que mínimo (CLT: 1h)
+  const alertaIntervalo = intervaloAlmoco > 0 && intervaloAlmoco < intervaloMinimo;
+  
+  const totalTrabalhado = t1 + t2 + t3;
+  const cargaMins = row.folga ? 0 : cargaDiaria;
+  
+  // ... resto do cálculo ...
+  
+  return {
+    ...row,
+    normais: toHHMM(normais),
+    faltas: toHHMM(faltas),
+    ex50,
+    ex70,
+    ex100,
+    alertaIntervalo,
+  };
+};
+```
+
+### Propagação no timecardService.ts
+
+```typescript
+// generateWeeklyScheduleRows
+const diaConfig = getWeekdayConfig(weekday);
+
+const row: PointRow = {
+  // ... campos existentes ...
+  almocoLivre: diaConfig?.almoco_livre ?? false,
+  intervaloMinimo: 60,
+};
+```
 
 ## Critérios de Aceite
 
-1. Todos os botões de "Salvar" devem persistir dados no localStorage
-2. Todos os botões de "Excluir" devem funcionar com confirmação
-3. Todos os botões de "Editar" devem abrir o formulário/dialog correto
-4. Todos os botões de "Exportar" devem gerar arquivo CSV
-5. Nenhum botão visível deve estar sem funcionalidade
-6. Toast de confirmação em todas as ações
-
----
-
-## Impacto nos Usuários
-
-- **Alto impacto**: Botões de Salvar que não salvam (Abonos, Justificativas, RepConfig)
-- **Médio impacto**: Botões de Excluir/Editar desativados (Feriados, Empresas)
-- **Baixo impacto**: Exportações não implementadas (podem usar prints temporariamente)
+1. Configurar um horário com "Almoço Livre" = true
+2. Vincular funcionário a este horário
+3. Registrar batidas com horário de almoço diferente do configurado
+4. Verificar que não gera falta no Cartão Ponto
+5. Verificar que aparece alerta se intervalo < 1h
+6. Confirmar que o Espelho reflete o mesmo comportamento
