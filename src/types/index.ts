@@ -203,6 +203,9 @@ export interface PointRow {
   folga: boolean;
   isSpecialDay: boolean;
   specialDayName?: string;
+  // Flags de Almoço Livre
+  almocoLivre?: boolean;
+  intervaloMinimo?: number; // Em minutos (padrão: 60 CLT)
 }
 
 export interface CalculatedRow extends PointRow {
@@ -211,6 +214,8 @@ export interface CalculatedRow extends PointRow {
   ex50: string;
   ex70: string;
   ex100: string;
+  // Alerta de intervalo insuficiente (< 1h CLT)
+  alertaIntervalo?: boolean;
 }
 
 export interface ExtraConfig {

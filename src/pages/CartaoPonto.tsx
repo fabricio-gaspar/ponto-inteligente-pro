@@ -29,6 +29,7 @@ import {
   Plane,
   FileText,
   Home,
+  AlertCircle,
 } from 'lucide-react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -107,6 +108,8 @@ interface TimeCardRow {
   ex50: string;
   ex70: string;
   ex100: string;
+  // Alerta de intervalo insuficiente (almoço < 1h CLT)
+  alertaIntervalo?: boolean;
 }
 
 // Edição manual de horários
@@ -278,6 +281,9 @@ export default function CartaoPonto() {
           return '';
         };
 
+        // Prepara row COM flag almocoLivre para cálculo correto
+        const almocoLivreFlag = tipoDia?.almoco_livre ?? false;
+        
         const row = {
           dateObj: dateStr,
           day: format(day, 'dd'),
@@ -291,6 +297,9 @@ export default function CartaoPonto() {
           folga: isFolga,
           isSpecialDay: isDomingo || !!holiday,
           specialDayName: holiday?.descricao,
+          // FLAGS de Almoço Livre passadas para o cálculo
+          almocoLivre: almocoLivreFlag,
+          intervaloMinimo: 60, // CLT: 1 hora
         };
 
         const tipoExtra = isDomingo || holiday ? 'DOMINGO' : isSabado ? 'SABADO' : isFolga ? 'FOLGA' : 'UTIL';
@@ -300,7 +309,7 @@ export default function CartaoPonto() {
           ...calculated,
           dayOfWeek: weekday,
           // Flags extraídas do tipoDia configurado
-          almocoLivre: tipoDia?.almoco_livre ?? false,
+          almocoLivre: almocoLivreFlag,
           compensado: tipoDia?.compensado ?? false,
           neutro: tipoDia?.neutro ?? false,
           isFolga: tipoDia?.is_folga || !!holiday,
@@ -311,6 +320,7 @@ export default function CartaoPonto() {
           s2Edited: false,
           e3Edited: false,
           s3Edited: false,
+          alertaIntervalo: calculated.alertaIntervalo,
         };
       });
     }
@@ -360,6 +370,9 @@ export default function CartaoPonto() {
         return '';
       };
 
+      // Prepara row COM flag almocoLivre para cálculo correto
+      const almocoLivreFlag = diaConfig?.almoco_livre ?? false;
+      
       const row = {
         dateObj: dateStr,
         day: format(day, 'dd'),
@@ -373,6 +386,9 @@ export default function CartaoPonto() {
         folga: isFolga || !!holiday,
         isSpecialDay: isDomingo || !!holiday,
         specialDayName: holiday?.descricao,
+        // FLAGS de Almoço Livre passadas para o cálculo
+        almocoLivre: almocoLivreFlag,
+        intervaloMinimo: 60, // CLT: 1 hora
       };
 
       const tipoExtra = isDomingo || holiday ? 'DOMINGO' : isSabado ? 'SABADO' : isFolga ? 'FOLGA' : 'UTIL';
@@ -382,7 +398,7 @@ export default function CartaoPonto() {
         ...calculated,
         dayOfWeek: weekday,
         // Flags extraídas do diaConfig (escala semanal/cíclica)
-        almocoLivre: diaConfig?.almoco_livre ?? false,
+        almocoLivre: almocoLivreFlag,
         compensado: diaConfig?.compensado ?? false,
         neutro: diaConfig?.neutro ?? false,
         isFolga: diaConfig?.is_extra || isFolga || !!holiday,
@@ -393,6 +409,7 @@ export default function CartaoPonto() {
         s2Edited: false,
         e3Edited: false,
         s3Edited: false,
+        alertaIntervalo: calculated.alertaIntervalo,
       };
     });
   }, [selectedEmployee, punches, holidays, currentMonth]);
@@ -939,12 +956,18 @@ export default function CartaoPonto() {
                         
                         {/* Almoço Livre */}
                         <td className="border border-slate-200 text-center py-1 px-1">
-                          <div className="relative inline-flex items-center justify-center">
+                          <div className="relative inline-flex items-center justify-center gap-1">
                             <Checkbox 
                               checked={getFlagValue(row.dateObj, 'almocoLivre', row.almocoLivre)}
                               onCheckedChange={(checked) => setFlagOverride(row.dateObj, 'almocoLivre', !!checked)}
                               className="h-4 w-4" 
                             />
+                            {/* Alerta de intervalo insuficiente (< 1h CLT) */}
+                            {row.alertaIntervalo && (
+                              <span title="Intervalo de almoço menor que 1 hora (CLT)">
+                                <AlertCircle className="w-3.5 h-3.5 text-amber-500" />
+                              </span>
+                            )}
                             {isFlagOverridden(row.dateObj, 'almocoLivre') && (
                               <PenLine className="w-2.5 h-2.5 text-orange-500 absolute -top-1 -right-2" />
                             )}

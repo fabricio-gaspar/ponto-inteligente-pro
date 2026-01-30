@@ -251,6 +251,9 @@ const generateMonthlyScheduleRows = (
       folga: isFolga,
       isSpecialDay: isDomingo || !!holiday,
       specialDayName: holiday?.descricao,
+      // Flags de Almoço Livre propagadas do TipoDia
+      almocoLivre: tipoDia?.almoco_livre ?? false,
+      intervaloMinimo: 60, // CLT: 1 hora
     };
 
     // Determina o tipo de extra baseado na prioridade: Feriado > Domingo > Sábado > Folga > Útil
@@ -328,6 +331,11 @@ const generateWeeklyScheduleRows = (
       return '';
     };
 
+    // Buscar config do dia da semana para extrair flag almoço livre
+    const weekdayConfig = schedule && isScheduleWeekConfig(schedule.config) 
+      ? schedule.config.dias?.find(d => d.dia === weekday) 
+      : null;
+
     const row: PointRow = {
       dateObj: dateStr,
       day: format(day, 'dd'),
@@ -341,6 +349,9 @@ const generateWeeklyScheduleRows = (
       folga: isFolga || !!holiday,
       isSpecialDay: isDomingo || !!holiday,
       specialDayName: holiday?.descricao,
+      // Flags de Almoço Livre propagadas do ScheduleDayConfig
+      almocoLivre: weekdayConfig?.almoco_livre ?? false,
+      intervaloMinimo: 60, // CLT: 1 hora
     };
 
     // Determina o tipo de extra baseado na prioridade
