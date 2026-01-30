@@ -49,6 +49,7 @@ import {
   getHolidays,
   getScheduleById,
   getEscalaMensal,
+  getTimecardEdits,
 } from './databaseService';
 import {
   calculateRow,
@@ -122,6 +123,61 @@ export const generateTimecard = (
     rows = generateMonthlyScheduleRows(employee, schedule, punches, holidays, year, month);
   } else {
     rows = generateWeeklyScheduleRows(employee, schedule, punches, holidays, year, month);
+  }
+
+  // ============= APLICAR EDIÇÕES MANUAIS PERSISTIDAS =============
+  const timecardEdits = getTimecardEdits(employeeId, year, month);
+  
+  if (timecardEdits) {
+    rows = rows.map(row => {
+      let modifiedRow = { ...row };
+      
+      // Aplicar edições de horário
+      if (timecardEdits.manualEdits) {
+        timecardEdits.manualEdits.forEach(edit => {
+          if (edit.dateObj === row.dateObj) {
+            (modifiedRow as any)[edit.field] = edit.value;
+          }
+        });
+      }
+      
+      // Aplicar overrides de flags
+      if (timecardEdits.flagOverrides) {
+        timecardEdits.flagOverrides.forEach(override => {
+          if (override.dateObj === row.dateObj) {
+            if (override.field === 'isFolga') {
+              modifiedRow.folga = override.value;
+            }
+            // Outros campos de flag podem ser mapeados aqui se necessário
+          }
+        });
+      }
+      
+      // Recalcular com os novos valores
+      const recalculated = calculateRow(
+        {
+          dateObj: modifiedRow.dateObj,
+          day: modifiedRow.day,
+          weekday: modifiedRow.weekday,
+          e1: modifiedRow.e1,
+          s1: modifiedRow.s1,
+          e2: modifiedRow.e2,
+          s2: modifiedRow.s2,
+          e3: modifiedRow.e3,
+          s3: modifiedRow.s3,
+          folga: modifiedRow.folga,
+          isSpecialDay: modifiedRow.isSpecialDay,
+          specialDayName: modifiedRow.specialDayName,
+        },
+        modifiedRow.cargaDiaria,
+        modifiedRow.tipoExtra
+      );
+      
+      return {
+        ...modifiedRow,
+        ...recalculated,
+      };
+    });
   }
 
   const summary = calculateMonthSummary(rows);

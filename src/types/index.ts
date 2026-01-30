@@ -399,3 +399,41 @@ export const defaultHorasExtrasConfig: HorasExtrasConfig = {
     divisoes_noturnas: { ...defaultTipoDiaExtrasConfig },
   },
 };
+
+// ============= PERSISTÊNCIA DE EDIÇÕES DO CARTÃO PONTO =============
+
+// Edição manual de horário persistida
+export interface PersistedManualEdit {
+  dateObj: string;
+  field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3';
+  value: string;
+  editedAt: string;
+  editedBy?: string;
+}
+
+// Override de flag persistido
+export interface PersistedFlagOverride {
+  dateObj: string;
+  field: 'almocoLivre' | 'compensado' | 'neutro' | 'isFolga' | 'refeicao';
+  value: boolean;
+  editedAt: string;
+}
+
+// Justificativa por dia persistida
+export interface PersistedDayJustificativa {
+  dateObj: string;
+  tipo: 'FOLGA' | 'AFASTAMENTO' | 'ATESTADO' | 'FERIAS' | 'LICENCA';
+  observacao?: string;
+  createdAt: string;
+}
+
+// Container para todas as edições de um período
+export interface TimecardEdits {
+  employee_id: string;
+  year: number;
+  month: number;
+  manualEdits: PersistedManualEdit[];
+  flagOverrides: PersistedFlagOverride[];
+  justificativas: PersistedDayJustificativa[];
+  updatedAt: string;
+}
