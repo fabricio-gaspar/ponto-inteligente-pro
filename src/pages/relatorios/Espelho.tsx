@@ -219,10 +219,18 @@ export default function Espelho() {
             {/* CABEÇALHO - Logo + Título + Sistema */}
             <div className="flex items-start justify-between border-b-2 border-black pb-3 mb-4">
               <div className="flex items-center gap-4">
-                {/* Placeholder para Logo da Empresa */}
-                <div className="w-16 h-16 bg-muted flex items-center justify-center rounded border">
-                  <span className="text-xs text-muted-foreground font-bold">LOGO</span>
-                </div>
+                {/* Logo da Empresa */}
+                {company?.logotipo_base64 ? (
+                  <img 
+                    src={company.logotipo_base64} 
+                    alt={`Logo ${company.nome}`}
+                    className="w-16 h-16 object-contain rounded border"
+                  />
+                ) : (
+                  <div className="w-16 h-16 bg-muted flex items-center justify-center rounded border">
+                    <span className="text-xs text-muted-foreground font-bold">LOGO</span>
+                  </div>
+                )}
                 <div>
                   <h1 className="text-xl font-bold uppercase tracking-wide">CARTÃO PONTO</h1>
                   <p className="text-sm text-muted-foreground">{timecard.employee.departamento || 'DEPARTAMENTO'}</p>
