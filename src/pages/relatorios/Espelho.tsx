@@ -378,7 +378,7 @@ export default function Espelho() {
                   })}
                   
                   {/* LINHA DE TOTAIS */}
-                  <tr className="bg-muted/80 border-y-2 border-black font-bold">
+                  <tr className="bg-muted/80 border-y-2 border-black font-bold espelho-totals-row">
                     <td className="py-2 px-2 border-r">TOTAIS</td>
                     <td className="py-2 px-2 text-center border-r" colSpan={4}></td>
                     <td className="py-2 px-2 text-center border-r bg-primary/10">
