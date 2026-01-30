@@ -1,18 +1,15 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { FileText, Printer, Download, Calendar, User, Building2, Clock, CheckCircle2, PenTool } from 'lucide-react';
+import { Printer, Download, User, CheckCircle2, PenTool } from 'lucide-react';
 import { getEmployees, getCompanies, getAssinatura, createAssinatura } from '@/services/databaseService';
 import { generateTimecard, TimecardResult } from '@/services/timecardService';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
-import { Employee } from '@/types';
 import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
 import { exportEspelhoCSV } from '@/services/exportService';
 
@@ -26,7 +23,6 @@ export default function Espelho() {
   const employees = getEmployees();
   const companies = getCompanies();
   
-  // Seleciona o primeiro funcionário por padrão
   useEffect(() => {
     if (employees.length > 0 && !selectedEmployee) {
       setSelectedEmployee(employees[0].id);
@@ -36,13 +32,11 @@ export default function Espelho() {
   const currentEmployee = employees.find(e => e.id === selectedEmployee);
   const company = companies.find(c => c.id === currentEmployee?.empresa_id) || companies[0];
   
-  // CENTRALIZADO: Usa o serviço timecardService para obter dados calculados
   const timecard: TimecardResult | null = useMemo(() => {
     if (!selectedEmployee) return null;
     return generateTimecard(selectedEmployee, selectedYear, selectedMonth);
   }, [selectedEmployee, selectedMonth, selectedYear]);
   
-  // Verifica se já está assinado
   useEffect(() => {
     if (currentEmployee) {
       const assinatura = getAssinatura(currentEmployee.id, selectedYear, selectedMonth);
@@ -54,6 +48,14 @@ export default function Espelho() {
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
   ];
+
+  const formatDateWithWeekday = (dateStr: string) => {
+    const date = new Date(dateStr + 'T12:00:00');
+    const day = format(date, 'dd/MM/yyyy', { locale: ptBR });
+    const weekday = format(date, 'EEE', { locale: ptBR });
+    const weekdayCapitalized = weekday.charAt(0).toUpperCase() + weekday.slice(1);
+    return `${day} - ${weekdayCapitalized}`;
+  };
   
   const handleExportCSV = () => {
     if (!timecard) return;
@@ -92,7 +94,6 @@ export default function Espelho() {
     setIsSigned(true);
   };
 
-  // Mensagem quando não há funcionários
   if (employees.length === 0) {
     return (
       <AppLayout>
@@ -119,11 +120,15 @@ export default function Espelho() {
     );
   }
 
+  const startDate = `01/${String(selectedMonth).padStart(2, '0')}/${selectedYear}`;
+  const lastDay = new Date(selectedYear, selectedMonth, 0).getDate();
+  const endDate = `${lastDay}/${String(selectedMonth).padStart(2, '0')}/${selectedYear}`;
+
   return (
     <AppLayout>
       <div className="space-y-4">
-        {/* Header */}
-        <div className="flex items-center justify-between">
+        {/* Header com filtros */}
+        <div className="flex items-center justify-between print:hidden">
           <div>
             <h1 className="text-2xl font-bold text-foreground">Espelho de Ponto</h1>
             <p className="text-muted-foreground text-sm">
@@ -154,7 +159,7 @@ export default function Espelho() {
         </div>
 
         {/* Filtros */}
-        <Card>
+        <Card className="print:hidden">
           <CardContent className="pt-4">
             <div className="flex flex-wrap gap-4 items-end">
               <div className="space-y-1.5">
@@ -207,212 +212,213 @@ export default function Espelho() {
           </CardContent>
         </Card>
 
-        {/* Espelho de Ponto */}
+        {/* ========== ESPELHO DE PONTO - FORMATO PDF SECULLUM ========== */}
         {timecard && (
-          <Card className="print:shadow-none print:border-none">
-            <CardHeader className="pb-2">
-              <div className="flex items-start justify-between">
-                <div>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <FileText className="w-5 h-5" />
-                    Espelho de Ponto - {meses[selectedMonth - 1]} / {selectedYear}
-                  </CardTitle>
+          <div className="bg-white text-black p-6 rounded-lg shadow-sm border print:shadow-none print:border-none print:p-4">
+            
+            {/* CABEÇALHO - Logo + Título + Sistema */}
+            <div className="flex items-start justify-between border-b-2 border-black pb-3 mb-4">
+              <div className="flex items-center gap-4">
+                {/* Placeholder para Logo da Empresa */}
+                <div className="w-16 h-16 bg-muted flex items-center justify-center rounded border">
+                  <span className="text-xs text-muted-foreground font-bold">LOGO</span>
                 </div>
+                <div>
+                  <h1 className="text-xl font-bold uppercase tracking-wide">CARTÃO PONTO</h1>
+                  <p className="text-sm text-muted-foreground">{timecard.employee.departamento || 'DEPARTAMENTO'}</p>
+                </div>
+              </div>
+              <div className="text-right text-xs">
+                <p className="font-semibold">Período: {startDate} até {endDate}</p>
+                <p className="text-muted-foreground">Sistema de Ponto Eletrônico</p>
                 {isSigned && (
-                  <Badge className="bg-success text-success-foreground">
+                  <Badge className="bg-success text-success-foreground mt-1">
                     <CheckCircle2 className="w-3 h-3 mr-1" />
                     Documento Assinado
                   </Badge>
                 )}
               </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Dados do Funcionário */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-muted/30 rounded-lg">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-sm">
-                    <User className="w-4 h-4 text-muted-foreground" />
-                    <span className="font-medium">Funcionário:</span>
-                    <span>{timecard.employee.nome}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-medium ml-6">Matrícula:</span>
-                    <span>{timecard.employee.matricula}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-medium ml-6">CPF:</span>
-                    <span>{timecard.employee.cpf}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-medium ml-6">PIS:</span>
-                    <span>{timecard.employee.pis_pasep || '-'}</span>
-                  </div>
+            </div>
+
+            {/* DADOS DA EMPRESA E FUNCIONÁRIO - Grid no formato do PDF */}
+            <div className="grid grid-cols-2 gap-x-8 gap-y-1 text-sm mb-4 border-b pb-3">
+              {/* Coluna Esquerda */}
+              <div className="space-y-1">
+                <div className="flex">
+                  <span className="font-bold w-28 shrink-0">EMPRESA:</span>
+                  <span className="uppercase">{company?.nome || '-'}</span>
                 </div>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-sm">
-                    <Building2 className="w-4 h-4 text-muted-foreground" />
-                    <span className="font-medium">Empresa:</span>
-                    <span>{company?.nome || '-'}</span>
+                <div className="flex">
+                  <span className="font-bold w-28 shrink-0">CNPJ:</span>
+                  <span>{company?.cnpj || '-'}</span>
+                </div>
+                <div className="flex">
+                  <span className="font-bold w-28 shrink-0">INSCRIÇÃO:</span>
+                  <span>{company?.inscricao || 'ISENTO'}</span>
+                </div>
+                <div className="flex">
+                  <span className="font-bold w-28 shrink-0">DEPARTAMENTO:</span>
+                  <span className="uppercase">{timecard.employee.departamento || '-'}</span>
+                </div>
+              </div>
+              
+              {/* Coluna Direita */}
+              <div className="space-y-1">
+                <div className="flex">
+                  <span className="font-bold w-24 shrink-0">FUNÇÃO:</span>
+                  <span className="uppercase">{timecard.employee.funcao || '-'}</span>
+                </div>
+                <div className="flex">
+                  <span className="font-bold w-24 shrink-0">NOME:</span>
+                  <span className="uppercase font-semibold">{timecard.employee.nome}</span>
+                </div>
+                <div className="flex">
+                  <span className="font-bold w-24 shrink-0">ADMISSÃO:</span>
+                  <span>{timecard.employee.data_admissao ? format(new Date(timecard.employee.data_admissao), 'dd/MM/yyyy') : '-'}</span>
+                </div>
+                <div className="flex gap-6">
+                  <div className="flex">
+                    <span className="font-bold w-24 shrink-0">CPF:</span>
+                    <span>{timecard.employee.cpf || '-'}</span>
                   </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-medium ml-6">CNPJ:</span>
-                    <span>{company?.cnpj || '-'}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-medium ml-6">Função:</span>
-                    <span>{timecard.employee.funcao || '-'}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <Clock className="w-4 h-4 text-muted-foreground" />
-                    <span className="font-medium">Horário:</span>
-                    <span>{timecard.schedule?.descricao || '-'}</span>
+                  <div className="flex">
+                    <span className="font-bold shrink-0">C.T.P.S.: </span>
+                    <span className="ml-1">{timecard.employee.ctps || '-'}</span>
                   </div>
                 </div>
               </div>
+            </div>
 
-              <Separator />
+            {/* TABELA DE MARCAÇÕES - Formato exato do PDF */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-muted/80 border-y-2 border-black">
+                    <th className="py-1.5 px-2 text-left font-bold border-r">DIA</th>
+                    <th className="py-1.5 px-2 text-center font-bold border-r">ENT.1</th>
+                    <th className="py-1.5 px-2 text-center font-bold border-r">SAÍ.1</th>
+                    <th className="py-1.5 px-2 text-center font-bold border-r">ENT.2</th>
+                    <th className="py-1.5 px-2 text-center font-bold border-r">SAÍ.2</th>
+                    <th className="py-1.5 px-2 text-center font-bold border-r bg-primary/10">NORMAIS</th>
+                    <th className="py-1.5 px-2 text-center font-bold border-r bg-red-100">EX100%</th>
+                    <th className="py-1.5 px-2 text-center font-bold border-r bg-orange-100">EX70%</th>
+                    <th className="py-1.5 px-2 text-center font-bold border-r bg-yellow-100">EX50%</th>
+                    <th className="py-1.5 px-2 text-center font-bold border-r bg-destructive/10">FALTAS</th>
+                    <th className="py-1.5 px-2 text-center font-bold">FOLGA</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {timecard.rows.map((row) => {
+                    const isSunday = row.dayOfWeek === 0;
+                    const isSaturday = row.dayOfWeek === 6;
+                    const isFolga = row.folga;
+                    const isHoliday = !!row.holiday;
+                    
+                    const renderTimeCell = (time: string | undefined, isManual?: boolean) => {
+                      if (isFolga && !time) {
+                        return <span className="text-olive-700 font-medium">Folga</span>;
+                      }
+                      if (isHoliday && !time) {
+                        return <span className="text-red-600 font-medium">Feriado</span>;
+                      }
+                      if (!time) return '';
+                      return isManual ? `${time}*` : time;
+                    };
+                    
+                    return (
+                      <tr 
+                        key={row.dateObj}
+                        className={cn(
+                          "border-b border-muted hover:bg-muted/20",
+                          isSunday && "bg-amber-50",
+                          isSaturday && !isFolga && "bg-blue-50",
+                          isFolga && !isHoliday && "bg-olive-50",
+                          isHoliday && "bg-red-50"
+                        )}
+                      >
+                        <td className={cn(
+                          "py-1 px-2 border-r whitespace-nowrap",
+                          isSunday && "text-red-600 font-semibold",
+                          isSaturday && "text-blue-600"
+                        )}>
+                          {formatDateWithWeekday(row.dateObj)}
+                        </td>
+                        <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.e1)}</td>
+                        <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.s1)}</td>
+                        <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.e2)}</td>
+                        <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.s2)}</td>
+                        <td className="py-1 px-2 text-center border-r font-medium bg-primary/5">
+                          {row.normais || ''}
+                        </td>
+                        <td className="py-1 px-2 text-center border-r text-red-700 bg-red-50">
+                          {row.ex100 || ''}
+                        </td>
+                        <td className="py-1 px-2 text-center border-r text-orange-700 bg-orange-50">
+                          {row.ex70 || ''}
+                        </td>
+                        <td className="py-1 px-2 text-center border-r text-yellow-700 bg-yellow-50">
+                          {row.ex50 || ''}
+                        </td>
+                        <td className="py-1 px-2 text-center border-r text-destructive bg-destructive/5">
+                          {row.faltas || ''}
+                        </td>
+                        <td className="py-1 px-2 text-center">
+                          {isFolga ? '✓' : ''}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  
+                  {/* LINHA DE TOTAIS */}
+                  <tr className="bg-muted/80 border-y-2 border-black font-bold">
+                    <td className="py-2 px-2 border-r">TOTAIS</td>
+                    <td className="py-2 px-2 text-center border-r" colSpan={4}></td>
+                    <td className="py-2 px-2 text-center border-r bg-primary/10">
+                      {timecard.summary.normais}
+                    </td>
+                    <td className="py-2 px-2 text-center border-r text-red-700 bg-red-100">
+                      {timecard.summary.ex100}
+                    </td>
+                    <td className="py-2 px-2 text-center border-r text-orange-700 bg-orange-100">
+                      {timecard.summary.ex70}
+                    </td>
+                    <td className="py-2 px-2 text-center border-r text-yellow-700 bg-yellow-100">
+                      {timecard.summary.ex50}
+                    </td>
+                    <td className="py-2 px-2 text-center border-r text-destructive bg-destructive/10">
+                      {timecard.summary.faltas}
+                    </td>
+                    <td className="py-2 px-2 text-center"></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
-              {/* Tabela de Marcações */}
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-muted/50">
-                      <TableHead className="w-[50px] text-center">Dia</TableHead>
-                      <TableHead className="w-[50px] text-center">Sem</TableHead>
-                      <TableHead className="w-[40px] text-center">Tipo</TableHead>
-                      <TableHead className="text-center">E1</TableHead>
-                      <TableHead className="text-center">S1</TableHead>
-                      <TableHead className="text-center">E2</TableHead>
-                      <TableHead className="text-center">S2</TableHead>
-                      <TableHead className="text-center">E3</TableHead>
-                      <TableHead className="text-center">S3</TableHead>
-                      <TableHead className="text-center bg-primary/10">Normais</TableHead>
-                      <TableHead className="text-center bg-yellow-100 dark:bg-yellow-900/30">Ex.50%</TableHead>
-                      <TableHead className="text-center bg-orange-100 dark:bg-orange-900/30">Ex.70%</TableHead>
-                      <TableHead className="text-center bg-red-100 dark:bg-red-900/30">Ex.100%</TableHead>
-                      <TableHead className="text-center bg-destructive/10">Faltas</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {timecard.rows.map((row) => {
-                      const isWeekend = row.dayOfWeek === 0 || row.dayOfWeek === 6;
-                      const isSunday = row.dayOfWeek === 0;
-                      const isFolga = row.folga;
-                      const isHoliday = !!row.holiday;
-                      
-                      // Helper para renderizar célula de horário
-                      const renderTimeCell = (time: string | undefined) => {
-                        if (isFolga && !time) {
-                          return <span className="text-olive-700 dark:text-olive-400 font-medium text-xs">Folga</span>;
-                        }
-                        if (isHoliday && !time) {
-                          return <span className="text-red-600 dark:text-red-400 font-medium text-xs">Feriado</span>;
-                        }
-                        return time || '-';
-                      };
-                      
-                      return (
-                        <TableRow 
-                          key={row.dateObj}
-                          className={cn(
-                            isWeekend && "bg-muted/30",
-                            isSunday && "bg-amber-50 dark:bg-amber-900/20",
-                            isHoliday && "bg-red-50 dark:bg-red-900/20",
-                            isFolga && !isHoliday && "bg-olive-50 dark:bg-olive-900/20"
-                          )}
-                        >
-                          <TableCell className="text-center font-medium">{row.day}</TableCell>
-                          <TableCell className={cn(
-                            "text-center text-xs",
-                            isSunday && "text-amber-600 font-bold",
-                            row.dayOfWeek === 6 && "text-blue-600"
-                          )}>
-                            {row.weekday}
-                          </TableCell>
-                          <TableCell className={cn(
-                            "text-center text-xs font-bold",
-                            isFolga && "text-olive-700 dark:text-olive-400",
-                            !isFolga && "text-primary"
-                          )}>
-                            {row.tipoDia?.sigla || (isFolga ? 'F' : 'D')}
-                          </TableCell>
-                          <TableCell className="text-center text-sm">{renderTimeCell(row.e1)}</TableCell>
-                          <TableCell className="text-center text-sm">{renderTimeCell(row.s1)}</TableCell>
-                          <TableCell className="text-center text-sm">{renderTimeCell(row.e2)}</TableCell>
-                          <TableCell className="text-center text-sm">{renderTimeCell(row.s2)}</TableCell>
-                          <TableCell className="text-center text-sm">{renderTimeCell(row.e3)}</TableCell>
-                          <TableCell className="text-center text-sm">{renderTimeCell(row.s3)}</TableCell>
-                          <TableCell className="text-center font-medium bg-primary/5">
-                            {row.normais || '-'}
-                          </TableCell>
-                          <TableCell className="text-center text-yellow-700 dark:text-yellow-400 bg-yellow-50 dark:bg-yellow-900/20">
-                            {row.ex50 || '-'}
-                          </TableCell>
-                          <TableCell className="text-center text-orange-700 dark:text-orange-400 bg-orange-50 dark:bg-orange-900/20">
-                            {row.ex70 || '-'}
-                          </TableCell>
-                          <TableCell className="text-center text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-900/20">
-                            {row.ex100 || '-'}
-                          </TableCell>
-                          <TableCell className="text-center text-destructive bg-destructive/5">
-                            {row.faltas || '-'}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+            {/* LEGENDA */}
+            <div className="mt-3 text-xs text-muted-foreground space-y-0.5">
+              <p>(*) - Batida lançada manualmente</p>
+              <p>(¨) - Abono Parcial</p>
+              <p>(^) - Pré-Assinalado</p>
+            </div>
 
-              <Separator />
-
-              {/* Totais */}
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-4 p-4 bg-muted/30 rounded-lg">
+            {/* ÁREA DE ASSINATURA */}
+            <div className="mt-8 pt-6 border-t">
+              <div className="grid grid-cols-2 gap-16">
                 <div className="text-center">
-                  <p className="text-xs text-muted-foreground uppercase">Horas Normais</p>
-                  <p className="text-xl font-bold text-primary">{timecard.summary.normais}</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-xs text-muted-foreground uppercase">Extras 50%</p>
-                  <p className="text-xl font-bold text-yellow-600">{timecard.summary.ex50}</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-xs text-muted-foreground uppercase">Extras 70%</p>
-                  <p className="text-xl font-bold text-orange-600">{timecard.summary.ex70}</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-xs text-muted-foreground uppercase">Extras 100%</p>
-                  <p className="text-xl font-bold text-red-600">{timecard.summary.ex100}</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-xs text-muted-foreground uppercase">Total Extras</p>
-                  <p className="text-xl font-bold text-success">{timecard.summary.totalExtras}</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-xs text-muted-foreground uppercase">Faltas</p>
-                  <p className="text-xl font-bold text-destructive">{timecard.summary.faltas}</p>
-                </div>
-              </div>
-
-              {/* Área de Assinatura */}
-              <div className="mt-8 pt-8 border-t">
-                <div className="grid grid-cols-2 gap-8">
-                  <div className="text-center">
-                    <div className="border-t border-foreground/50 pt-2 mt-16">
-                      <p className="text-sm font-medium">{timecard.employee.nome}</p>
-                      <p className="text-xs text-muted-foreground">Funcionário</p>
-                    </div>
+                  <div className="border-t border-black pt-2 mt-12">
+                    <p className="text-sm font-semibold uppercase">{timecard.employee.nome}</p>
+                    <p className="text-xs text-muted-foreground">Funcionário</p>
                   </div>
-                  <div className="text-center">
-                    <div className="border-t border-foreground/50 pt-2 mt-16">
-                      <p className="text-sm font-medium">{company?.responsavel_nome || 'Responsável'}</p>
-                      <p className="text-xs text-muted-foreground">Responsável pela Empresa</p>
-                    </div>
+                </div>
+                <div className="text-center">
+                  <div className="border-t border-black pt-2 mt-12">
+                    <p className="text-sm font-semibold uppercase">{company?.responsavel_nome || 'RESPONSÁVEL'}</p>
+                    <p className="text-xs text-muted-foreground">Responsável pela Empresa</p>
                   </div>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         )}
 
         {/* Dialog de Assinatura */}
