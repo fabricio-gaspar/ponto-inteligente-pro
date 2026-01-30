@@ -604,24 +604,79 @@ export default function CartaoPonto() {
   };
 
   // Renderiza célula de horário com ícone de edição/exclusão
+  // Permite clicar mesmo em dias de folga para adicionar horário manualmente
   const renderTimeCell = (
     row: TimeCardRow, 
     field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3', 
     originalValue: string,
-    isFolgaCompleta: boolean
+    isFolgaFromSchedule: boolean, // Folga vinda da escala (antes de override)
+    hasJustificativa: boolean // Se tem justificativa aplicada
   ) => {
-    if (isFolgaCompleta) {
+    // Verificar se há override manual da flag isFolga
+    const isFolgaOverridden = isFlagOverridden(row.dateObj, 'isFolga');
+    const effectiveIsFolga = getFlagValue(row.dateObj, 'isFolga', isFolgaFromSchedule);
+    
+    const value = getTimeValue(row.dateObj, field, originalValue);
+    const isManual = isManuallyEdited(row.dateObj, field);
+    const hasValue = !!value;
+    
+    // Se tem justificativa (atestado, férias, etc), mostra como "Folga" mas não permite edição
+    if (hasJustificativa) {
       return (
         <td className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200">
           Folga
         </td>
       );
     }
+    
+    // Se é folga (sem horários manuais) E não tem valor, mostra "Folga" clicável
+    if (effectiveIsFolga && !hasValue) {
+      return (
+        <td 
+          className="bg-[#6b7a4a] text-white text-center text-xs font-medium py-1 px-1 border border-slate-200 cursor-pointer hover:bg-[#5a6940] transition-colors group"
+          onClick={() => openEditDialog(row.dateObj, field, '')}
+          title="Clique para adicionar horário"
+        >
+          <div className="flex items-center justify-center gap-1">
+            <span>Folga</span>
+            <Pencil className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+          </div>
+        </td>
+      );
+    }
+    
+    // Se é folga MAS tem valor manual, mostra o horário com fundo especial
+    if (effectiveIsFolga && hasValue) {
+      return (
+        <td className="bg-[#8b9a6a] text-white text-center py-1 px-1 border border-slate-200 group relative">
+          <div className="flex items-center justify-center gap-1">
+            {/* Horário */}
+            <span 
+              className="cursor-pointer hover:text-yellow-200 transition-colors font-medium"
+              onClick={() => openEditDialog(row.dateObj, field, value)}
+            >
+              {value}
+            </span>
 
-    const value = getTimeValue(row.dateObj, field, originalValue);
-    const isManual = isManuallyEdited(row.dateObj, field);
-    const hasValue = !!value;
+            {/* Ícone de edição manual (lápis) */}
+            {isManual && (
+              <Pencil className="w-3 h-3 text-yellow-300" />
+            )}
 
+            {/* Botão de exclusão */}
+            <button
+              className="opacity-0 group-hover:opacity-100 transition-opacity ml-1"
+              onClick={() => deleteTime(row.dateObj, field)}
+              title="Excluir horário"
+            >
+              <Trash2 className="w-3 h-3 text-red-300 hover:text-red-100" />
+            </button>
+          </div>
+        </td>
+      );
+    }
+
+    // Caso normal: não é folga
     return (
       <td className="border border-slate-200 text-center py-1 px-1 group relative">
         <div className="flex items-center justify-center gap-1">
@@ -845,12 +900,13 @@ export default function CartaoPonto() {
                         </td>
                         
                         {/* Entrada 1 - Saída 3 usando renderTimeCell */}
-                        {renderTimeCell(row, 'e1', row.e1, isFolgaCompleta || !!justificativa)}
-                        {renderTimeCell(row, 's1', row.s1, isFolgaCompleta || !!justificativa)}
-                        {renderTimeCell(row, 'e2', row.e2, isFolgaCompleta || !!justificativa)}
-                        {renderTimeCell(row, 's2', row.s2, isFolgaCompleta || !!justificativa)}
-                        {renderTimeCell(row, 'e3', row.e3, !!justificativa)}
-                        {renderTimeCell(row, 's3', row.s3, !!justificativa)}
+                        {/* Agora passa isFolgaCompleta (da escala) e !!justificativa separados */}
+                        {renderTimeCell(row, 'e1', row.e1, isFolgaCompleta, !!justificativa)}
+                        {renderTimeCell(row, 's1', row.s1, isFolgaCompleta, !!justificativa)}
+                        {renderTimeCell(row, 'e2', row.e2, isFolgaCompleta, !!justificativa)}
+                        {renderTimeCell(row, 's2', row.s2, isFolgaCompleta, !!justificativa)}
+                        {renderTimeCell(row, 'e3', row.e3, false, !!justificativa)}
+                        {renderTimeCell(row, 's3', row.s3, false, !!justificativa)}
                         
                         {/* Ajuste */}
                         <td className="border border-slate-200 text-center py-1 px-1">
