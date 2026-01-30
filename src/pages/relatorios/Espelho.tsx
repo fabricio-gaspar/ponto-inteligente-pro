@@ -61,12 +61,13 @@ export default function Espelho() {
     const rows = timecard.rows.map(row => ({
       day: row.day,
       weekday: row.weekday,
-      e1: row.e1,
-      s1: row.s1,
-      e2: row.e2,
-      s2: row.s2,
-      e3: row.e3,
-      s3: row.s3,
+      tipo: row.tipoDia?.sigla || (row.folga ? 'F' : 'D'),
+      e1: row.folga && !row.e1 ? 'Folga' : row.e1,
+      s1: row.folga && !row.s1 ? 'Folga' : row.s1,
+      e2: row.folga && !row.e2 ? 'Folga' : row.e2,
+      s2: row.folga && !row.s2 ? 'Folga' : row.s2,
+      e3: row.folga && !row.e3 ? 'Folga' : row.e3,
+      s3: row.folga && !row.s3 ? 'Folga' : row.s3,
       normais: row.normais,
       faltas: row.faltas,
       ex50: row.ex50,
@@ -278,6 +279,7 @@ export default function Espelho() {
                     <TableRow className="bg-muted/50">
                       <TableHead className="w-[50px] text-center">Dia</TableHead>
                       <TableHead className="w-[50px] text-center">Sem</TableHead>
+                      <TableHead className="w-[40px] text-center">Tipo</TableHead>
                       <TableHead className="text-center">E1</TableHead>
                       <TableHead className="text-center">S1</TableHead>
                       <TableHead className="text-center">E2</TableHead>
@@ -295,6 +297,19 @@ export default function Espelho() {
                     {timecard.rows.map((row) => {
                       const isWeekend = row.dayOfWeek === 0 || row.dayOfWeek === 6;
                       const isSunday = row.dayOfWeek === 0;
+                      const isFolga = row.folga;
+                      const isHoliday = !!row.holiday;
+                      
+                      // Helper para renderizar célula de horário
+                      const renderTimeCell = (time: string | undefined) => {
+                        if (isFolga && !time) {
+                          return <span className="text-olive-700 dark:text-olive-400 font-medium text-xs">Folga</span>;
+                        }
+                        if (isHoliday && !time) {
+                          return <span className="text-red-600 dark:text-red-400 font-medium text-xs">Feriado</span>;
+                        }
+                        return time || '-';
+                      };
                       
                       return (
                         <TableRow 
@@ -302,7 +317,8 @@ export default function Espelho() {
                           className={cn(
                             isWeekend && "bg-muted/30",
                             isSunday && "bg-amber-50 dark:bg-amber-900/20",
-                            row.holiday && "bg-red-50 dark:bg-red-900/20"
+                            isHoliday && "bg-red-50 dark:bg-red-900/20",
+                            isFolga && !isHoliday && "bg-olive-50 dark:bg-olive-900/20"
                           )}
                         >
                           <TableCell className="text-center font-medium">{row.day}</TableCell>
@@ -313,12 +329,19 @@ export default function Espelho() {
                           )}>
                             {row.weekday}
                           </TableCell>
-                          <TableCell className="text-center text-sm">{row.e1 || '-'}</TableCell>
-                          <TableCell className="text-center text-sm">{row.s1 || '-'}</TableCell>
-                          <TableCell className="text-center text-sm">{row.e2 || '-'}</TableCell>
-                          <TableCell className="text-center text-sm">{row.s2 || '-'}</TableCell>
-                          <TableCell className="text-center text-sm">{row.e3 || '-'}</TableCell>
-                          <TableCell className="text-center text-sm">{row.s3 || '-'}</TableCell>
+                          <TableCell className={cn(
+                            "text-center text-xs font-bold",
+                            isFolga && "text-olive-700 dark:text-olive-400",
+                            !isFolga && "text-primary"
+                          )}>
+                            {row.tipoDia?.sigla || (isFolga ? 'F' : 'D')}
+                          </TableCell>
+                          <TableCell className="text-center text-sm">{renderTimeCell(row.e1)}</TableCell>
+                          <TableCell className="text-center text-sm">{renderTimeCell(row.s1)}</TableCell>
+                          <TableCell className="text-center text-sm">{renderTimeCell(row.e2)}</TableCell>
+                          <TableCell className="text-center text-sm">{renderTimeCell(row.s2)}</TableCell>
+                          <TableCell className="text-center text-sm">{renderTimeCell(row.e3)}</TableCell>
+                          <TableCell className="text-center text-sm">{renderTimeCell(row.s3)}</TableCell>
                           <TableCell className="text-center font-medium bg-primary/5">
                             {row.normais || '-'}
                           </TableCell>
