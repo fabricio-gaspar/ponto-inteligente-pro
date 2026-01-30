@@ -9,11 +9,13 @@ import { getEmployees } from '@/services/databaseService';
 import { generateTimecard, getExtrasBreakdown, getTotalsByDayType, TimecardResult } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
 import { Badge } from '@/components/ui/badge';
+import { useToast } from '@/hooks/use-toast';
 
 export default function Extras() {
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedEmployee, setSelectedEmployee] = useState<string>('todos');
+  const { toast } = useToast();
   
   const employees = getEmployees();
   
@@ -104,6 +106,35 @@ export default function Extras() {
     }));
   }, [extrasData]);
 
+  const handleExport = () => {
+    const rows = [
+      ['Funcionário', 'Matrícula', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total'].join(';'),
+      ...extrasData.map(e => [
+        e.nome,
+        e.matricula,
+        e.breakdown.ex50,
+        e.breakdown.ex70,
+        e.breakdown.ex100,
+        e.breakdown.total,
+      ].join(';')),
+      ['TOTAIS', '', totals.ex50, totals.ex70, totals.ex100, totals.total].join(';'),
+    ];
+
+    const csv = rows.join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `horas_extras_${meses[selectedMonth - 1]}_${selectedYear}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    toast({
+      title: 'Exportação concluída',
+      description: `Horas extras de ${extrasData.length} funcionários exportadas com sucesso.`,
+    });
+  };
+
   return (
     <AppLayout>
       <div className="space-y-6">
@@ -114,7 +145,7 @@ export default function Extras() {
               Relatório detalhado de horas extras por faixa e tipo de dia
             </p>
           </div>
-          <Button variant="outline">
+          <Button variant="outline" onClick={handleExport}>
             <Download className="w-4 h-4 mr-2" />
             Exportar
           </Button>

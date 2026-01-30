@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,10 +36,15 @@ import {
   XCircle,
   Clock,
   Paperclip,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
+import { getEmployees } from '@/services/databaseService';
+import { useToast } from '@/hooks/use-toast';
 
 interface Justificativa {
   id: string;
+  funcionario_id: string;
   funcionario: string;
   motivo: string;
   dataInicio: string;
@@ -49,36 +54,7 @@ interface Justificativa {
   anexo?: string;
 }
 
-const mockJustificativas: Justificativa[] = [
-  {
-    id: '1',
-    funcionario: 'João Silva',
-    motivo: 'Atestado Médico',
-    dataInicio: '2026-01-20',
-    dataFim: '2026-01-21',
-    status: 'APROVADO',
-    observacao: 'Gripe',
-    anexo: 'atestado.pdf',
-  },
-  {
-    id: '2',
-    funcionario: 'Maria Santos',
-    motivo: 'Falta Justificada',
-    dataInicio: '2026-01-22',
-    dataFim: '2026-01-22',
-    status: 'PENDENTE',
-    observacao: 'Compromisso familiar',
-  },
-  {
-    id: '3',
-    funcionario: 'Pedro Oliveira',
-    motivo: 'Licença',
-    dataInicio: '2026-01-15',
-    dataFim: '2026-01-18',
-    status: 'REJEITADO',
-    observacao: 'Documentação incompleta',
-  },
-];
+const STORAGE_KEY = 'pontoweb_justificativas';
 
 const MOTIVOS = [
   'Atestado Médico',
@@ -89,11 +65,141 @@ const MOTIVOS = [
   'Outros',
 ];
 
+const getJustificativas = (): Justificativa[] => {
+  const data = localStorage.getItem(STORAGE_KEY);
+  return data ? JSON.parse(data) : [];
+};
+
+const saveJustificativas = (justificativas: Justificativa[]): void => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(justificativas));
+};
+
 export default function Justificativas() {
-  const [justificativas] = useState<Justificativa[]>(mockJustificativas);
+  const [justificativas, setJustificativas] = useState<Justificativa[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingJustificativa, setEditingJustificativa] = useState<Justificativa | null>(null);
+  const { toast } = useToast();
+
+  const employees = getEmployees();
+
+  const [formData, setFormData] = useState({
+    funcionario_id: '',
+    motivo: '',
+    dataInicio: '',
+    dataFim: '',
+    status: 'PENDENTE' as 'PENDENTE' | 'APROVADO' | 'REJEITADO',
+    observacao: '',
+  });
+
+  useEffect(() => {
+    loadJustificativas();
+  }, []);
+
+  const loadJustificativas = () => {
+    setJustificativas(getJustificativas());
+  };
+
+  const resetForm = () => {
+    setFormData({
+      funcionario_id: '',
+      motivo: '',
+      dataInicio: '',
+      dataFim: '',
+      status: 'PENDENTE',
+      observacao: '',
+    });
+    setEditingJustificativa(null);
+  };
+
+  const handleOpenDialog = (justificativa?: Justificativa) => {
+    if (justificativa) {
+      setEditingJustificativa(justificativa);
+      setFormData({
+        funcionario_id: justificativa.funcionario_id,
+        motivo: justificativa.motivo,
+        dataInicio: justificativa.dataInicio,
+        dataFim: justificativa.dataFim,
+        status: justificativa.status,
+        observacao: justificativa.observacao,
+      });
+    } else {
+      resetForm();
+    }
+    setIsDialogOpen(true);
+  };
+
+  const handleSave = () => {
+    if (!formData.funcionario_id || !formData.motivo || !formData.dataInicio || !formData.dataFim) {
+      toast({
+        title: 'Campos obrigatórios',
+        description: 'Preencha todos os campos obrigatórios.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const funcionario = employees.find(e => e.id === formData.funcionario_id);
+    const allJustificativas = getJustificativas();
+
+    if (editingJustificativa) {
+      const index = allJustificativas.findIndex(j => j.id === editingJustificativa.id);
+      if (index >= 0) {
+        allJustificativas[index] = {
+          ...editingJustificativa,
+          ...formData,
+          funcionario: funcionario?.nome || '',
+        };
+      }
+      toast({
+        title: 'Justificativa atualizada',
+        description: 'A justificativa foi atualizada com sucesso.',
+      });
+    } else {
+      const newJustificativa: Justificativa = {
+        id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        ...formData,
+        funcionario: funcionario?.nome || '',
+      };
+      allJustificativas.push(newJustificativa);
+      toast({
+        title: 'Justificativa registrada',
+        description: 'A justificativa foi registrada com sucesso.',
+      });
+    }
+
+    saveJustificativas(allJustificativas);
+    loadJustificativas();
+    setIsDialogOpen(false);
+    resetForm();
+  };
+
+  const handleDelete = (id: string) => {
+    if (!window.confirm('Tem certeza que deseja excluir esta justificativa?')) return;
+    
+    const allJustificativas = getJustificativas().filter(j => j.id !== id);
+    saveJustificativas(allJustificativas);
+    loadJustificativas();
+    toast({
+      title: 'Justificativa excluída',
+      description: 'A justificativa foi excluída com sucesso.',
+    });
+  };
+
+  const handleChangeStatus = (id: string, status: 'APROVADO' | 'REJEITADO') => {
+    const allJustificativas = getJustificativas();
+    const index = allJustificativas.findIndex(j => j.id === id);
+    if (index >= 0) {
+      allJustificativas[index].status = status;
+      saveJustificativas(allJustificativas);
+      loadJustificativas();
+      toast({
+        title: status === 'APROVADO' ? 'Justificativa aprovada' : 'Justificativa rejeitada',
+        description: `A justificativa foi ${status === 'APROVADO' ? 'aprovada' : 'rejeitada'} com sucesso.`,
+      });
+    }
+  };
 
   const getStatusBadge = (status: Justificativa['status']) => {
     switch (status) {
@@ -143,35 +249,48 @@ export default function Justificativas() {
               Gerencie as justificativas de ausência dos funcionários
             </p>
           </div>
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <Dialog open={isDialogOpen} onOpenChange={(open) => {
+            setIsDialogOpen(open);
+            if (!open) resetForm();
+          }}>
             <DialogTrigger asChild>
-              <Button>
+              <Button onClick={() => handleOpenDialog()}>
                 <Plus className="w-4 h-4 mr-2" />
                 Nova Justificativa
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-lg">
               <DialogHeader>
-                <DialogTitle>Registrar Justificativa</DialogTitle>
+                <DialogTitle>
+                  {editingJustificativa ? 'Editar Justificativa' : 'Registrar Justificativa'}
+                </DialogTitle>
               </DialogHeader>
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>Funcionário</Label>
-                  <Select>
+                  <Select
+                    value={formData.funcionario_id}
+                    onValueChange={(value) => setFormData({ ...formData, funcionario_id: value })}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Selecione o funcionário" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="1">João Silva</SelectItem>
-                      <SelectItem value="2">Maria Santos</SelectItem>
-                      <SelectItem value="3">Pedro Oliveira</SelectItem>
+                      {employees.filter(e => e.ativo).map((emp) => (
+                        <SelectItem key={emp.id} value={emp.id}>
+                          {emp.nome}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="space-y-2">
                   <Label>Motivo</Label>
-                  <Select>
+                  <Select
+                    value={formData.motivo}
+                    onValueChange={(value) => setFormData({ ...formData, motivo: value })}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Selecione o motivo" />
                     </SelectTrigger>
@@ -188,11 +307,19 @@ export default function Justificativas() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label>Data Início</Label>
-                    <Input type="date" />
+                    <Input
+                      type="date"
+                      value={formData.dataInicio}
+                      onChange={(e) => setFormData({ ...formData, dataInicio: e.target.value })}
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label>Data Fim</Label>
-                    <Input type="date" />
+                    <Input
+                      type="date"
+                      value={formData.dataFim}
+                      onChange={(e) => setFormData({ ...formData, dataFim: e.target.value })}
+                    />
                   </div>
                 </div>
 
@@ -201,6 +328,8 @@ export default function Justificativas() {
                   <Textarea
                     placeholder="Descreva o motivo da ausência..."
                     rows={3}
+                    value={formData.observacao}
+                    onChange={(e) => setFormData({ ...formData, observacao: e.target.value })}
                   />
                 </div>
 
@@ -212,11 +341,14 @@ export default function Justificativas() {
                 <div className="flex justify-end gap-2 pt-4">
                   <Button
                     variant="outline"
-                    onClick={() => setIsDialogOpen(false)}
+                    onClick={() => {
+                      setIsDialogOpen(false);
+                      resetForm();
+                    }}
                   >
                     Cancelar
                   </Button>
-                  <Button>Salvar</Button>
+                  <Button onClick={handleSave}>Salvar</Button>
                 </div>
               </div>
             </DialogContent>
@@ -258,13 +390,14 @@ export default function Justificativas() {
                   <TableHead>Observação</TableHead>
                   <TableHead>Anexo</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead className="w-[140px]">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredJustificativas.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={6}
+                      colSpan={7}
                       className="text-center text-muted-foreground py-8"
                     >
                       <FileText className="w-12 h-12 mx-auto mb-2 opacity-20" />
@@ -298,6 +431,44 @@ export default function Justificativas() {
                         )}
                       </TableCell>
                       <TableCell>{getStatusBadge(just.status)}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          {just.status === 'PENDENTE' && (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleChangeStatus(just.id, 'APROVADO')}
+                                title="Aprovar"
+                              >
+                                <CheckCircle className="w-4 h-4 text-green-600" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleChangeStatus(just.id, 'REJEITADO')}
+                                title="Rejeitar"
+                              >
+                                <XCircle className="w-4 h-4 text-red-600" />
+                              </Button>
+                            </>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleOpenDialog(just)}
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDelete(just.id)}
+                          >
+                            <Trash2 className="w-4 h-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </TableCell>
                     </TableRow>
                   ))
                 )}

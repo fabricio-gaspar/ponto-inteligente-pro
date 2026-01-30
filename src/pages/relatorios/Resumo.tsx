@@ -9,6 +9,7 @@ import { getEmployees, getCompanies, getDepartamentos } from '@/services/databas
 import { generateTimecard, TimecardResult, getExtrasBreakdown } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
 import { cn } from '@/lib/utils';
+import { useToast } from '@/hooks/use-toast';
 
 interface EmployeeSummary {
   id: string;
@@ -28,6 +29,7 @@ export default function Resumo() {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedDepartamento, setSelectedDepartamento] = useState<string>('todos');
   const [selectedEmpresa, setSelectedEmpresa] = useState<string>('todas');
+  const { toast } = useToast();
   
   const employees = getEmployees();
   const companies = getCompanies();
@@ -110,8 +112,35 @@ export default function Resumo() {
   }, [summaries]);
   
   const handleExport = () => {
-    // TODO: Implementar exportação Excel
-    console.log('Exportando resumo...');
+    const rows = [
+      ['Funcionário', 'Matrícula', 'Departamento', 'Normais', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total Extras', 'Faltas'].join(';'),
+      ...summaries.map(s => [
+        s.nome,
+        s.matricula,
+        s.departamento,
+        s.normais,
+        s.ex50,
+        s.ex70,
+        s.ex100,
+        s.totalExtras,
+        s.faltas,
+      ].join(';')),
+      ['TOTAIS', '', '', totals.normais, totals.ex50, totals.ex70, totals.ex100, totals.totalExtras, totals.faltas].join(';'),
+    ];
+
+    const csv = rows.join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `resumo_${meses[selectedMonth - 1]}_${selectedYear}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    toast({
+      title: 'Exportação concluída',
+      description: `Resumo de ${summaries.length} funcionários exportado com sucesso.`,
+    });
   };
   
   return (

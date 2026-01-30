@@ -12,15 +12,28 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Building2, Plus, Search, Pencil, Trash2 } from 'lucide-react';
-import { getCompanies, seedDemoData } from '@/services/databaseService';
+import { getCompanies, seedDemoData, deleteCompany, getEmployees } from '@/services/databaseService';
 import { Company } from '@/types';
+import { useToast } from '@/hooks/use-toast';
 
 export default function Empresas() {
   const navigate = useNavigate();
   const [companies, setCompanies] = useState<Company[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const { toast } = useToast();
 
   useEffect(() => {
     // Seed demo data se necessário
@@ -31,6 +44,40 @@ export default function Empresas() {
   const loadCompanies = () => {
     const data = getCompanies();
     setCompanies(data);
+  };
+
+  const handleDelete = () => {
+    if (!deleteId) return;
+
+    // Verificar se há funcionários vinculados
+    const employees = getEmployees();
+    const hasEmployees = employees.some(e => e.empresa_id === deleteId);
+
+    if (hasEmployees) {
+      toast({
+        title: 'Não é possível excluir',
+        description: 'Esta empresa possui funcionários vinculados. Remova ou transfira os funcionários primeiro.',
+        variant: 'destructive',
+      });
+      setDeleteId(null);
+      return;
+    }
+
+    try {
+      deleteCompany(deleteId);
+      toast({
+        title: 'Empresa excluída',
+        description: 'A empresa foi excluída com sucesso.',
+      });
+      loadCompanies();
+    } catch (error) {
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível excluir a empresa.',
+        variant: 'destructive',
+      });
+    }
+    setDeleteId(null);
   };
 
   const filteredCompanies = companies.filter(
@@ -125,8 +172,12 @@ export default function Empresas() {
                           >
                             <Pencil className="w-4 h-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" disabled>
-                            <Trash2 className="w-4 h-4 text-muted-foreground" />
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setDeleteId(company.id)}
+                          >
+                            <Trash2 className="w-4 h-4 text-destructive" />
                           </Button>
                         </div>
                       </TableCell>
@@ -138,6 +189,24 @@ export default function Empresas() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Dialog de confirmação de exclusão */}
+      <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir esta empresa? Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppLayout>
   );
 }
