@@ -52,6 +52,7 @@ export default function EscalaMensal() {
   const [pincelAtivo, setPincelAtivo] = useState<TipoDia | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [selectedCells, setSelectedCells] = useState<Map<string, number[]>>(new Map());
+  const [popoverCell, setPopoverCell] = useState<{ empId: string; dayIndex: number } | null>(null);
   const { toast } = useToast();
 
   const parsedStart = useMemo(() => new Date(startDate + 'T00:00:00'), [startDate]);
@@ -176,6 +177,77 @@ export default function EscalaMensal() {
     return 'transparent';
   };
 
+  // ============= TIPO DIA CRUD HANDLERS =============
+
+  const handleAddTipoDia = () => {
+    setEditingTipo(null);
+    setEditDialogOpen(true);
+  };
+
+  const handleEditTipoDia = (tipo: TipoDia) => {
+    setEditingTipo(tipo);
+    setEditDialogOpen(true);
+  };
+
+  const handleDeleteTipoDia = async (tipo: TipoDia) => {
+    if (!selectedScheduleId) {
+      toast({ title: 'Selecione uma escala', description: 'Selecione uma empresa e escala para gerenciar tipos de dia.', variant: 'destructive' });
+      return;
+    }
+    const schedule = schedules.find(s => s.id === selectedScheduleId);
+    if (!schedule || !isScheduleMonthlyConfig(schedule.config)) return;
+
+    const updatedTipos = schedule.config.tipos_dia.filter(t => t.id !== tipo.id);
+    const updatedConfig: ScheduleMonthlyConfig = { ...schedule.config, tipos_dia: updatedTipos };
+    await updateSchedule(selectedScheduleId, { config: updatedConfig as any });
+    setTiposDiaGlobal(updatedTipos);
+    if (pincelAtivo?.id === tipo.id) setPincelAtivo(null);
+    toast({ title: 'Tipo removido', description: `"${tipo.nome}" foi removido da paleta.` });
+  };
+
+  const handleSaveTipoDia = async (tipoDia: Omit<TipoDia, 'id'> & { id?: string }) => {
+    if (!selectedScheduleId) {
+      toast({ title: 'Selecione uma escala', description: 'Selecione uma empresa e escala para gerenciar tipos de dia.', variant: 'destructive' });
+      return;
+    }
+    const schedule = schedules.find(s => s.id === selectedScheduleId);
+    if (!schedule || !isScheduleMonthlyConfig(schedule.config)) return;
+
+    let updatedTipos: TipoDia[];
+    const fullTipo = tipoDia as TipoDia;
+
+    if (editingTipo) {
+      // Update existing
+      updatedTipos = schedule.config.tipos_dia.map(t => t.id === fullTipo.id ? fullTipo : t);
+    } else {
+      // Add new
+      updatedTipos = [...schedule.config.tipos_dia, fullTipo];
+    }
+
+    const updatedConfig: ScheduleMonthlyConfig = { ...schedule.config, tipos_dia: updatedTipos };
+    await updateSchedule(selectedScheduleId, { config: updatedConfig as any });
+    setTiposDiaGlobal(updatedTipos);
+    setEditDialogOpen(false);
+    setEditingTipo(null);
+    toast({ title: editingTipo ? 'Tipo atualizado' : 'Tipo criado', description: `"${fullTipo.nome}" salvo com sucesso.` });
+  };
+
+  // ============= QUICK FILL =============
+
+  const handleQuickFill = async (tipoId: string, diasSemana: number[]) => {
+    for (const emp of filteredEmployees) {
+      for (let dayIndex = 0; dayIndex < daysInGrid.length; dayIndex++) {
+        const weekdayIndex = getDay(daysInGrid[dayIndex].date);
+        if (diasSemana.includes(weekdayIndex)) {
+          await handleDayChange(emp.id, dayIndex, tipoId);
+        }
+      }
+    }
+    toast({ title: 'Preenchimento rápido', description: `Tipo aplicado a ${filteredEmployees.length} funcionário(s).` });
+  };
+
+  // ============= CELL INTERACTION =============
+
   const handleCellMouseDown = (empId: string, dayIndex: number, e: React.MouseEvent) => {
     if (!pincelAtivo) return;
     e.preventDefault();
@@ -244,7 +316,7 @@ export default function EscalaMensal() {
     toast({ title: 'Escalas salvas', description: 'Todas as alterações foram confirmadas com sucesso.' });
   };
 
-  const getAlertaForDay = (dayIndex: number) => null; // Placeholder for now
+  const getAlertaForDay = (dayIndex: number) => null;
 
   return (
     <AppLayout>
@@ -262,7 +334,7 @@ export default function EscalaMensal() {
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 flex-wrap">
           <div className="flex items-center gap-2">
             <Label htmlFor="startDate" className="text-sm font-medium">Início</Label>
             <Popover>
@@ -272,9 +344,7 @@ export default function EscalaMensal() {
                   {format(parsedStart, 'dd/MM/yyyy')}
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                {/* <Calendar mode="single" selected={parsedStart} onSelect={(date) => date && setStartDate(format(date, 'yyyy-MM-dd'))} initialFocus /> */}
-              </PopoverContent>
+              <PopoverContent className="w-auto p-0" align="start" />
             </Popover>
           </div>
           <div className="flex items-center gap-2">
@@ -286,9 +356,7 @@ export default function EscalaMensal() {
                   {format(parsedEnd, 'dd/MM/yyyy')}
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                {/* <Calendar mode="single" selected={parsedEnd} onSelect={(date) => date && setEndDate(format(date, 'yyyy-MM-dd'))} initialFocus /> */}
-              </PopoverContent>
+              <PopoverContent className="w-auto p-0" align="start" />
             </Popover>
           </div>
           <div className="flex items-center gap-2">
@@ -359,29 +427,82 @@ export default function EscalaMensal() {
                   const escalaDias = getEscalaDias(emp.id, schedule);
                   return (
                     <tr key={emp.id} className="border-b hover:bg-accent">
-                      <td className="h-8 font-medium px-2">{emp.nome}</td>
+                      <td className="h-8 font-medium px-2 whitespace-nowrap">{emp.nome}</td>
                       {daysInGrid.map((day, dayIndex) => {
                         const tipoId = escalaDias[dayIndex];
-                        const tipo = tiposDia.find(t => t.id === tipoId);
+                        const tipo = tiposDiaGlobal.find(t => t.id === tipoId) || tiposDia.find(t => t.id === tipoId);
                         const cellColor = getCellColor(tipo, day.isSaturday, day.isSunday);
                         const alerta = getAlertaForDay(dayIndex);
                         const isSelected = isCellSelected(emp.id, dayIndex);
+                        const isPopoverOpen = popoverCell?.empId === emp.id && popoverCell?.dayIndex === dayIndex;
+
                         return (
                           <td
                             key={day.dayNum}
-                            className={cn("w-8 h-8 border-l last:border-r relative", isSelected && "ring-2 ring-primary/50")}
+                            className={cn(
+                              "w-8 h-8 border-l last:border-r relative text-center text-[9px] font-bold",
+                              isSelected && "ring-2 ring-primary/50"
+                            )}
                             style={{ backgroundColor: cellColor }}
                             onMouseDown={(e) => handleCellMouseDown(emp.id, dayIndex, e)}
                             onMouseEnter={() => handleCellMouseEnter(emp.id, dayIndex)}
                             onMouseUp={handleCellMouseUp}
                             onClick={(e) => {
-                              if (!pincelAtivo && !handleCellCtrlClick(emp.id, dayIndex, e)) {
-                                setSelectedTipoId(tipoId || null);
-                                setEditDialogOpen(true);
-                              }
+                              if (pincelAtivo) return; // brush handles via mouseDown
+                              if (handleCellCtrlClick(emp.id, dayIndex, e)) return;
+                              // Open popover for type selection
+                              setPopoverCell(isPopoverOpen ? null : { empId: emp.id, dayIndex });
                             }}
                           >
+                            {/* Sigla do tipo de dia */}
+                            {tipo && (
+                              <span style={{ color: isLightColor(tipo.cor) ? '#000' : '#fff' }}>
+                                {tipo.sigla}
+                              </span>
+                            )}
                             {alerta && <AlertTriangle className="absolute top-0 right-0 w-3 h-3 text-red-500" />}
+
+                            {/* Popover de seleção rápida */}
+                            {isPopoverOpen && !pincelAtivo && (
+                              <div
+                                className="absolute z-50 top-full left-0 bg-popover border border-border rounded-md shadow-lg p-2 min-w-[120px]"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <p className="text-[10px] text-muted-foreground mb-1 font-normal">Selecionar tipo:</p>
+                                {tiposDiaGlobal.length === 0 ? (
+                                  <p className="text-[10px] text-muted-foreground font-normal">Nenhum tipo cadastrado. Crie um na paleta.</p>
+                                ) : (
+                                  <div className="flex flex-col gap-1">
+                                    {tiposDiaGlobal.map(t => (
+                                      <button
+                                        key={t.id}
+                                        className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-accent text-left text-[10px] font-normal"
+                                        onClick={() => {
+                                          handleDayChange(emp.id, dayIndex, t.id);
+                                          setPopoverCell(null);
+                                        }}
+                                      >
+                                        <span
+                                          className="inline-block w-4 h-4 rounded border"
+                                          style={{ backgroundColor: t.cor }}
+                                        />
+                                        <span className="font-bold">{t.sigla}</span>
+                                        <span className="text-muted-foreground">{t.nome}</span>
+                                      </button>
+                                    ))}
+                                    <button
+                                      className="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-accent text-left text-[10px] text-muted-foreground font-normal"
+                                      onClick={() => {
+                                        handleDayChange(emp.id, dayIndex, '');
+                                        setPopoverCell(null);
+                                      }}
+                                    >
+                                      Limpar
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </td>
                         );
                       })}
@@ -392,21 +513,17 @@ export default function EscalaMensal() {
             </table>
           </div>
 
+          {/* Sidebar */}
           <div className="w-[280px] shrink-0 space-y-4">
-            <GuiaEscalaMensal />
-            {editDialogOpen && editingTipo && (
-              <TipoDiaEditor
-                open={editDialogOpen}
-                onOpenChange={setEditDialogOpen}
-                tipoDia={editingTipo}
-                onSave={(tipoDia) => {
-                  const updated = tiposDiaGlobal.map(t => t.id === tipoDia.id ? { ...t, ...tipoDia } as TipoDia : t);
-                  setTiposDiaGlobal(updated);
-                  setEditDialogOpen(false);
-                  setHasUnsavedChanges(true);
-                }}
-              />
-            )}
+            <PaletaPincel
+              tiposDia={tiposDiaGlobal}
+              pincelAtivo={pincelAtivo}
+              onPincelSelect={setPincelAtivo}
+              onAdd={handleAddTipoDia}
+              onEdit={handleEditTipoDia}
+              onDelete={handleDeleteTipoDia}
+              onQuickFill={handleQuickFill}
+            />
             <DistribuicaoHelper
               employees={filteredEmployees}
               escalas={escalas}
@@ -418,15 +535,26 @@ export default function EscalaMensal() {
                 return getEscalaDias(empId, schedule);
               }}
             />
+            <GuiaEscalaMensal />
           </div>
         </div>
       </div>
+
+      {/* TipoDiaEditor dialog */}
+      <TipoDiaEditor
+        open={editDialogOpen}
+        onOpenChange={(open) => {
+          setEditDialogOpen(open);
+          if (!open) setEditingTipo(null);
+        }}
+        tipoDia={editingTipo}
+        onSave={handleSaveTipoDia}
+      />
 
       <FloatingActionBar
         selectedCount={Array.from(selectedCells.values()).reduce((acc, arr) => acc + arr.length, 0)}
         tiposDia={tiposDiaGlobal}
         onApplyTipo={(tipoId) => {
-          // Apply tipo to selected cells
           selectedCells.forEach((dayIndices, empId) => {
             dayIndices.forEach(dayIndex => {
               handleDayChange(empId, dayIndex, tipoId);
