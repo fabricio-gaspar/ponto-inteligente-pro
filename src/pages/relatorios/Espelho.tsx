@@ -230,7 +230,7 @@ export default function Espelho() {
                     <td className="py-2 px-2 text-center border-r text-orange-700 bg-orange-100">{timecard.summary.ex70}</td>
                     <td className="py-2 px-2 text-center border-r text-yellow-700 bg-yellow-100">{timecard.summary.ex50}</td>
                     <td className="py-2 px-2 text-center border-r text-destructive bg-destructive/10">{timecard.summary.faltas}</td>
-                    <td className="py-2 px-2 text-center">{timecard.summary.diasFolga}</td>
+                    <td className="py-2 px-2 text-center">-</td>
                   </tr>
                 </tbody>
               </table>
@@ -254,13 +254,16 @@ export default function Espelho() {
 
       {showSignDialog && timecard && (
         <AssinaturaDigital
+          open={showSignDialog}
+          onOpenChange={setShowSignDialog}
           employeeId={selectedEmployee}
           employeeName={timecard.employee.nome}
-          month={selectedMonth}
-          year={selectedYear}
-          hash={`${selectedEmployee}-${selectedYear}-${selectedMonth}`}
-          onSign={handleSign}
-          onClose={() => setShowSignDialog(false)}
+          mes={selectedMonth}
+          ano={selectedYear}
+          espelhoData={JSON.stringify(timecard.rows)}
+          onSign={async (hash, assinaturaBase64) => {
+            await handleSign(hash, assinaturaBase64);
+          }}
         />
       )}
     </AppLayout>

@@ -11,7 +11,7 @@ import { format } from 'date-fns';
 
 interface AFDTHeader {
   tipoRegistro: '1';
-  tipoCnpjCpf: '1' | '2'; // 1=CNPJ, 2=CPF
+  tipoCnpjCpf: '1' | '2';
   cnpjCpf: string;
   cei: string;
   razaoSocial: string;
@@ -36,22 +36,21 @@ interface AFDTTrailer {
 
 /**
  * Gera arquivo AFDT conforme Portaria 1510
- * Arquivo de Dados Tratados
  */
-export const generateAFDT = (
+export const generateAFDT = async (
   companyId: string,
   startDate: string,
   endDate: string
-): string => {
-  const company = getCompanyById(companyId);
+): Promise<string> => {
+  const company = await getCompanyById(companyId);
   if (!company) throw new Error('Empresa não encontrada');
 
-  const employees = getEmployees().filter(e => e.empresa_id === companyId);
+  const allEmployees = await getEmployees();
+  const employees = allEmployees.filter(e => e.empresa_id === companyId);
   
   const lines: string[] = [];
   let sequencia = 1;
 
-  // Header (Tipo 1)
   const header = formatAFDTHeader({
     tipoRegistro: '1',
     tipoCnpjCpf: company.tipo_documento === 'CNPJ' ? '1' : '2',
@@ -64,9 +63,8 @@ export const generateAFDT = (
   });
   lines.push(header);
 
-  // Detalhes (Tipo 2) - Marcações
-  employees.forEach(emp => {
-    const punches = getPunchesByEmployee(emp.id, startDate, endDate);
+  for (const emp of employees) {
+    const punches = await getPunchesByEmployee(emp.id, startDate, endDate);
     
     punches.forEach(punch => {
       const detalhe = formatAFDTDetalhe({
@@ -80,9 +78,8 @@ export const generateAFDT = (
       lines.push(detalhe);
       sequencia++;
     });
-  });
+  }
 
-  // Trailer (Tipo 9)
   const trailer = formatAFDTTrailer({
     tipoRegistro: '9',
     numSeqRegistro: String(sequencia).padStart(9, '0'),
@@ -105,27 +102,21 @@ const formatAFDTTrailer = (t: AFDTTrailer): string => {
 };
 
 const formatDateAFDT = (date: string): string => {
-  // Converte YYYY-MM-DD para DDMMYYYY
   const [year, month, day] = date.split('-');
   return `${day}${month}${year}`;
 };
 
 const getCodMarcacao = (type: Punch['type']): string => {
   switch (type) {
-    case 'ENTRADA':
-      return 'E';
-    case 'SAIDA':
-      return 'S';
-    case 'INICIO_INTERVALO':
-      return 'I';
-    case 'FIM_INTERVALO':
-      return 'F';
-    default:
-      return 'X';
+    case 'ENTRADA': return 'E';
+    case 'SAIDA': return 'S';
+    case 'INICIO_INTERVALO': return 'I';
+    case 'FIM_INTERVALO': return 'F';
+    default: return 'X';
   }
 };
 
-// ============= ACJEF - Arquivo de Controle de Jornada para Efeitos Fiscais =============
+// ============= ACJEF =============
 
 interface ACJEFHeader {
   tipoRegistro: '1';
@@ -148,23 +139,19 @@ interface ACJEFDetalhe {
   horasFaltaAtrasos: string;
 }
 
-/**
- * Gera arquivo ACJEF conforme Portaria 1510
- * Arquivo de Controle de Jornada para Efeitos Fiscais
- */
-export const generateACJEF = (
+export const generateACJEF = async (
   companyId: string,
   month: number,
   year: number
-): string => {
-  const company = getCompanyById(companyId);
+): Promise<string> => {
+  const company = await getCompanyById(companyId);
   if (!company) throw new Error('Empresa não encontrada');
 
-  const employees = getEmployees().filter(e => e.empresa_id === companyId);
+  const allEmployees = await getEmployees();
+  const employees = allEmployees.filter(e => e.empresa_id === companyId);
   
   const lines: string[] = [];
 
-  // Header (Tipo 1)
   const header = formatACJEFHeader({
     tipoRegistro: '1',
     tipoCnpjCpf: company.tipo_documento === 'CNPJ' ? '1' : '2',
@@ -176,20 +163,16 @@ export const generateACJEF = (
   });
   lines.push(header);
 
-  // Detalhes (Tipo 2) - Resumo por funcionário/dia
   const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
   const endDate = `${year}-${String(month).padStart(2, '0')}-31`;
 
-  employees.forEach(emp => {
-    const punches = getPunchesByEmployee(emp.id, startDate, endDate);
+  for (const emp of employees) {
+    const punches = await getPunchesByEmployee(emp.id, startDate, endDate);
     
-    // Agrupar por dia
     const punchesByDay = new Map<string, Punch[]>();
     punches.forEach(p => {
       const day = p.timestamp.split('T')[0];
-      if (!punchesByDay.has(day)) {
-        punchesByDay.set(day, []);
-      }
+      if (!punchesByDay.has(day)) punchesByDay.set(day, []);
       punchesByDay.get(day)!.push(p);
     });
 
@@ -198,7 +181,7 @@ export const generateACJEF = (
         tipoRegistro: '2',
         pis: (emp.pis_pasep || '').replace(/\D/g, '').padStart(12, '0'),
         data: formatDateAFDT(day),
-        horasTrabalhadasDiurnas: '0800', // Placeholder - calcular real
+        horasTrabalhadasDiurnas: '0800',
         horasTrabalhadasNoturnas: '0000',
         horasExtrasDiurnas: '0000',
         horasExtrasNoturnas: '0000',
@@ -206,11 +189,9 @@ export const generateACJEF = (
       });
       lines.push(detalhe);
     });
-  });
+  }
 
-  // Trailer
   lines.push(`9${String(lines.length + 1).padStart(9, '0')}`);
-
   return lines.join('\r\n');
 };
 
@@ -224,9 +205,6 @@ const formatACJEFDetalhe = (d: ACJEFDetalhe): string => {
 
 // ============= Export Helpers =============
 
-/**
- * Download de arquivo texto
- */
 export const downloadTextFile = (content: string, filename: string): void => {
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -239,56 +217,36 @@ export const downloadTextFile = (content: string, filename: string): void => {
   URL.revokeObjectURL(url);
 };
 
-/**
- * Exporta AFDT e inicia download
- */
-export const exportAFDT = (
+export const exportAFDT = async (
   companyId: string,
   startDate: string,
   endDate: string
-): void => {
-  const content = generateAFDT(companyId, startDate, endDate);
+): Promise<void> => {
+  const content = await generateAFDT(companyId, startDate, endDate);
   const filename = `AFDT_${startDate}_${endDate}.txt`;
   downloadTextFile(content, filename);
 };
 
-/**
- * Exporta ACJEF e inicia download
- */
-export const exportACJEF = (
+export const exportACJEF = async (
   companyId: string,
   month: number,
   year: number
-): void => {
-  const content = generateACJEF(companyId, month, year);
+): Promise<void> => {
+  const content = await generateACJEF(companyId, month, year);
   const filename = `ACJEF_${year}${String(month).padStart(2, '0')}.txt`;
   downloadTextFile(content, filename);
 };
 
-/**
- * Exporta espelho de ponto como CSV
- */
-export const exportEspelhoCSV = (
+export const exportEspelhoCSV = async (
   employeeId: string,
   month: number,
   year: number,
   rows: Array<{
-    day: string;
-    weekday: string;
-    e1: string;
-    s1: string;
-    e2: string;
-    s2: string;
-    e3: string;
-    s3: string;
-    normais: string;
-    faltas: string;
-    ex50: string;
-    ex70: string;
-    ex100: string;
+    day: string; weekday: string; e1: string; s1: string; e2: string; s2: string;
+    e3: string; s3: string; normais: string; faltas: string; ex50: string; ex70: string; ex100: string;
   }>
-): void => {
-  const employee = getEmployeeById(employeeId);
+): Promise<void> => {
+  const employee = await getEmployeeById(employeeId);
   const lines = [
     `Espelho de Ponto - ${employee?.nome || 'Funcionário'}`,
     `Período: ${month}/${year}`,
