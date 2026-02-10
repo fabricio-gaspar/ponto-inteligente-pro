@@ -1,180 +1,81 @@
 
-
-# Plano: Migracao Completa de localStorage para Lovable Cloud
+# Cadastro de 35 Funcionarios em 3 Empresas
 
 ## Resumo
 
-O sistema inteiro ainda opera com `localStorage` como banco de dados principal atraves do `databaseService.ts`. Todas as 16 paginas que consomem esse servico precisam ser migradas. Alem disso, 4 paginas tem uso direto de `localStorage` (Departamentos, Funcoes, Justificativas, Abonos, RepConfig, ExtrasConfig).
+Serao criadas **3 novas empresas** e cadastrados **35 funcionarios** no banco de dados, cada um vinculado a sua respectiva empresa. O horario comercial existente sera utilizado para todos.
 
-## Inventario Completo do que Usa localStorage
+## Empresas a Criar
 
-### 1. Servico Central: `databaseService.ts` (1228 linhas)
-Todas as funcoes CRUD de todas as entidades usam `getStorage`/`setStorage` (wrappers de `localStorage`):
-- Employees, Companies, Schedules, Punches, Holidays
-- ExtraConfig, Escalas Mensais, Audit Logs, Assinaturas, Timecard Edits
-- Departamentos, Funcoes (chaves separadas)
-- Seed functions (seedDemoData, seedFuncionariosCliente, seedPunchesForAdemir, seedEscalaMensalForAdemir)
-
-### 2. Paginas com localStorage Direto
-| Pagina | Chave localStorage |
+| Empresa | Qtd Funcionarios |
 |---|---|
-| `Departamentos.tsx` | `pontoweb_departamentos` |
-| `Funcoes.tsx` | `pontoweb_funcoes` |
-| `Justificativas.tsx` | `pontoweb_justificativas` |
-| `Abonos.tsx` | `pontoweb_abonos` |
-| `RepConfig.tsx` | `pontoweb_rep_config` |
-| `ExtrasConfig.tsx` | via `getExtraConfig`/`saveExtraConfig` |
+| ANJOLAV INDUSTRIAL | 16 |
+| ANJOVAL CLARIOS | 14 |
+| ANJOLAV RESIDENCIAL | 5 |
 
-### 3. Paginas que Importam de databaseService (16 paginas)
-- `Empresas.tsx`, `EmpresaForm.tsx`
-- `Horarios.tsx`, `HorarioForm.tsx`
-- `Funcionarios.tsx`, `FuncionarioForm.tsx` (ja migradas parcialmente)
-- `Feriados.tsx`
-- `CartaoPonto.tsx`
-- `EscalaMensal.tsx`
-- `Dashboard.tsx`
-- `Batidas.tsx`
-- `Justificativas.tsx`, `Abonos.tsx`
-- Relatorios: `Espelho.tsx`, `Resumo.tsx`, `Extras.tsx`, `Auditoria.tsx`
+## Funcionarios por Empresa
 
-### 4. Servicos Dependentes
-- `timecardService.ts` -- consome `databaseService` para calculos
-- `main.tsx` -- chama 4 funcoes de seed no startup
-
-### 5. Uso Legitimo de localStorage (NAO migrar)
-- `offlineStorage.ts` (IndexedDB) -- cache offline do quiosque, permanece
-- `supabase/client.ts` -- auth storage, gerenciado automaticamente
-
-## Estrategia de Migracao
-
-A abordagem sera reescrever o `databaseService.ts` para usar o Supabase como backend, mantendo a mesma interface publica (nomes de funcoes) mas tornando-as assincronas. As paginas serao atualizadas para usar `async/await` ou hooks com `useEffect`.
-
-### Tabelas do Supabase ja existentes (mapeamento)
-| Entidade | Tabela Supabase | Status |
+### ANJOLAV INDUSTRIAL (16)
+| Matricula | Nome | CPF |
 |---|---|---|
-| Companies | `companies` | Pronta |
-| Departments | `departments` | Pronta |
-| Funcoes | `funcoes` | Pronta |
-| Schedules | `schedules` | Pronta |
-| Employees | `employees` | Pronta |
-| Punches | `punches` | Pronta |
-| Holidays | `holidays` | Pronta |
-| Escalas Mensais | `escalas_mensais` | Pronta |
-| Justificativas | `justificativas` | Pronta |
-| Abonos | `abonos` | Pronta |
-| Timecard Edits | `timecard_edits` | Pronta |
-| Assinaturas | `assinaturas` | Pronta |
-| Audit Logs | `audit_logs` | Pronta |
-| Extra Config | `extra_config` | Pronta |
+| 72 | ADEMIR APARECIDO DOS SANTOS | 290.683.778-41 |
+| 136 | ADJANIA ALVES CARVALHO | 304.701.798-05 |
+| 1000 | ADRIANA PAULA DA SILVA | 184.017.108-12 |
+| 12 | ANA FLAVIA DE ARRUDA ROSA | 144.847.668-25 |
+| 99 | DANIELA GONCALVES VIEIRA | 536.400.188-18 |
+| 61 | DAVI DE MORAES | 144.942.318-35 |
+| 22 | EDILEIA IVONETE DE OLIVEIRA | 197.361.788-97 |
+| 138 | ELIZABETE DA CONCEICAO GOMES | 377.646.258-25 |
+| 74 | IRENE SOUZA BARBOSA | 008.888.975-02 |
+| 123 | LUZIANE DA CRUZ FRANCA | 921.435.205-49 |
+| 80 | MARIA DAS GRACAS GADELHA SOARES | 316.120.018-74 |
+| 77 | MARIA DE FATIMA DOS SANTOS | 422.161.248-77 |
+| 113 | RENATA DOS SANTOS SAVIOLI | 236.966.518-18 |
 
-Todas as 14 tabelas ja existem no banco. A coluna `rep_config` na tabela `companies` armazena as configs do REP-P (atualmente em `pontoweb_rep_config`).
+### ANJOVAL CLARIOS (14)
+| Matricula | Nome | CPF |
+|---|---|---|
+| 106 | ALESSANDRA R.SANTOS ZANON | 330.162.658-00 |
+| 55 | ANDREIA DA SILVA BATISTA | 278.760.418-84 |
+| 130 | DAIANE PLACEDINO DE OLIVEIRA DUARTE | 386.721.018-71 |
+| 109 | ELISANGELA DA C. VICENCOTTO | 360.318.328-28 |
+| 114 | ELISANGELA DA SILVA EPIFANIO | 149.694.018-02 |
+| 112 | ELLIENAY DOS SANTOS TAVARES | 423.256.808-51 |
+| 104 | FERNANDA DA SILVA SANTOS | 505.855.448-83 |
+| 78 | FLAVIA ALMEIDA SILVA | 563.829.758-85 |
+| 139 | IGOR COELHO DA SILVA | 582.016.928-02 |
+| 131 | JESSICA CAROLINA GOMES DOS SANTOS | 419.900.608-70 |
+| 10 | JESSICA SILVA DE MENEZES | 234.396.818-74 |
+| 125 | KELLY CRISTINA DA SILVA GOMES | 464.418.208-70 |
+| 88 | MARCIA APARECIDA BENEDITO | 198.207.818-92 |
+| 120 | MARIA DE FATIMA S.RIGOLINO | 280.491.498-46 |
+| 52 | RAQUEL VIEIRA SILVA | 393.837.948-01 |
 
-## Fases de Implementacao
-
-### Fase 1 -- Reescrever `databaseService.ts`
-Substituir todo o localStorage por chamadas ao Supabase:
-- Todas as funcoes se tornam `async` retornando `Promise`
-- `getStorage`/`setStorage` removidos
-- Seed functions adaptadas para verificar dados no Supabase em vez de localStorage
-- Manter a mesma interface publica para minimizar impacto
-
-### Fase 2 -- Migrar Cadastros Basicos
-Atualizar paginas que usam CRUD simples:
-- **Empresas.tsx + EmpresaForm.tsx**: Buscar/salvar empresas via Supabase
-- **Horarios.tsx + HorarioForm.tsx**: Buscar/salvar schedules via Supabase
-- **Feriados.tsx**: Buscar/salvar holidays via Supabase
-- **Departamentos.tsx**: Migrar de localStorage direto para tabela `departments`
-- **Funcoes.tsx**: Migrar de localStorage direto para tabela `funcoes`
-
-### Fase 3 -- Migrar Movimentacoes
-- **Justificativas.tsx**: Migrar de localStorage para tabela `justificativas`
-- **Abonos.tsx**: Migrar de localStorage para tabela `abonos`
-- **Batidas.tsx**: Migrar `getPunches` para Supabase
-- **EscalaMensal.tsx**: Migrar escalas para Supabase
-
-### Fase 4 -- Migrar Cartao Ponto e Relatorios
-- **CartaoPonto.tsx**: Migrar busca de employees, punches, holidays, schedules, timecard edits, assinaturas
-- **timecardService.ts**: Tornar assincrono, todas as funcoes `async`
-- **Espelho.tsx, Resumo.tsx, Extras.tsx, Auditoria.tsx**: Adaptar para consumir dados assincronos
-
-### Fase 5 -- Migrar Configuracoes e Dashboard
-- **RepConfig.tsx**: Migrar config para coluna `rep_config` da tabela `companies`
-- **ExtrasConfig.tsx**: Migrar para tabela `extra_config`
-- **Dashboard.tsx**: Migrar contadores e dados para Supabase
-
-### Fase 6 -- Limpar Seeds e Startup
-- Remover `seedDemoData`, `seedFuncionariosCliente`, `seedPunchesForAdemir`, `seedEscalaMensalForAdemir` do `main.tsx`
-- Remover ou mover seeds para scripts separados de uso pontual
-- Eliminar todas as referencias a `localStorage` (exceto offlineStorage e supabase auth)
+### ANJOLAV RESIDENCIAL (5)
+| Matricula | Nome | CPF |
+|---|---|---|
+| 20 | ADRIANA DE JESUS SOARES DOS SANTOS | 456.423.608-33 |
+| 3000 | JENIFFER THAIS URBANSKI RIBEIRO | 451.681.298-38 |
+| 16 | JULIA VIANA DOS SANTOS | 325.571.998-42 |
+| 91 | JUSSARA VIANA RAMOS DE ASSUMCAO | 330.625.738-99 |
+| 2000 | TALISSA LUISA HERNANDES LOMBARDI | 492.155.858-26 |
 
 ## Detalhamento Tecnico
 
-### Padrao de Migracao por Pagina
+### Passo 1 -- Criar 3 empresas na tabela `companies`
+Inserir registros para ANJOLAV INDUSTRIAL, ANJOVAL CLARIOS e ANJOLAV RESIDENCIAL com UUIDs fixos para facilitar vinculacao.
 
-Cada pagina seguira este padrao:
+### Passo 2 -- Inserir 35 funcionarios na tabela `employees`
+Cada funcionario sera inserido com:
+- `nome`, `matricula`, `cpf` conforme a lista
+- `empresa_id` apontando para a empresa correta
+- `horario_id` usando o horario COMERCIAL existente (`b0000000-0000-0000-0000-000000000001`)
+- `ativo = true`
 
-```text
-ANTES (sincrono):
-  const data = getEmployees();    // localStorage
+### Passo 3 -- Remover dados demo anteriores (opcional)
+Os 5 funcionarios demo anteriores (ADEMIR JOSE DA SILVA, MARIA FERNANDA SOUZA, etc.) podem ser removidos ou mantidos. Serao mantidos a menos que solicitado.
 
-DEPOIS (assincrono):
-  const [data, setData] = useState([]);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    supabase.from('employees').select('*')
-      .then(({ data }) => { setData(data); setLoading(false); });
-  }, []);
-```
-
-### Campos com Nomes Diferentes (Mapeamento)
-
-Alguns campos no localStorage usam nomes diferentes das colunas no Supabase:
-
-| localStorage | Supabase | Observacao |
-|---|---|---|
-| `Departamentos[].nFolha` | `departments.n_folha` | snake_case |
-| `Justificativas[].dataInicio` | `justificativas.data_inicio` | snake_case |
-| `Justificativas[].dataFim` | `justificativas.data_fim` | snake_case |
-| `TimecardEdits.manualEdits` | `timecard_edits.manual_edits` | JSONB |
-| `TimecardEdits.flagOverrides` | `timecard_edits.flag_overrides` | JSONB |
-
-### Arquivos Alterados
-
-| Arquivo | Tipo de Alteracao |
-|---|---|
-| `src/services/databaseService.ts` | Reescrita completa (Supabase) |
-| `src/services/timecardService.ts` | Tornar assincrono |
-| `src/main.tsx` | Remover seeds |
-| `src/pages/cadastros/Departamentos.tsx` | Migrar para Supabase |
-| `src/pages/cadastros/Funcoes.tsx` | Migrar para Supabase |
-| `src/pages/cadastros/Empresas.tsx` | Migrar para Supabase |
-| `src/pages/cadastros/EmpresaForm.tsx` | Migrar para Supabase |
-| `src/pages/cadastros/Horarios.tsx` | Migrar para Supabase |
-| `src/pages/cadastros/HorarioForm.tsx` | Migrar para Supabase |
-| `src/pages/cadastros/Feriados.tsx` | Migrar para Supabase |
-| `src/pages/movimentacoes/Justificativas.tsx` | Migrar para Supabase |
-| `src/pages/movimentacoes/Abonos.tsx` | Migrar para Supabase |
-| `src/pages/movimentacoes/Batidas.tsx` | Migrar para Supabase |
-| `src/pages/movimentacoes/EscalaMensal.tsx` | Migrar para Supabase |
-| `src/pages/CartaoPonto.tsx` | Migrar para Supabase |
-| `src/pages/Dashboard.tsx` | Migrar para Supabase |
-| `src/pages/config/RepConfig.tsx` | Migrar para companies.rep_config |
-| `src/pages/config/ExtrasConfig.tsx` | Migrar para tabela extra_config |
-| `src/pages/relatorios/Espelho.tsx` | Adaptar para async |
-| `src/pages/relatorios/Resumo.tsx` | Adaptar para async |
-| `src/pages/relatorios/Extras.tsx` | Adaptar para async |
-| `src/pages/relatorios/Auditoria.tsx` | Adaptar para async |
-
-**Total: ~23 arquivos alterados**
-
-### Riscos e Mitigacoes
-
-- **Risco**: Muitas paginas dependem de chamadas sincronas. A migracao para async pode introduzir bugs.
-  - **Mitigacao**: Adicionar estados de `loading` em todas as paginas e tratar erros com toast.
-
-- **Risco**: timecardService.ts e a engine de calculos central. Tornar assincrono impacta todos os relatorios.
-  - **Mitigacao**: Carregar todos os dados necessarios de uma vez e passar como parametros para as funcoes de calculo (evitando chamadas Supabase dentro dos loops de calculo).
-
-- **Risco**: Seeds removidos podem deixar o sistema vazio para novos usuarios.
-  - **Mitigacao**: Manter um botao "Importar Dados Demo" na tela de Dashboard ou criar seeds como scripts executaveis separadamente.
-
+### Observacoes
+- O CNPJ das novas empresas sera preenchido com valor placeholder pois nao foi fornecido na lista
+- Campos opcionais (funcao, departamento, pis_pasep) ficarao vazios
+- Nenhuma alteracao de schema e necessaria -- todas as tabelas ja existem
