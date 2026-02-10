@@ -28,9 +28,11 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ArrowUpDown,
+  Loader2,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { supabase } from '@/integrations/supabase/client';
 
 interface Funcao {
   id: string;
@@ -38,22 +40,6 @@ interface Funcao {
   descricao: string;
   cbo: string;
 }
-
-// Funções padrão do sistema
-const defaultFuncoes: Funcao[] = [
-  { id: '1', codigo: 1, descricao: 'ALIMENTADOR DE LINHA PRODUÇÃO', cbo: '' },
-  { id: '2', codigo: 2, descricao: 'ATENDENTE DE LAVANDERIA', cbo: '' },
-  { id: '3', codigo: 3, descricao: 'AUXILIAR DE LAVANDERIA', cbo: '' },
-  { id: '4', codigo: 4, descricao: 'ENCARREGADO GERAL LAVANDERIA', cbo: '' },
-  { id: '5', codigo: 5, descricao: 'GERENTE DE PRODUÇÃO', cbo: '' },
-  { id: '6', codigo: 6, descricao: 'GERENTE GERAL', cbo: '' },
-  { id: '7', codigo: 7, descricao: 'MOTORISTA', cbo: '' },
-  { id: '8', codigo: 8, descricao: 'OPERADOR DE CALDEIRA', cbo: '' },
-  { id: '9', codigo: 9, descricao: 'OPERADOR DE LAVANDERIA', cbo: '' },
-  { id: '10', codigo: 10, descricao: 'PASSADOR(EIRA)', cbo: '' },
-];
-
-const STORAGE_KEY = 'pontoweb_funcoes';
 
 export default function Funcoes() {
   const [funcoes, setFuncoes] = useState<Funcao[]>([]);
@@ -65,6 +51,7 @@ export default function Funcoes() {
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingFuncao, setEditingFuncao] = useState<Funcao | null>(null);
+  const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
   // Form state
@@ -74,22 +61,41 @@ export default function Funcoes() {
     codigo: 0,
   });
 
-  // Load from localStorage or use defaults
-  useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      setFuncoes(JSON.parse(stored));
-    } else {
-      setFuncoes(defaultFuncoes);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultFuncoes));
+  // Load from Supabase
+  const loadFuncoes = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('funcoes')
+        .select('*')
+        .order('codigo', { ascending: true });
+      
+      if (error) throw error;
+      
+      if (data) {
+        const mappedData = data.map((f: any) => ({
+          id: f.id,
+          codigo: f.codigo,
+          descricao: f.descricao,
+          cbo: f.cbo || ''
+        }));
+        setFuncoes(mappedData);
+      }
+    } catch (error) {
+      console.error('Erro ao carregar funções:', error);
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível carregar as funções.',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
     }
-  }, []);
-
-  // Save to localStorage
-  const saveFuncoes = (newFuncoes: Funcao[]) => {
-    setFuncoes(newFuncoes);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(newFuncoes));
   };
+
+  useEffect(() => {
+    loadFuncoes();
+  }, []);
 
   useEffect(() => {
     if (editingFuncao) {
@@ -164,18 +170,34 @@ export default function Funcoes() {
     setIsFormOpen(true);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (selectedIds.length === 0) return;
-    const newFuncoes = funcoes.filter((f) => !selectedIds.includes(f.id));
-    saveFuncoes(newFuncoes);
-    setSelectedIds([]);
-    toast({
-      title: 'Funções excluídas',
-      description: `${selectedIds.length} função(ões) excluída(s) com sucesso.`,
-    });
+    
+    try {
+      const { error } = await supabase
+        .from('funcoes')
+        .delete()
+        .in('id', selectedIds);
+        
+      if (error) throw error;
+      
+      setSelectedIds([]);
+      loadFuncoes();
+      toast({
+        title: 'Funções excluídas',
+        description: `${selectedIds.length} função(ões) excluída(s) com sucesso.`,
+      });
+    } catch (error) {
+      console.error('Erro ao excluir:', error);
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível excluir as funções.',
+        variant: 'destructive',
+      });
+    }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!formData.descricao.trim()) {
       toast({
         title: 'Erro',
@@ -185,35 +207,52 @@ export default function Funcoes() {
       return;
     }
 
-    if (editingFuncao) {
-      // Update
-      const newFuncoes = funcoes.map((f) =>
-        f.id === editingFuncao.id
-          ? { ...f, descricao: formData.descricao.toUpperCase(), cbo: formData.cbo }
-          : f
-      );
-      saveFuncoes(newFuncoes);
+    try {
+      if (editingFuncao) {
+        // Update
+        const { error } = await supabase
+          .from('funcoes')
+          .update({
+            descricao: formData.descricao.toUpperCase(),
+            cbo: formData.cbo
+          })
+          .eq('id', editingFuncao.id);
+          
+        if (error) throw error;
+        
+        toast({
+          title: 'Função atualizada',
+          description: 'Função atualizada com sucesso.',
+        });
+      } else {
+        // Create
+        const { error } = await supabase
+          .from('funcoes')
+          .insert({
+            codigo: formData.codigo,
+            descricao: formData.descricao.toUpperCase(),
+            cbo: formData.cbo
+          });
+          
+        if (error) throw error;
+        
+        toast({
+          title: 'Função criada',
+          description: 'Função criada com sucesso.',
+        });
+      }
+
+      setIsFormOpen(false);
+      setEditingFuncao(null);
+      loadFuncoes();
+    } catch (error) {
+      console.error('Erro ao salvar:', error);
       toast({
-        title: 'Função atualizada',
-        description: 'Função atualizada com sucesso.',
-      });
-    } else {
-      // Create
-      const newFuncao: Funcao = {
-        id: Date.now().toString(),
-        codigo: formData.codigo,
-        descricao: formData.descricao.toUpperCase(),
-        cbo: formData.cbo,
-      };
-      saveFuncoes([...funcoes, newFuncao]);
-      toast({
-        title: 'Função criada',
-        description: 'Função criada com sucesso.',
+        title: 'Erro',
+        description: 'Não foi possível salvar a função.',
+        variant: 'destructive',
       });
     }
-
-    setIsFormOpen(false);
-    setEditingFuncao(null);
   };
 
   const handleCancel = () => {
@@ -331,76 +370,82 @@ export default function Funcoes() {
 
           {/* Table */}
           <div className="flex-1 overflow-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-slate-100">
-                  <TableHead className="w-10">
-                    <Checkbox
-                      checked={
-                        paginatedFuncoes.length > 0 &&
-                        paginatedFuncoes.every((f) => selectedIds.includes(f.id))
-                      }
-                      onCheckedChange={handleSelectAll}
-                    />
-                  </TableHead>
-                  <TableHead 
-                    className="cursor-pointer hover:bg-slate-200"
-                    onClick={() => handleSort('codigo')}
-                  >
-                    <div className="flex items-center gap-1">
-                      Código
-                      <ArrowUpDown className="w-3 h-3" />
-                    </div>
-                  </TableHead>
-                  <TableHead 
-                    className="cursor-pointer hover:bg-slate-200"
-                    onClick={() => handleSort('descricao')}
-                  >
-                    <div className="flex items-center gap-1">
-                      Descrição
-                      <ArrowUpDown className="w-3 h-3" />
-                    </div>
-                  </TableHead>
-                  <TableHead>CBO</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paginatedFuncoes.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={4}
-                      className="text-center text-slate-500 py-8"
+            {loading ? (
+              <div className="flex items-center justify-center h-full">
+                <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-slate-100">
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={
+                          paginatedFuncoes.length > 0 &&
+                          paginatedFuncoes.every((f) => selectedIds.includes(f.id))
+                        }
+                        onCheckedChange={handleSelectAll}
+                      />
+                    </TableHead>
+                    <TableHead 
+                      className="cursor-pointer hover:bg-slate-200"
+                      onClick={() => handleSort('codigo')}
                     >
-                      <Briefcase className="w-12 h-12 mx-auto mb-2 opacity-20" />
-                      Nenhuma função encontrada
-                    </TableCell>
+                      <div className="flex items-center gap-1">
+                        Código
+                        <ArrowUpDown className="w-3 h-3" />
+                      </div>
+                    </TableHead>
+                    <TableHead 
+                      className="cursor-pointer hover:bg-slate-200"
+                      onClick={() => handleSort('descricao')}
+                    >
+                      <div className="flex items-center gap-1">
+                        Descrição
+                        <ArrowUpDown className="w-3 h-3" />
+                      </div>
+                    </TableHead>
+                    <TableHead>CBO</TableHead>
                   </TableRow>
-                ) : (
-                  paginatedFuncoes.map((funcao) => (
-                    <TableRow
-                      key={funcao.id}
-                      className={cn(
-                        'cursor-pointer hover:bg-slate-50',
-                        selectedIds.includes(funcao.id) && 'bg-primary/5'
-                      )}
-                      onDoubleClick={() => handleEdit(funcao)}
-                    >
-                      <TableCell>
-                        <Checkbox
-                          checked={selectedIds.includes(funcao.id)}
-                          onCheckedChange={(checked) =>
-                            handleSelectOne(funcao.id, checked as boolean)
-                          }
-                        />
+                </TableHeader>
+                <TableBody>
+                  {paginatedFuncoes.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={4}
+                        className="text-center text-slate-500 py-8"
+                      >
+                        <Briefcase className="w-12 h-12 mx-auto mb-2 opacity-20" />
+                        Nenhuma função encontrada
                       </TableCell>
-                      <TableCell className="font-medium">{funcao.codigo}</TableCell>
-                      <TableCell>{funcao.descricao}</TableCell>
-                      <TableCell>{funcao.cbo || '-'}</TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (
+                    paginatedFuncoes.map((funcao) => (
+                      <TableRow
+                        key={funcao.id}
+                        className={cn(
+                          'cursor-pointer hover:bg-slate-50',
+                          selectedIds.includes(funcao.id) && 'bg-primary/5'
+                        )}
+                        onDoubleClick={() => handleEdit(funcao)}
+                      >
+                        <TableCell>
+                          <Checkbox
+                            checked={selectedIds.includes(funcao.id)}
+                            onCheckedChange={(checked) =>
+                              handleSelectOne(funcao.id, checked as boolean)
+                            }
+                          />
+                        </TableCell>
+                        <TableCell className="font-medium">{funcao.codigo}</TableCell>
+                        <TableCell>{funcao.descricao}</TableCell>
+                        <TableCell>{funcao.cbo || '-'}</TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            )}
           </div>
 
           {/* Footer */}

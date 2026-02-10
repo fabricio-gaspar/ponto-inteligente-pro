@@ -37,7 +37,7 @@ import {
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { CalendarDays, Plus, Search, Pencil, Trash2 } from 'lucide-react';
+import { CalendarDays, Plus, Search, Pencil, Trash2, Loader2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { getHolidays, createHoliday, updateHoliday, deleteHoliday } from '@/services/databaseService';
@@ -50,6 +50,8 @@ export default function Feriados() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingHoliday, setEditingHoliday] = useState<Holiday | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({
     data: '',
     descricao: '',
@@ -61,8 +63,20 @@ export default function Feriados() {
     loadHolidays();
   }, []);
 
-  const loadHolidays = () => {
-    setHolidays(getHolidays());
+  const loadHolidays = async () => {
+    setLoading(true);
+    try {
+      const data = await getHolidays();
+      setHolidays(data);
+    } catch (error) {
+      toast({
+        title: 'Erro',
+        description: 'Erro ao carregar feriados.',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const resetForm = () => {
@@ -84,11 +98,12 @@ export default function Feriados() {
     setIsDialogOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
     try {
       if (editingHoliday) {
-        updateHoliday(editingHoliday.id, {
+        await updateHoliday(editingHoliday.id, {
           data: formData.data,
           descricao: formData.descricao,
         });
@@ -97,7 +112,7 @@ export default function Feriados() {
           description: 'O feriado foi atualizado com sucesso.',
         });
       } else {
-        createHoliday({
+        await createHoliday({
           data: formData.data,
           descricao: formData.descricao,
         });
@@ -115,14 +130,16 @@ export default function Feriados() {
         description: 'Não foi possível salvar o feriado.',
         variant: 'destructive',
       });
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleteId) return;
     
     try {
-      deleteHoliday(deleteId);
+      await deleteHoliday(deleteId);
       toast({
         title: 'Feriado excluído',
         description: 'O feriado foi excluído com sucesso.',
@@ -231,7 +248,16 @@ export default function Feriados() {
                   >
                     Cancelar
                   </Button>
-                  <Button type="submit">Salvar</Button>
+                  <Button type="submit" disabled={saving}>
+                    {saving ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Salvando...
+                      </>
+                    ) : (
+                      'Salvar'
+                    )}
+                  </Button>
                 </div>
               </form>
             </DialogContent>
@@ -251,59 +277,65 @@ export default function Feriados() {
             </div>
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Data</TableHead>
-                  <TableHead>Descrição</TableHead>
-                  <TableHead>Tipo</TableHead>
-                  <TableHead className="w-[100px]">Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredHolidays.length === 0 ? (
+            {loading ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell
-                      colSpan={4}
-                      className="text-center text-muted-foreground py-8"
-                    >
-                      <CalendarDays className="w-12 h-12 mx-auto mb-2 opacity-20" />
-                      Nenhum feriado encontrado
-                    </TableCell>
+                    <TableHead>Data</TableHead>
+                    <TableHead>Descrição</TableHead>
+                    <TableHead>Tipo</TableHead>
+                    <TableHead className="w-[100px]">Ações</TableHead>
                   </TableRow>
-                ) : (
-                  filteredHolidays.map((holiday) => (
-                    <TableRow key={holiday.id}>
-                      <TableCell className="font-medium">
-                        {formatDate(holiday.data)}
-                      </TableCell>
-                      <TableCell>{holiday.descricao}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline">Nacional</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleOpenDialog(holiday)}
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setDeleteId(holiday.id)}
-                          >
-                            <Trash2 className="w-4 h-4 text-destructive" />
-                          </Button>
-                        </div>
+                </TableHeader>
+                <TableBody>
+                  {filteredHolidays.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={4}
+                        className="text-center text-muted-foreground py-8"
+                      >
+                        <CalendarDays className="w-12 h-12 mx-auto mb-2 opacity-20" />
+                        Nenhum feriado encontrado
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (
+                    filteredHolidays.map((holiday) => (
+                      <TableRow key={holiday.id}>
+                        <TableCell className="font-medium">
+                          {formatDate(holiday.data)}
+                        </TableCell>
+                        <TableCell>{holiday.descricao}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline">Nacional</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleOpenDialog(holiday)}
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => setDeleteId(holiday.id)}
+                            >
+                              <Trash2 className="w-4 h-4 text-destructive" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            )}
           </CardContent>
         </Card>
       </div>

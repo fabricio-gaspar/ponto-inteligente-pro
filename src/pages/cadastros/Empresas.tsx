@@ -23,8 +23,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
-import { Building2, Plus, Search, Pencil, Trash2 } from 'lucide-react';
-import { getCompanies, seedDemoData, deleteCompany, getEmployees } from '@/services/databaseService';
+import { Building2, Plus, Search, Pencil, Trash2, Loader2 } from 'lucide-react';
+import { getCompanies, deleteCompany, getEmployees } from '@/services/databaseService';
 import { Company } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 
@@ -33,38 +33,49 @@ export default function Empresas() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
   useEffect(() => {
-    // Seed demo data se necessário
-    seedDemoData();
     loadCompanies();
   }, []);
 
-  const loadCompanies = () => {
-    const data = getCompanies();
-    setCompanies(data);
-  };
-
-  const handleDelete = () => {
-    if (!deleteId) return;
-
-    // Verificar se há funcionários vinculados
-    const employees = getEmployees();
-    const hasEmployees = employees.some(e => e.empresa_id === deleteId);
-
-    if (hasEmployees) {
+  const loadCompanies = async () => {
+    setLoading(true);
+    try {
+      const data = await getCompanies();
+      setCompanies(data);
+    } catch (error) {
+      console.error('Error loading companies:', error);
       toast({
-        title: 'Não é possível excluir',
-        description: 'Esta empresa possui funcionários vinculados. Remova ou transfira os funcionários primeiro.',
+        title: 'Erro',
+        description: 'Falha ao carregar empresas.',
         variant: 'destructive',
       });
-      setDeleteId(null);
-      return;
+    } finally {
+      setLoading(false);
     }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteId) return;
 
     try {
-      deleteCompany(deleteId);
+      // Verificar se há funcionários vinculados
+      const employees = await getEmployees();
+      const hasEmployees = employees.some(e => e.empresa_id === deleteId);
+
+      if (hasEmployees) {
+        toast({
+          title: 'Não é possível excluir',
+          description: 'Esta empresa possui funcionários vinculados. Remova ou transfira os funcionários primeiro.',
+          variant: 'destructive',
+        });
+        setDeleteId(null);
+        return;
+      }
+
+      await deleteCompany(deleteId);
       toast({
         title: 'Empresa excluída',
         description: 'A empresa foi excluída com sucesso.',
@@ -117,75 +128,81 @@ export default function Empresas() {
             </div>
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Empresa</TableHead>
-                  <TableHead>CNPJ/CPF</TableHead>
-                  <TableHead>Cidade</TableHead>
-                  <TableHead>Responsável</TableHead>
-                  <TableHead>REPs</TableHead>
-                  <TableHead className="w-[100px]">Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredCompanies.length === 0 ? (
+            {loading ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center text-muted-foreground py-8"
-                    >
-                      <Building2 className="w-12 h-12 mx-auto mb-2 opacity-20" />
-                      Nenhuma empresa encontrada
-                    </TableCell>
+                    <TableHead>Empresa</TableHead>
+                    <TableHead>CNPJ/CPF</TableHead>
+                    <TableHead>Cidade</TableHead>
+                    <TableHead>Responsável</TableHead>
+                    <TableHead>REPs</TableHead>
+                    <TableHead className="w-[100px]">Ações</TableHead>
                   </TableRow>
-                ) : (
-                  filteredCompanies.map((company) => (
-                    <TableRow key={company.id}>
-                      <TableCell className="font-medium">
-                        {company.nome}
-                      </TableCell>
-                      <TableCell>{company.cnpj}</TableCell>
-                      <TableCell>
-                        {company.cidade ? `${company.cidade}/${company.estado}` : '-'}
-                      </TableCell>
-                      <TableCell>{company.responsavel_nome || '-'}</TableCell>
-                      <TableCell>
-                        <div className="flex gap-1">
-                          {company.rep_c && (
-                            <Badge variant="outline" className="text-xs">C</Badge>
-                          )}
-                          {company.rep_a && (
-                            <Badge variant="outline" className="text-xs">A</Badge>
-                          )}
-                          {company.rep_p && (
-                            <Badge variant="secondary" className="text-xs">P</Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1">
-                          <Button 
-                            variant="ghost" 
-                            size="icon"
-                            onClick={() => navigate(`/cadastros/empresas/${company.id}`)}
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setDeleteId(company.id)}
-                          >
-                            <Trash2 className="w-4 h-4 text-destructive" />
-                          </Button>
-                        </div>
+                </TableHeader>
+                <TableBody>
+                  {filteredCompanies.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={6}
+                        className="text-center text-muted-foreground py-8"
+                      >
+                        <Building2 className="w-12 h-12 mx-auto mb-2 opacity-20" />
+                        Nenhuma empresa encontrada
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (
+                    filteredCompanies.map((company) => (
+                      <TableRow key={company.id}>
+                        <TableCell className="font-medium">
+                          {company.nome}
+                        </TableCell>
+                        <TableCell>{company.cnpj}</TableCell>
+                        <TableCell>
+                          {company.cidade ? `${company.cidade}/${company.estado}` : '-'}
+                        </TableCell>
+                        <TableCell>{company.responsavel_nome || '-'}</TableCell>
+                        <TableCell>
+                          <div className="flex gap-1">
+                            {company.rep_c && (
+                              <Badge variant="outline" className="text-xs">C</Badge>
+                            )}
+                            {company.rep_a && (
+                              <Badge variant="outline" className="text-xs">A</Badge>
+                            )}
+                            {company.rep_p && (
+                              <Badge variant="secondary" className="text-xs">P</Badge>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1">
+                            <Button 
+                              variant="ghost" 
+                              size="icon"
+                              onClick={() => navigate(`/cadastros/empresas/${company.id}`)}
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => setDeleteId(company.id)}
+                            >
+                              <Trash2 className="w-4 h-4 text-destructive" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            )}
           </CardContent>
         </Card>
       </div>

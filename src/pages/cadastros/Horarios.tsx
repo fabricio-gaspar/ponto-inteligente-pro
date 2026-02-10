@@ -19,7 +19,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Clock, Plus, Search, Trash2, Filter, ChevronUp, ChevronDown } from 'lucide-react';
+import { Clock, Plus, Search, Trash2, Filter, ChevronUp, ChevronDown, Loader2 } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -49,14 +49,28 @@ export default function Horarios() {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [filterTipo, setFilterTipo] = useState<string>('todos');
   const [filterDesativado, setFilterDesativado] = useState<string>('todos');
+  const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
   useEffect(() => {
     loadSchedules();
   }, []);
 
-  const loadSchedules = () => {
-    setSchedules(getSchedules());
+  const loadSchedules = async () => {
+    setLoading(true);
+    try {
+      const data = await getSchedules();
+      setSchedules(data);
+    } catch (error) {
+      console.error('Error loading schedules:', error);
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível carregar os horários.',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSelectAll = (checked: boolean) => {
@@ -77,16 +91,24 @@ export default function Horarios() {
     setSelectedIds(newSet);
   };
 
-  const handleDeleteSelected = () => {
+  const handleDeleteSelected = async () => {
     if (selectedIds.size === 0) return;
     if (window.confirm(`Tem certeza que deseja excluir ${selectedIds.size} horário(s)?`)) {
-      selectedIds.forEach(id => deleteSchedule(id));
-      toast({
-        title: 'Horários excluídos',
-        description: `${selectedIds.size} horário(s) excluído(s) com sucesso.`,
-      });
-      setSelectedIds(new Set());
-      loadSchedules();
+      try {
+        await Promise.all(Array.from(selectedIds).map(id => deleteSchedule(id)));
+        toast({
+          title: 'Horários excluídos',
+          description: `${selectedIds.size} horário(s) excluído(s) com sucesso.`,
+        });
+        setSelectedIds(new Set());
+        loadSchedules();
+      } catch (error) {
+        toast({
+          title: 'Erro',
+          description: 'Não foi possível excluir os horários.',
+          variant: 'destructive',
+        });
+      }
     }
   };
 
@@ -213,79 +235,85 @@ export default function Horarios() {
 
         {/* Tabela */}
         <div className="flex-1 overflow-auto">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-muted/20 hover:bg-muted/20 border-b">
-                <TableHead className="w-10 py-2 px-3">
-                  <Checkbox
-                    checked={selectedIds.size === filteredSchedules.length && filteredSchedules.length > 0}
-                    onCheckedChange={handleSelectAll}
-                  />
-                </TableHead>
-                <TableHead 
-                  className="w-20 py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
-                  onClick={() => handleSort('numero')}
-                >
-                  Número <SortIcon column="numero" />
-                </TableHead>
-                <TableHead 
-                  className="py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
-                  onClick={() => handleSort('descricao')}
-                >
-                  Descrição <SortIcon column="descricao" />
-                </TableHead>
-                <TableHead 
-                  className="w-32 py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
-                  onClick={() => handleSort('tipo')}
-                >
-                  Tipo de Horário <SortIcon column="tipo" />
-                </TableHead>
-                <TableHead 
-                  className="w-24 py-2 px-3 text-center cursor-pointer hover:bg-muted/40 text-xs font-medium"
-                  onClick={() => handleSort('desativado')}
-                >
-                  Desativado <SortIcon column="desativado" />
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {paginatedSchedules.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                    <Clock className="w-10 h-10 mx-auto mb-2 opacity-20" />
-                    Nenhum horário encontrado
-                  </TableCell>
-                </TableRow>
-              ) : (
-                paginatedSchedules.map((schedule) => (
-                  <TableRow 
-                    key={schedule.id} 
-                    className="cursor-pointer hover:bg-muted/30 border-b"
-                    onClick={() => navigate(`/cadastros/horarios/${schedule.id}`)}
+          {loading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/20 hover:bg-muted/20 border-b">
+                  <TableHead className="w-10 py-2 px-3">
+                    <Checkbox
+                      checked={selectedIds.size === filteredSchedules.length && filteredSchedules.length > 0}
+                      onCheckedChange={handleSelectAll}
+                    />
+                  </TableHead>
+                  <TableHead 
+                    className="w-20 py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
+                    onClick={() => handleSort('numero')}
                   >
-                    <TableCell className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        checked={selectedIds.has(schedule.id)}
-                        onCheckedChange={(checked) => handleSelectOne(schedule.id, checked as boolean)}
-                      />
-                    </TableCell>
-                    <TableCell className="py-1.5 px-3 text-xs">
-                      {schedule.numero || '-'}
-                    </TableCell>
-                    <TableCell className="py-1.5 px-3 text-xs">
-                      {schedule.descricao}
-                    </TableCell>
-                    <TableCell className="py-1.5 px-3 text-xs">
-                      {TIPO_LABELS[schedule.tipo] || schedule.tipo}
-                    </TableCell>
-                    <TableCell className="py-1.5 px-3 text-center">
-                      <Checkbox checked={schedule.desativado} disabled />
+                    Número <SortIcon column="numero" />
+                  </TableHead>
+                  <TableHead 
+                    className="py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
+                    onClick={() => handleSort('descricao')}
+                  >
+                    Descrição <SortIcon column="descricao" />
+                  </TableHead>
+                  <TableHead 
+                    className="w-32 py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
+                    onClick={() => handleSort('tipo')}
+                  >
+                    Tipo de Horário <SortIcon column="tipo" />
+                  </TableHead>
+                  <TableHead 
+                    className="w-24 py-2 px-3 text-center cursor-pointer hover:bg-muted/40 text-xs font-medium"
+                    onClick={() => handleSort('desativado')}
+                  >
+                    Desativado <SortIcon column="desativado" />
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {paginatedSchedules.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                      <Clock className="w-10 h-10 mx-auto mb-2 opacity-20" />
+                      Nenhum horário encontrado
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                ) : (
+                  paginatedSchedules.map((schedule) => (
+                    <TableRow 
+                      key={schedule.id} 
+                      className="cursor-pointer hover:bg-muted/30 border-b"
+                      onClick={() => navigate(`/cadastros/horarios/${schedule.id}`)}
+                    >
+                      <TableCell className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedIds.has(schedule.id)}
+                          onCheckedChange={(checked) => handleSelectOne(schedule.id, checked as boolean)}
+                        />
+                      </TableCell>
+                      <TableCell className="py-1.5 px-3 text-xs">
+                        {schedule.numero || '-'}
+                      </TableCell>
+                      <TableCell className="py-1.5 px-3 text-xs">
+                        {schedule.descricao}
+                      </TableCell>
+                      <TableCell className="py-1.5 px-3 text-xs">
+                        {TIPO_LABELS[schedule.tipo] || schedule.tipo}
+                      </TableCell>
+                      <TableCell className="py-1.5 px-3 text-center">
+                        <Checkbox checked={schedule.desativado} disabled />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          )}
         </div>
 
         {/* Rodapé com paginação */}
