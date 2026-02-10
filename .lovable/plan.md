@@ -1,131 +1,180 @@
 
 
-# Plano: Sistema de Biometria Facial Completo com IA Real
+# Plano: Migracao Completa de localStorage para Lovable Cloud
 
-## Problemas Identificados
+## Resumo
 
-### 1. Aba "Biometrias" no cadastro esta vazia
-A aba mostra apenas "Nenhuma biometria cadastrada" sem funcionalidade. Deveria exibir a foto cadastrada, status da biometria facial, e permitir ativar/desativar.
+O sistema inteiro ainda opera com `localStorage` como banco de dados principal atraves do `databaseService.ts`. Todas as 16 paginas que consomem esse servico precisam ser migradas. Alem disso, 4 paginas tem uso direto de `localStorage` (Departamentos, Funcoes, Justificativas, Abonos, RepConfig, ExtrasConfig).
 
-### 2. `facial_enabled` nao e automatico
-O campo inicia como `true` por padrao no formulario, mas deveria ser habilitado automaticamente somente quando o funcionario tem foto cadastrada (`foto_base64`).
+## Inventario Completo do que Usa localStorage
 
-### 3. Servico de IA e 100% mock (aleatorio)
-O `geminiService.ts` usa `Math.random()` para simular resultados. A comparacao facial retorna sucesso 85% das vezes por acaso, sem analise real da imagem. Isso precisa ser substituido por IA real usando Lovable AI com o modelo `google/gemini-3-flash-preview`.
+### 1. Servico Central: `databaseService.ts` (1228 linhas)
+Todas as funcoes CRUD de todas as entidades usam `getStorage`/`setStorage` (wrappers de `localStorage`):
+- Employees, Companies, Schedules, Punches, Holidays
+- ExtraConfig, Escalas Mensais, Audit Logs, Assinaturas, Timecard Edits
+- Departamentos, Funcoes (chaves separadas)
+- Seed functions (seedDemoData, seedFuncionariosCliente, seedPunchesForAdemir, seedEscalaMensalForAdemir)
 
-### 4. Quiosque usa dados do LocalStorage
-O `KioskMode.tsx` busca funcionarios via `getEmployeeByMatricula` que le do LocalStorage. Precisa migrar para buscar do banco de dados (Lovable Cloud).
+### 2. Paginas com localStorage Direto
+| Pagina | Chave localStorage |
+|---|---|
+| `Departamentos.tsx` | `pontoweb_departamentos` |
+| `Funcoes.tsx` | `pontoweb_funcoes` |
+| `Justificativas.tsx` | `pontoweb_justificativas` |
+| `Abonos.tsx` | `pontoweb_abonos` |
+| `RepConfig.tsx` | `pontoweb_rep_config` |
+| `ExtrasConfig.tsx` | via `getExtraConfig`/`saveExtraConfig` |
 
-### 5. Foto armazenada como base64 no banco
-As fotos (cadastro e captura) estao salvas como base64 diretamente nas tabelas. Para o fluxo de comparacao facial via IA, o base64 sera enviado diretamente ao modelo de visao -- o que e adequado para este caso de uso.
+### 3. Paginas que Importam de databaseService (16 paginas)
+- `Empresas.tsx`, `EmpresaForm.tsx`
+- `Horarios.tsx`, `HorarioForm.tsx`
+- `Funcionarios.tsx`, `FuncionarioForm.tsx` (ja migradas parcialmente)
+- `Feriados.tsx`
+- `CartaoPonto.tsx`
+- `EscalaMensal.tsx`
+- `Dashboard.tsx`
+- `Batidas.tsx`
+- `Justificativas.tsx`, `Abonos.tsx`
+- Relatorios: `Espelho.tsx`, `Resumo.tsx`, `Extras.tsx`, `Auditoria.tsx`
 
-## Solucao Proposta
+### 4. Servicos Dependentes
+- `timecardService.ts` -- consome `databaseService` para calculos
+- `main.tsx` -- chama 4 funcoes de seed no startup
 
-### Fase 1 -- Aba Biometrias Funcional
+### 5. Uso Legitimo de localStorage (NAO migrar)
+- `offlineStorage.ts` (IndexedDB) -- cache offline do quiosque, permanece
+- `supabase/client.ts` -- auth storage, gerenciado automaticamente
 
-Transformar a aba "Biometrias" do formulario de funcionarios para exibir:
-- Preview da foto cadastrada (a mesma do campo `foto_base64`)
-- Status: "Biometria Ativa" ou "Sem foto cadastrada"
-- Switch para ativar/desativar manualmente
-- Logica automatica: ao salvar, se `foto_base64` existe, `facial_enabled = true`
+## Estrategia de Migracao
 
-### Fase 2 -- Edge Function de Comparacao Facial com IA Real
+A abordagem sera reescrever o `databaseService.ts` para usar o Supabase como backend, mantendo a mesma interface publica (nomes de funcoes) mas tornando-as assincronas. As paginas serao atualizadas para usar `async/await` ou hooks com `useEffect`.
 
-Criar uma edge function `facial-compare` que:
-- Recebe duas imagens base64 (capturada + cadastrada)
-- Envia ao Lovable AI Gateway usando `google/gemini-3-flash-preview`
-- Prompt especializado pede ao modelo para comparar as duas faces
-- Retorna score de confianca, liveness check, e decisao match/no-match
-- Trata erros 429 (rate limit) e 402 (creditos)
+### Tabelas do Supabase ja existentes (mapeamento)
+| Entidade | Tabela Supabase | Status |
+|---|---|---|
+| Companies | `companies` | Pronta |
+| Departments | `departments` | Pronta |
+| Funcoes | `funcoes` | Pronta |
+| Schedules | `schedules` | Pronta |
+| Employees | `employees` | Pronta |
+| Punches | `punches` | Pronta |
+| Holidays | `holidays` | Pronta |
+| Escalas Mensais | `escalas_mensais` | Pronta |
+| Justificativas | `justificativas` | Pronta |
+| Abonos | `abonos` | Pronta |
+| Timecard Edits | `timecard_edits` | Pronta |
+| Assinaturas | `assinaturas` | Pronta |
+| Audit Logs | `audit_logs` | Pronta |
+| Extra Config | `extra_config` | Pronta |
 
-### Fase 3 -- Atualizar o geminiService para usar IA real
+Todas as 14 tabelas ja existem no banco. A coluna `rep_config` na tabela `companies` armazena as configs do REP-P (atualmente em `pontoweb_rep_config`).
 
-Substituir as funcoes mock por chamadas reais a edge function:
-- `compareFaces()` -> chama `facial-compare` edge function
-- `analyzeFacialImage()` -> chama a mesma edge function (modo analise)
-- Manter `captureFrame()`, `requestCameraPermission()` e `checkCameraAvailability()` como estao (funcoes de camera do navegador)
+## Fases de Implementacao
 
-### Fase 4 -- Quiosque conectado ao banco real
+### Fase 1 -- Reescrever `databaseService.ts`
+Substituir todo o localStorage por chamadas ao Supabase:
+- Todas as funcoes se tornam `async` retornando `Promise`
+- `getStorage`/`setStorage` removidos
+- Seed functions adaptadas para verificar dados no Supabase em vez de localStorage
+- Manter a mesma interface publica para minimizar impacto
 
-Atualizar o `KioskMode.tsx` para:
-- Buscar funcionario por matricula no banco de dados (Supabase) em vez do LocalStorage
-- Buscar batidas do dia do banco
-- Salvar batida no banco
-- Manter fallback offline via offlineStorage
+### Fase 2 -- Migrar Cadastros Basicos
+Atualizar paginas que usam CRUD simples:
+- **Empresas.tsx + EmpresaForm.tsx**: Buscar/salvar empresas via Supabase
+- **Horarios.tsx + HorarioForm.tsx**: Buscar/salvar schedules via Supabase
+- **Feriados.tsx**: Buscar/salvar holidays via Supabase
+- **Departamentos.tsx**: Migrar de localStorage direto para tabela `departments`
+- **Funcoes.tsx**: Migrar de localStorage direto para tabela `funcoes`
+
+### Fase 3 -- Migrar Movimentacoes
+- **Justificativas.tsx**: Migrar de localStorage para tabela `justificativas`
+- **Abonos.tsx**: Migrar de localStorage para tabela `abonos`
+- **Batidas.tsx**: Migrar `getPunches` para Supabase
+- **EscalaMensal.tsx**: Migrar escalas para Supabase
+
+### Fase 4 -- Migrar Cartao Ponto e Relatorios
+- **CartaoPonto.tsx**: Migrar busca de employees, punches, holidays, schedules, timecard edits, assinaturas
+- **timecardService.ts**: Tornar assincrono, todas as funcoes `async`
+- **Espelho.tsx, Resumo.tsx, Extras.tsx, Auditoria.tsx**: Adaptar para consumir dados assincronos
+
+### Fase 5 -- Migrar Configuracoes e Dashboard
+- **RepConfig.tsx**: Migrar config para coluna `rep_config` da tabela `companies`
+- **ExtrasConfig.tsx**: Migrar para tabela `extra_config`
+- **Dashboard.tsx**: Migrar contadores e dados para Supabase
+
+### Fase 6 -- Limpar Seeds e Startup
+- Remover `seedDemoData`, `seedFuncionariosCliente`, `seedPunchesForAdemir`, `seedEscalaMensalForAdemir` do `main.tsx`
+- Remover ou mover seeds para scripts separados de uso pontual
+- Eliminar todas as referencias a `localStorage` (exceto offlineStorage e supabase auth)
 
 ## Detalhamento Tecnico
 
-### Edge Function: `facial-compare`
+### Padrao de Migracao por Pagina
+
+Cada pagina seguira este padrao:
 
 ```text
-POST /functions/v1/facial-compare
-Body: {
-  captured_image: "data:image/jpeg;base64,...",
-  registered_image: "data:image/jpeg;base64,...",  // opcional
-  mode: "compare" | "analyze"
-}
+ANTES (sincrono):
+  const data = getEmployees();    // localStorage
 
-Response: {
-  success: boolean,
-  confidence: number,
-  message: string,
-  liveness_check: boolean,
-  face_detected: boolean,
-  match_score: number | null
-}
+DEPOIS (assincrono):
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    supabase.from('employees').select('*')
+      .then(({ data }) => { setData(data); setLoading(false); });
+  }, []);
 ```
 
-O prompt para o modelo sera:
-- Enviar as duas imagens como conteudo multimodal
-- Pedir analise especifica: mesma pessoa? prova de vida? qualidade da foto?
-- Solicitar resposta estruturada via tool calling
+### Campos com Nomes Diferentes (Mapeamento)
 
-### Fluxo Completo no Quiosque
+Alguns campos no localStorage usam nomes diferentes das colunas no Supabase:
 
-```text
-Funcionario digita matricula
-        |
-        v
-Busca no banco (Supabase) -> funcionario encontrado?
-        |                          |
-       NAO -> Erro                SIM
-                                   |
-                                   v
-                          Tem foto cadastrada?
-                          |                |
-                         NAO              SIM
-                          |                |
-                          v                v
-                    Captura foto     Captura foto
-                    + analise        + comparacao IA
-                    basica           (edge function)
-                          |                |
-                          v                v
-                    Registra           Match > 75%?
-                    (sem match)        |         |
-                                      SIM      NAO
-                                       |        |
-                                       v        v
-                                  Registra   Erro:
-                                  ponto      "Identidade
-                                             nao confirmada"
-```
+| localStorage | Supabase | Observacao |
+|---|---|---|
+| `Departamentos[].nFolha` | `departments.n_folha` | snake_case |
+| `Justificativas[].dataInicio` | `justificativas.data_inicio` | snake_case |
+| `Justificativas[].dataFim` | `justificativas.data_fim` | snake_case |
+| `TimecardEdits.manualEdits` | `timecard_edits.manual_edits` | JSONB |
+| `TimecardEdits.flagOverrides` | `timecard_edits.flag_overrides` | JSONB |
 
-### Alteracoes em Arquivos
+### Arquivos Alterados
 
-| Arquivo | Acao |
-|---------|------|
-| `supabase/functions/facial-compare/index.ts` | **Criar** - Edge function com Lovable AI |
-| `src/services/geminiService.ts` | **Reescrever** - Chamar edge function real |
-| `src/pages/cadastros/FuncionarioForm.tsx` | **Editar** - Aba Biometrias funcional + auto-enable |
-| `src/components/kiosk/KioskMode.tsx` | **Editar** - Buscar do Supabase + tratar erros IA |
-| `supabase/config.toml` | **Editar** - Registrar nova edge function |
+| Arquivo | Tipo de Alteracao |
+|---|---|
+| `src/services/databaseService.ts` | Reescrita completa (Supabase) |
+| `src/services/timecardService.ts` | Tornar assincrono |
+| `src/main.tsx` | Remover seeds |
+| `src/pages/cadastros/Departamentos.tsx` | Migrar para Supabase |
+| `src/pages/cadastros/Funcoes.tsx` | Migrar para Supabase |
+| `src/pages/cadastros/Empresas.tsx` | Migrar para Supabase |
+| `src/pages/cadastros/EmpresaForm.tsx` | Migrar para Supabase |
+| `src/pages/cadastros/Horarios.tsx` | Migrar para Supabase |
+| `src/pages/cadastros/HorarioForm.tsx` | Migrar para Supabase |
+| `src/pages/cadastros/Feriados.tsx` | Migrar para Supabase |
+| `src/pages/movimentacoes/Justificativas.tsx` | Migrar para Supabase |
+| `src/pages/movimentacoes/Abonos.tsx` | Migrar para Supabase |
+| `src/pages/movimentacoes/Batidas.tsx` | Migrar para Supabase |
+| `src/pages/movimentacoes/EscalaMensal.tsx` | Migrar para Supabase |
+| `src/pages/CartaoPonto.tsx` | Migrar para Supabase |
+| `src/pages/Dashboard.tsx` | Migrar para Supabase |
+| `src/pages/config/RepConfig.tsx` | Migrar para companies.rep_config |
+| `src/pages/config/ExtrasConfig.tsx` | Migrar para tabela extra_config |
+| `src/pages/relatorios/Espelho.tsx` | Adaptar para async |
+| `src/pages/relatorios/Resumo.tsx` | Adaptar para async |
+| `src/pages/relatorios/Extras.tsx` | Adaptar para async |
+| `src/pages/relatorios/Auditoria.tsx` | Adaptar para async |
 
-### Modelo de IA Utilizado
+**Total: ~23 arquivos alterados**
 
-`google/gemini-3-flash-preview` -- escolhido por:
-- Suporte nativo a imagens (multimodal)
-- Velocidade adequada para uso em tempo real no quiosque
-- Capacidade de raciocinio visual para comparacao facial
-- Custo otimizado vs gemini-2.5-pro
+### Riscos e Mitigacoes
+
+- **Risco**: Muitas paginas dependem de chamadas sincronas. A migracao para async pode introduzir bugs.
+  - **Mitigacao**: Adicionar estados de `loading` em todas as paginas e tratar erros com toast.
+
+- **Risco**: timecardService.ts e a engine de calculos central. Tornar assincrono impacta todos os relatorios.
+  - **Mitigacao**: Carregar todos os dados necessarios de uma vez e passar como parametros para as funcoes de calculo (evitando chamadas Supabase dentro dos loops de calculo).
+
+- **Risco**: Seeds removidos podem deixar o sistema vazio para novos usuarios.
+  - **Mitigacao**: Manter um botao "Importar Dados Demo" na tela de Dashboard ou criar seeds como scripts executaveis separadamente.
 
