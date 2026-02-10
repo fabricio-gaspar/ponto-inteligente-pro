@@ -19,18 +19,9 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { Settings, Plus, CalendarIcon, User, Table2, ShieldCheck, ShieldOff, Camera } from 'lucide-react';
+import { Settings, Plus, CalendarIcon, User, Table2, ShieldCheck, ShieldOff, Camera, Loader2 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
-import {
-  getEmployeeById,
-  createEmployee,
-  updateEmployee,
-  getCompanies,
-  getSchedules,
-  getDepartamentos,
-  getFuncoes,
-} from '@/services/databaseService';
-import { Employee, Company, Schedule } from '@/types';
+import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -51,15 +42,15 @@ export default function FuncionarioForm() {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEditing = Boolean(id);
+  const [loading, setLoading] = useState(false);
 
-  const [companies, setCompanies] = useState<Company[]>([]);
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [companies, setCompanies] = useState<{ id: string; nome: string }[]>([]);
+  const [schedules, setSchedules] = useState<{ id: string; descricao: string }[]>([]);
   const [departamentos, setDepartamentos] = useState<string[]>([]);
   const [funcoes, setFuncoes] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState('dados-genericos');
 
   const [formData, setFormData] = useState({
-    // Dados de Identificação
     nome: '',
     cpf: '',
     numero_folha: '',
@@ -67,7 +58,6 @@ export default function FuncionarioForm() {
     numero_identificador: '',
     data_alteracao: '',
     foto_base64: '',
-    // Dados Genéricos
     empresa_id: '',
     horario_id: '',
     funcao: '',
@@ -78,7 +68,6 @@ export default function FuncionarioForm() {
     motivo_demissao: '',
     ctps: '',
     observacoes: '',
-    // Dados Adicionais
     matricula: '',
     facial_enabled: false,
     ativo: true,
@@ -91,45 +80,56 @@ export default function FuncionarioForm() {
     }
   }, [id]);
 
-  const loadRelatedData = () => {
-    setCompanies(getCompanies());
-    setSchedules(getSchedules());
-    setDepartamentos(getDepartamentos());
-    setFuncoes(getFuncoes());
+  const loadRelatedData = async () => {
+    const [companiesRes, schedulesRes, deptsRes, funcoesRes] = await Promise.all([
+      supabase.from('companies').select('id, nome').order('nome'),
+      supabase.from('schedules').select('id, descricao').eq('desativado', false).order('descricao'),
+      supabase.from('departments').select('descricao').order('descricao'),
+      supabase.from('funcoes').select('descricao').order('descricao'),
+    ]);
+    setCompanies(companiesRes.data || []);
+    setSchedules(schedulesRes.data || []);
+    setDepartamentos((deptsRes.data || []).map(d => d.descricao));
+    setFuncoes((funcoesRes.data || []).map(f => f.descricao));
   };
 
-  const loadEmployee = (employeeId: string) => {
-    const employee = getEmployeeById(employeeId);
-    if (employee) {
-      setFormData({
-        nome: employee.nome,
-        cpf: employee.cpf,
-        numero_folha: employee.numero_folha || '',
-        pis_pasep: employee.pis_pasep || '',
-        numero_identificador: employee.numero_identificador || '',
-        data_alteracao: employee.updated_at
-          ? format(new Date(employee.updated_at), "dd/MM/yyyy HH:mm:ss")
-          : '',
-        foto_base64: employee.foto_base64 || '',
-        empresa_id: employee.empresa_id,
-        horario_id: employee.horario_id,
-        funcao: employee.funcao || '',
-        departamento: employee.departamento || '',
-        estrutura: employee.estrutura || '',
-        data_admissao: employee.data_admissao
-          ? new Date(employee.data_admissao)
-          : undefined,
-        data_demissao: employee.data_demissao
-          ? new Date(employee.data_demissao)
-          : undefined,
-        motivo_demissao: employee.motivo_demissao || '',
-        ctps: employee.ctps || '',
-        observacoes: employee.observacoes || '',
-        matricula: employee.matricula,
-        facial_enabled: employee.facial_enabled,
-        ativo: employee.ativo,
-      });
-    }
+  const loadEmployee = async (employeeId: string) => {
+    const { data: employee, error } = await supabase
+      .from('employees')
+      .select('*')
+      .eq('id', employeeId)
+      .maybeSingle();
+
+    if (error || !employee) return;
+
+    setFormData({
+      nome: employee.nome,
+      cpf: employee.cpf,
+      numero_folha: employee.numero_folha || '',
+      pis_pasep: employee.pis_pasep || '',
+      numero_identificador: employee.numero_identificador || '',
+      data_alteracao: employee.updated_at
+        ? format(new Date(employee.updated_at), "dd/MM/yyyy HH:mm:ss")
+        : '',
+      foto_base64: employee.foto_base64 || '',
+      empresa_id: employee.empresa_id,
+      horario_id: employee.horario_id,
+      funcao: employee.funcao || '',
+      departamento: employee.departamento || '',
+      estrutura: employee.estrutura || '',
+      data_admissao: employee.data_admissao
+        ? new Date(employee.data_admissao)
+        : undefined,
+      data_demissao: employee.data_demissao
+        ? new Date(employee.data_demissao)
+        : undefined,
+      motivo_demissao: employee.motivo_demissao || '',
+      ctps: employee.ctps || '',
+      observacoes: employee.observacoes || '',
+      matricula: employee.matricula,
+      facial_enabled: employee.facial_enabled,
+      ativo: employee.ativo,
+    });
   };
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -167,7 +167,7 @@ export default function FuncionarioForm() {
     setFormData({ ...formData, pis_pasep: pis });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!formData.nome || !formData.cpf || !formData.numero_folha) {
@@ -188,49 +188,60 @@ export default function FuncionarioForm() {
       return;
     }
 
+    setLoading(true);
     try {
       const employeeData = {
         nome: formData.nome,
         cpf: formData.cpf,
         numero_folha: formData.numero_folha,
-        pis_pasep: formData.pis_pasep,
-        numero_identificador: formData.numero_identificador,
-        foto_base64: formData.foto_base64,
+        pis_pasep: formData.pis_pasep || null,
+        numero_identificador: formData.numero_identificador || null,
+        foto_base64: formData.foto_base64 || null,
         empresa_id: formData.empresa_id,
         horario_id: formData.horario_id,
-        funcao: formData.funcao,
-        departamento: formData.departamento,
-        estrutura: formData.estrutura,
-        data_admissao: formData.data_admissao?.toISOString(),
-        data_demissao: formData.data_demissao?.toISOString(),
-        motivo_demissao: formData.motivo_demissao,
-        ctps: formData.ctps,
-        observacoes: formData.observacoes,
+        funcao: formData.funcao || null,
+        departamento: formData.departamento || null,
+        estrutura: formData.estrutura || null,
+        data_admissao: formData.data_admissao?.toISOString().split('T')[0] || null,
+        data_demissao: formData.data_demissao?.toISOString().split('T')[0] || null,
+        motivo_demissao: formData.motivo_demissao || null,
+        ctps: formData.ctps || null,
+        observacoes: formData.observacoes || null,
         matricula: formData.matricula || formData.numero_folha,
         facial_enabled: formData.foto_base64 ? formData.facial_enabled : false,
         ativo: formData.ativo,
       };
 
       if (isEditing && id) {
-        updateEmployee(id, employeeData);
+        const { error } = await supabase
+          .from('employees')
+          .update(employeeData)
+          .eq('id', id);
+        if (error) throw error;
         toast({
           title: 'Funcionário atualizado',
           description: 'Os dados foram salvos com sucesso.',
         });
       } else {
-        createEmployee(employeeData);
+        const { error } = await supabase
+          .from('employees')
+          .insert(employeeData);
+        if (error) throw error;
         toast({
           title: 'Funcionário cadastrado',
           description: 'O funcionário foi cadastrado com sucesso.',
         });
       }
       navigate('/cadastros/funcionarios');
-    } catch (error) {
+    } catch (error: any) {
+      console.error('Erro ao salvar funcionário:', error);
       toast({
         title: 'Erro',
-        description: 'Não foi possível salvar os dados.',
+        description: error?.message || 'Não foi possível salvar os dados.',
         variant: 'destructive',
       });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -777,7 +788,8 @@ export default function FuncionarioForm() {
           <div className="flex items-center justify-between mt-6 pt-4 border-t">
             <p className="text-sm text-destructive">* Preenchimento obrigatório</p>
             <div className="flex gap-3">
-              <Button type="submit" className="px-8">
+              <Button type="submit" className="px-8" disabled={loading}>
+                {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                 Salvar
               </Button>
               <Button

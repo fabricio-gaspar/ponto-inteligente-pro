@@ -22,19 +22,25 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Users, Plus, Search, Pencil, Trash2, Camera, Upload } from 'lucide-react';
-import {
-  getEmployees,
-  deleteEmployee,
-  getCompanies,
-  seedFuncionariosCliente,
-} from '@/services/databaseService';
-import { Employee, Company } from '@/types';
+import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+
+interface EmployeeRow {
+  id: string;
+  nome: string;
+  cpf: string;
+  matricula: string;
+  empresa_id: string;
+  departamento: string | null;
+  facial_enabled: boolean;
+  ativo: boolean;
+  foto_base64: string | null;
+}
 
 export default function Funcionarios() {
   const navigate = useNavigate();
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [companies, setCompanies] = useState<Company[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRow[]>([]);
+  const [companies, setCompanies] = useState<{ id: string; nome: string }[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const { toast } = useToast();
@@ -43,14 +49,22 @@ export default function Funcionarios() {
     loadData();
   }, []);
 
-  const loadData = () => {
-    setEmployees(getEmployees());
-    setCompanies(getCompanies());
+  const loadData = async () => {
+    const [empRes, compRes] = await Promise.all([
+      supabase.from('employees').select('id, nome, cpf, matricula, empresa_id, departamento, facial_enabled, ativo, foto_base64').order('nome'),
+      supabase.from('companies').select('id, nome').order('nome'),
+    ]);
+    setEmployees(empRes.data || []);
+    setCompanies(compRes.data || []);
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (window.confirm('Tem certeza que deseja excluir este funcionário?')) {
-      deleteEmployee(id);
+      const { error } = await supabase.from('employees').delete().eq('id', id);
+      if (error) {
+        toast({ title: 'Erro', description: error.message, variant: 'destructive' });
+        return;
+      }
       toast({
         title: 'Funcionário excluído',
         description: 'O funcionário foi removido com sucesso.',
@@ -59,14 +73,6 @@ export default function Funcionarios() {
     }
   };
 
-  const handleImportFuncionarios = () => {
-    const result = seedFuncionariosCliente();
-    toast({
-      title: 'Importação concluída',
-      description: `${result.created} funcionários cadastrados. ${result.skipped} ignorados (duplicatas).`,
-    });
-    loadData();
-  };
 
   const getCompanyName = (id: string) => {
     return companies.find((c) => c.id === id)?.nome || '-';
@@ -103,16 +109,10 @@ export default function Funcionarios() {
               Gerencie os funcionários cadastrados no sistema
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={handleImportFuncionarios}>
-              <Upload className="w-4 h-4 mr-2" />
-              Importar 32 Funcionários
-            </Button>
-            <Button onClick={() => navigate('/cadastros/funcionarios/novo')}>
-              <Plus className="w-4 h-4 mr-2" />
-              Novo Funcionário
-            </Button>
-          </div>
+          <Button onClick={() => navigate('/cadastros/funcionarios/novo')}>
+            <Plus className="w-4 h-4 mr-2" />
+            Novo Funcionário
+          </Button>
         </div>
 
         <Card>
