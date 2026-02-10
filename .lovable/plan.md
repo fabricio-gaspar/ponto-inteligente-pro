@@ -1,20 +1,18 @@
 
 
-## Corrigir Ferramentas de Edição da Escala Mensal
+## Corrigir Escala Mensal - Exibir Funcionarios e Paleta de Cores
+
+### Problema Principal
+
+Nenhum funcionario aparece no grid da Escala Mensal porque **todos os funcionarios estao vinculados a horarios do tipo SEMANAL**, mas o codigo filtra apenas funcionarios vinculados a horarios MENSAL. Isso faz com que o grid fique vazio e a paleta de cores (que ja esta renderizada) pareca nao funcionar.
 
 ### Problemas Identificados
 
-1. **PaletaPincel (Paleta de Cores) nao esta renderizada** - O componente existe mas nao e usado na pagina. A paleta que permite criar tipos de dia e ativar o pincel nao aparece.
+1. **Filtro excessivo de funcionarios (linha 130)**: O codigo `filteredEmps.filter(e => monthlyScheduleIds.includes(e.horario_id))` remove todos os funcionarios porque nenhum tem `horario_id` apontando para uma escala MENSAL.
 
-2. **PaletaTiposDia nao esta renderizada** - Tabela detalhada de tipos de dia tambem nao e exibida.
+2. **Dependencia de empresa selecionada**: Quando nenhuma empresa e selecionada (valor "Todas"), o `selectedScheduleId` fica null, e a paleta nao carrega os tipos de dia corretamente.
 
-3. **TipoDiaEditor nunca abre para criar novos tipos** - O dialog esta condicionado a `editDialogOpen && editingTipo`, mas `editingTipo` nunca e definido (permanece null). Isso impede criar e editar tipos de dia.
-
-4. **Celulas do grid nao mostram a sigla** - As celulas `<td>` estao vazias, sem exibir a sigla do tipo de dia atribuido.
-
-5. **Click na celula abre dialog vazio** - Ao clicar numa celula sem pincel ativo, tenta abrir o editor mas `editingTipo` e null, entao nada acontece.
-
-6. **Funcoes de gerenciamento de TipoDia incompletas** - Faltam handlers para adicionar, editar e deletar tipos de dia, e para persistir essas mudancas no schedule config.
+3. **Paleta renderizada mas sem contexto**: O componente PaletaPincel ja esta no sidebar, mas como nao ha funcionarios no grid e nenhuma escala MENSAL esta vinculada, parece que nada funciona.
 
 ### Solucao
 
@@ -22,34 +20,27 @@ Modificar **1 arquivo**: `src/pages/movimentacoes/EscalaMensal.tsx`
 
 #### Mudancas:
 
-1. **Adicionar PaletaPincel no sidebar (painel direito)** antes do GuiaEscalaMensal, com todas as props conectadas:
-   - `tiposDia` = `tiposDiaGlobal`
-   - `pincelAtivo` / `onPincelSelect` = estado existente
-   - `onAdd` = abrir TipoDiaEditor para novo tipo
-   - `onEdit` = abrir TipoDiaEditor com tipo selecionado
-   - `onDelete` = remover tipo e atualizar schedule config
-   - `onQuickFill` = preencher dias por dia da semana para todos funcionarios
+1. **Remover o filtro restritivo de horario MENSAL nos funcionarios**: Exibir todos os funcionarios ativos da empresa selecionada no grid, independente do tipo de horario vinculado. A escala mensal e uma camada extra de planejamento, nao exclusiva de horarios do tipo MENSAL.
 
-2. **Corrigir handlers de TipoDia**:
-   - `handleAddTipoDia`: abre TipoDiaEditor com `editingTipo = null`
-   - `handleEditTipoDia(tipo)`: abre TipoDiaEditor com o tipo selecionado
-   - `handleDeleteTipoDia(tipo)`: remove tipo do config e atualiza schedule no banco
-   - `handleSaveTipoDia(tipoDia)`: salva (cria ou atualiza) tipo no schedule config via `updateSchedule`
+2. **Auto-selecionar empresa e escala**: Quando houver apenas uma empresa, seleciona-la automaticamente. Quando houver apenas uma escala mensal para a empresa, seleciona-la automaticamente. Isso garante que a paleta de cores carregue os tipos de dia ao abrir a pagina.
 
-3. **Corrigir o TipoDiaEditor** para abrir corretamente:
-   - Remover a condicao `editingTipo &&` (permitir abrir com null para criar novo)
-   - Conectar `onSave` para persistir no schedule config do Supabase
+3. **Criar escala mensal automaticamente para a empresa**: Se ao selecionar uma empresa nao existir nenhuma escala MENSAL, criar uma automaticamente (ja existe logica parcial para isso).
 
-4. **Exibir sigla nas celulas do grid**: dentro de cada `<td>`, mostrar `tipo?.sigla` com cor de texto contrastante.
-
-5. **Corrigir click na celula sem pincel**: ao clicar sem pincel, abrir um popover com a lista de tipos para selecao rapida (similar ao GridEscalaMensal existente).
-
-6. **Adicionar handler de Quick Fill**: implementar `handleQuickFill(tipoId, diasSemana)` que aplica o tipo a todos os funcionarios filtrados nos dias da semana especificados.
+4. **Melhorar feedback visual**: Quando nenhuma empresa estiver selecionada, mostrar uma mensagem orientando o usuario a selecionar uma empresa para comecar a configurar a escala.
 
 ### Secao Tecnica
 
-- O config do schedule (JSONB) contem `tipos_dia: TipoDia[]` e `escala_padrao: string[]`
-- Ao salvar tipos de dia, chamar `updateSchedule(scheduleId, { config: updatedConfig })` para persistir
-- As celulas usam `Popover` do Radix para selecao inline quando nao ha pincel ativo
-- O sidebar tera a ordem: PaletaPincel -> DistribuicaoHelper -> GuiaEscalaMensal
+Alteracoes no `loadData()`:
+- Remover a linha `filteredEmps = filteredEmps.filter(e => monthlyScheduleIds.includes(e.horario_id))`
+- Manter apenas o filtro por empresa e departamento
+
+Alteracoes no `useEffect` de `selectedCompany`:
+- Ao selecionar empresa, se nao existir escala MENSAL, criar automaticamente via `getOrCreateMonthlyScheduleForCompany`
+- Definir `selectedScheduleId` automaticamente
+
+Alteracoes no `useEffect` inicial:
+- Se houver apenas 1 empresa, seleciona-la automaticamente no estado `selectedCompany`
+
+Adicionar mensagem de orientacao no grid quando `selectedCompany === 'all'`:
+- Exibir texto "Selecione uma empresa para gerenciar a escala mensal"
 
