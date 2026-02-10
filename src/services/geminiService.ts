@@ -1,8 +1,5 @@
 /**
- * Gemini AI Service - Mock para Biometria Facial
- * 
- * Este serviço simula a validação biométrica facial que será
- * implementada com Gemini 3 Flash Preview posteriormente.
+ * Gemini AI Service - Biometria Facial Real via Edge Function
  */
 
 export interface FacialValidationResult {
@@ -23,80 +20,108 @@ export interface FacialAnalysis {
   liveness_score: number;
 }
 
+const FACIAL_COMPARE_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/facial-compare`;
+
 /**
- * Simula a análise de prova de vida e detecção facial
- * Preparado para integração real com Gemini AI
+ * Analisa imagem facial via IA real (detecção + liveness)
  */
 export const analyzeFacialImage = async (
   imageBase64: string
 ): Promise<FacialAnalysis> => {
-  // Simula delay de processamento da IA
-  await new Promise(resolve => setTimeout(resolve, 1500));
-  
-  // Mock: retorna análise positiva 90% das vezes
-  const isValid = Math.random() > 0.1;
-  
-  if (!isValid) {
+  try {
+    const response = await fetch(FACIAL_COMPARE_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+      },
+      body: JSON.stringify({
+        captured_image: imageBase64,
+        mode: 'analyze',
+      }),
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      console.error('Facial analysis error:', response.status, err);
+      throw new Error(err.error || 'Erro na análise facial');
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('analyzeFacialImage error:', error);
+    // Fallback seguro - rejeita
     return {
       has_face: false,
       face_count: 0,
       face_quality: 'LOW',
       lighting_quality: 'POOR',
       occlusion_detected: true,
-      liveness_score: 0.2
+      liveness_score: 0,
     };
   }
-  
-  return {
-    has_face: true,
-    face_count: 1,
-    face_quality: 'HIGH',
-    lighting_quality: 'GOOD',
-    occlusion_detected: false,
-    liveness_score: 0.95
-  };
 };
 
 /**
- * Simula comparação facial entre imagem capturada e foto cadastrada
- * Preparado para integração real com Gemini AI
+ * Comparação facial real via IA (captura vs cadastro)
  */
 export const compareFaces = async (
   capturedImageBase64: string,
   registeredImageBase64: string | undefined
 ): Promise<FacialValidationResult> => {
-  // Simula delay de processamento da IA
-  await new Promise(resolve => setTimeout(resolve, 2000));
-  
-  // Se não tem foto cadastrada, só verifica se detectou rosto
-  if (!registeredImageBase64) {
-    const analysis = await analyzeFacialImage(capturedImageBase64);
+  try {
+    if (!registeredImageBase64) {
+      // Sem foto cadastrada - apenas analisa detecção
+      const analysis = await analyzeFacialImage(capturedImageBase64);
+      return {
+        success: analysis.has_face && analysis.liveness_score > 0.7,
+        confidence: analysis.liveness_score,
+        message: analysis.has_face
+          ? 'Rosto detectado. Registro sem foto de referência.'
+          : 'Nenhum rosto detectado na imagem.',
+        liveness_check: analysis.liveness_score > 0.7,
+        face_detected: analysis.has_face,
+        match_score: undefined,
+      };
+    }
+
+    const response = await fetch(FACIAL_COMPARE_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+      },
+      body: JSON.stringify({
+        captured_image: capturedImageBase64,
+        registered_image: registeredImageBase64,
+        mode: 'compare',
+      }),
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      const status = response.status;
+      if (status === 429) {
+        throw new Error('Rate limit atingido. Aguarde alguns segundos.');
+      }
+      if (status === 402) {
+        throw new Error('Créditos insuficientes para validação biométrica.');
+      }
+      throw new Error(err.error || 'Erro na comparação facial');
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('compareFaces error:', error);
     return {
-      success: analysis.has_face && analysis.liveness_score > 0.7,
-      confidence: analysis.liveness_score,
-      message: analysis.has_face 
-        ? 'Rosto detectado. Registro sem foto de referência.' 
-        : 'Nenhum rosto detectado na imagem.',
-      liveness_check: analysis.liveness_score > 0.7,
-      face_detected: analysis.has_face,
-      match_score: undefined
+      success: false,
+      confidence: 0,
+      message: error instanceof Error ? error.message : 'Erro na validação biométrica.',
+      liveness_check: false,
+      face_detected: false,
+      match_score: 0,
     };
   }
-  
-  // Mock: 85% de chance de match positivo
-  const matchScore = Math.random() > 0.15 ? 0.85 + Math.random() * 0.14 : 0.3 + Math.random() * 0.3;
-  const isMatch = matchScore > 0.75;
-  
-  return {
-    success: isMatch,
-    confidence: matchScore,
-    message: isMatch 
-      ? `Identidade confirmada com ${(matchScore * 100).toFixed(1)}% de confiança.`
-      : 'Não foi possível confirmar a identidade. Tente novamente.',
-    liveness_check: true,
-    face_detected: true,
-    match_score: matchScore
-  };
 };
 
 /**
@@ -146,16 +171,14 @@ export const captureFrame = (video: HTMLVideoElement): string => {
 };
 
 /**
- * Gera narrativa de auditoria via IA (mock)
- * Preparado para integração real com Gemini AI
+ * Gera narrativa de auditoria via IA
  */
 export const generateAuditNarrative = async (
   employeeName: string,
   punches: Array<{ timestamp: string; type: string }>,
   anomalies: string[]
 ): Promise<string> => {
-  await new Promise(resolve => setTimeout(resolve, 1000));
-  
+  // Mantém mock simples - não necessita IA multimodal
   if (anomalies.length === 0) {
     return `O funcionário ${employeeName} realizou ${punches.length} marcações no período sem irregularidades identificadas.`;
   }

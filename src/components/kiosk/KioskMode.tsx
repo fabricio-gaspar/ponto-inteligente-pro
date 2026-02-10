@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { Employee, KioskState, Punch } from '@/types';
-import { getEmployeeByMatricula, createPunch, getTodayPunchesByEmployee } from '@/services/databaseService';
+import { supabase } from '@/integrations/supabase/client';
 import { compareFaces, captureFrame, requestCameraPermission } from '@/services/geminiService';
-import { getSyncStatus } from '@/services/offlineStorage';
+import { getSyncStatus, savePunch as saveOfflinePunch, cacheEmployee } from '@/services/offlineStorage';
+import { generatePunchHash } from '@/services/calculationEngine';
 
 const BEEP_SUCCESS = () => {
   const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -25,6 +26,96 @@ const BEEP_ERROR = () => {
   osc.start();
   setTimeout(() => osc.stop(), 300);
 };
+
+// Fetch employee from Supabase by matricula, fallback to offline cache
+async function fetchEmployeeByMatricula(matricula: string): Promise<Employee | null> {
+  try {
+    const { data, error } = await supabase
+      .from('employees')
+      .select('*')
+      .eq('matricula', matricula)
+      .eq('ativo', true)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (data) {
+      // Cache for offline use
+      const employee = data as unknown as Employee;
+      try { await cacheEmployee(employee); } catch {}
+      return employee;
+    }
+    return null;
+  } catch (err) {
+    console.error('Supabase fetch failed, trying offline cache:', err);
+    // Fallback: offline cache
+    const { getEmployeeByMatricula } = await import('@/services/offlineStorage');
+    return getEmployeeByMatricula(matricula);
+  }
+}
+
+// Fetch today's punches from Supabase
+async function fetchTodayPunches(employeeId: string): Promise<Punch[]> {
+  const today = new Date().toISOString().split('T')[0];
+  try {
+    const { data, error } = await supabase
+      .from('punches')
+      .select('*')
+      .eq('employee_id', employeeId)
+      .gte('timestamp', `${today}T00:00:00`)
+      .lte('timestamp', `${today}T23:59:59`)
+      .order('timestamp', { ascending: true });
+
+    if (error) throw error;
+    return (data || []) as unknown as Punch[];
+  } catch {
+    return [];
+  }
+}
+
+// Create punch in Supabase, fallback to offline
+async function createPunchRecord(data: {
+  employee_id: string;
+  type: Punch['type'];
+  lat?: number;
+  lng?: number;
+  foto_base64?: string;
+}): Promise<Punch> {
+  const timestamp = new Date().toISOString();
+  const hashData = `${data.employee_id}|${timestamp}|${data.type}|${data.lat || ''}|${data.lng || ''}`;
+  const hash = await generatePunchHash(hashData);
+
+  const punch: any = {
+    employee_id: data.employee_id,
+    timestamp,
+    type: data.type,
+    lat: data.lat ?? null,
+    lng: data.lng ?? null,
+    hash,
+    foto_base64: data.foto_base64 ?? null,
+    synced: true,
+  };
+
+  try {
+    const { data: inserted, error } = await supabase
+      .from('punches')
+      .insert(punch)
+      .select()
+      .single();
+
+    if (error) throw error;
+    return inserted as unknown as Punch;
+  } catch (err) {
+    console.error('Failed to save punch online, saving offline:', err);
+    const offlinePunch: Punch = {
+      ...punch,
+      id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      synced: false,
+      created_at: timestamp,
+    };
+    await saveOfflinePunch(offlinePunch);
+    return offlinePunch;
+  }
+}
 
 export function KioskMode() {
   const [state, setState] = useState<KioskState>({ step: 'IDENTIFY' });
@@ -57,7 +148,6 @@ export function KioskMode() {
     checkSyncStatus();
     const interval = setInterval(checkSyncStatus, 5000);
     
-    // Online/offline events
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
@@ -95,7 +185,9 @@ export function KioskMode() {
   const handleIdentify = async () => {
     if (!matricula.trim()) return;
     
-    const employee = getEmployeeByMatricula(matricula.trim());
+    setState({ step: 'PROCESSING' });
+    const employee = await fetchEmployeeByMatricula(matricula.trim());
+    
     if (!employee) {
       setState({ step: 'ERROR', errorMessage: 'Funcionário não encontrado' });
       BEEP_ERROR();
@@ -110,7 +202,7 @@ export function KioskMode() {
       return;
     }
 
-    const punches = getTodayPunchesByEmployee(employee.id);
+    const punches = await fetchTodayPunches(employee.id);
     setTodayPunches(punches);
     setState({ step: 'CAMERA', employee });
     setMatricula('');
@@ -126,11 +218,9 @@ export function KioskMode() {
     const result = await compareFaces(imageBase64, state.employee.foto_base64);
     
     if (result.success) {
-      // Determina tipo de batida
       const punchTypes: Punch['type'][] = ['ENTRADA', 'INICIO_INTERVALO', 'FIM_INTERVALO', 'SAIDA'];
       const nextType = punchTypes[todayPunches.length % 4];
       
-      // Obtém geolocalização
       let lat: number | undefined, lng: number | undefined;
       try {
         const pos = await new Promise<GeolocationPosition>((resolve, reject) => 
@@ -140,7 +230,7 @@ export function KioskMode() {
         lng = pos.coords.longitude;
       } catch {}
       
-      const punch = await createPunch({
+      const punch = await createPunchRecord({
         employee_id: state.employee.id,
         type: nextType,
         lat, lng,
@@ -185,7 +275,7 @@ export function KioskMode() {
         </div>
       </div>
 
-      {/* Status badges - Top right */}
+      {/* Status badges */}
       <div className="absolute top-8 right-8 flex items-center gap-3">
         {pendingSyncs > 0 && (
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-warning/20 text-warning border border-warning/30">
@@ -236,7 +326,7 @@ export function KioskMode() {
           </div>
         )}
 
-        {(state.step === 'CAMERA' || state.step === 'PROCESSING') && (
+        {(state.step === 'CAMERA') && (
           <div className="space-y-6">
             <div className="text-center">
               <h2 className="text-xl font-semibold text-white">{state.employee?.nome}</h2>
@@ -247,22 +337,24 @@ export function KioskMode() {
               <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <ellipse cx="50" cy="45" rx="25" ry="35" fill="none" stroke="currentColor" strokeWidth="0.5" className="text-primary face-overlay" strokeDasharray="5,3" />
               </svg>
-              {/* Scan line animation */}
               <div className="absolute inset-0 overflow-hidden pointer-events-none">
                 <div className="scan-line absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent opacity-80" />
               </div>
-              {state.step === 'PROCESSING' && (
-                <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                  <Loader2 className="w-16 h-16 text-primary animate-spin" />
-                </div>
-              )}
             </div>
             <div className="flex gap-3">
               <Button variant="outline" onClick={handleCancel} className="flex-1 h-12 border-white/20 text-white hover:bg-white/10">Cancelar</Button>
-              <Button onClick={handleCapture} disabled={state.step === 'PROCESSING'} className="flex-1 h-12">
+              <Button onClick={handleCapture} className="flex-1 h-12">
                 <Camera className="mr-2 h-5 w-5" /> Bater Ponto
               </Button>
             </div>
+          </div>
+        )}
+
+        {state.step === 'PROCESSING' && (
+          <div className="text-center space-y-4 py-8">
+            <Loader2 className="w-16 h-16 mx-auto text-primary animate-spin" />
+            <h2 className="text-xl font-semibold text-white">Processando...</h2>
+            <p className="text-white/60">Validando biometria facial com IA</p>
           </div>
         )}
 
