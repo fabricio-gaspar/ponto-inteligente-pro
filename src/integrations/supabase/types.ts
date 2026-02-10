@@ -14,7 +14,653 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      abonos: {
+        Row: {
+          created_at: string
+          data: string
+          funcionario: string
+          funcionario_id: string
+          horas: string
+          id: string
+          motivo: string | null
+          tipo: string
+        }
+        Insert: {
+          created_at?: string
+          data: string
+          funcionario: string
+          funcionario_id: string
+          horas: string
+          id?: string
+          motivo?: string | null
+          tipo: string
+        }
+        Update: {
+          created_at?: string
+          data?: string
+          funcionario?: string
+          funcionario_id?: string
+          horas?: string
+          id?: string
+          motivo?: string | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "abonos_funcionario_id_fkey"
+            columns: ["funcionario_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assinaturas: {
+        Row: {
+          ano: number
+          assinatura_base64: string | null
+          employee_id: string
+          hash: string
+          id: string
+          ip: string | null
+          mes: number
+          timestamp: string
+        }
+        Insert: {
+          ano: number
+          assinatura_base64?: string | null
+          employee_id: string
+          hash: string
+          id?: string
+          ip?: string | null
+          mes: number
+          timestamp?: string
+        }
+        Update: {
+          ano?: number
+          assinatura_base64?: string | null
+          employee_id?: string
+          hash?: string
+          id?: string
+          ip?: string | null
+          mes?: number
+          timestamp?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assinaturas_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      audit_logs: {
+        Row: {
+          action: string
+          details: Json
+          entity_id: string
+          entity_type: string
+          id: string
+          timestamp: string
+          user_id: string | null
+        }
+        Insert: {
+          action: string
+          details?: Json
+          entity_id: string
+          entity_type: string
+          id?: string
+          timestamp?: string
+          user_id?: string | null
+        }
+        Update: {
+          action?: string
+          details?: Json
+          entity_id?: string
+          entity_type?: string
+          id?: string
+          timestamp?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      companies: {
+        Row: {
+          bairro: string
+          cei: string | null
+          cep: string
+          cidade: string
+          cnpj: string
+          created_at: string
+          endereco: string
+          estado: string
+          fax: string | null
+          id: string
+          inscricao: string
+          logotipo_base64: string | null
+          nome: string
+          numero_folha: string | null
+          pais: string
+          rep_a: boolean
+          rep_c: boolean
+          rep_config: Json | null
+          rep_p: boolean
+          responsavel_cargo: string
+          responsavel_email: string | null
+          responsavel_nome: string
+          telefone: string | null
+          tipo_documento: string
+        }
+        Insert: {
+          bairro?: string
+          cei?: string | null
+          cep?: string
+          cidade?: string
+          cnpj: string
+          created_at?: string
+          endereco?: string
+          estado?: string
+          fax?: string | null
+          id?: string
+          inscricao?: string
+          logotipo_base64?: string | null
+          nome: string
+          numero_folha?: string | null
+          pais?: string
+          rep_a?: boolean
+          rep_c?: boolean
+          rep_config?: Json | null
+          rep_p?: boolean
+          responsavel_cargo: string
+          responsavel_email?: string | null
+          responsavel_nome: string
+          telefone?: string | null
+          tipo_documento: string
+        }
+        Update: {
+          bairro?: string
+          cei?: string | null
+          cep?: string
+          cidade?: string
+          cnpj?: string
+          created_at?: string
+          endereco?: string
+          estado?: string
+          fax?: string | null
+          id?: string
+          inscricao?: string
+          logotipo_base64?: string | null
+          nome?: string
+          numero_folha?: string | null
+          pais?: string
+          rep_a?: boolean
+          rep_c?: boolean
+          rep_config?: Json | null
+          rep_p?: boolean
+          responsavel_cargo?: string
+          responsavel_email?: string | null
+          responsavel_nome?: string
+          telefone?: string | null
+          tipo_documento?: string
+        }
+        Relationships: []
+      }
+      departments: {
+        Row: {
+          codigo: number
+          created_at: string
+          descricao: string
+          empresa_id: string | null
+          id: string
+          n_folha: string | null
+        }
+        Insert: {
+          codigo: number
+          created_at?: string
+          descricao: string
+          empresa_id?: string | null
+          id?: string
+          n_folha?: string | null
+        }
+        Update: {
+          codigo?: number
+          created_at?: string
+          descricao?: string
+          empresa_id?: string | null
+          id?: string
+          n_folha?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "departments_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employees: {
+        Row: {
+          ativo: boolean
+          cpf: string
+          created_at: string
+          ctps: string | null
+          data_admissao: string | null
+          data_demissao: string | null
+          departamento: string | null
+          empresa_id: string
+          estrutura: string | null
+          facial_enabled: boolean
+          foto_base64: string | null
+          funcao: string | null
+          horario_id: string
+          id: string
+          matricula: string
+          motivo_demissao: string | null
+          nome: string
+          numero_folha: string | null
+          numero_identificador: string | null
+          observacoes: string | null
+          pis_pasep: string | null
+          updated_at: string
+        }
+        Insert: {
+          ativo?: boolean
+          cpf: string
+          created_at?: string
+          ctps?: string | null
+          data_admissao?: string | null
+          data_demissao?: string | null
+          departamento?: string | null
+          empresa_id: string
+          estrutura?: string | null
+          facial_enabled?: boolean
+          foto_base64?: string | null
+          funcao?: string | null
+          horario_id: string
+          id?: string
+          matricula: string
+          motivo_demissao?: string | null
+          nome: string
+          numero_folha?: string | null
+          numero_identificador?: string | null
+          observacoes?: string | null
+          pis_pasep?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          cpf?: string
+          created_at?: string
+          ctps?: string | null
+          data_admissao?: string | null
+          data_demissao?: string | null
+          departamento?: string | null
+          empresa_id?: string
+          estrutura?: string | null
+          facial_enabled?: boolean
+          foto_base64?: string | null
+          funcao?: string | null
+          horario_id?: string
+          id?: string
+          matricula?: string
+          motivo_demissao?: string | null
+          nome?: string
+          numero_folha?: string | null
+          numero_identificador?: string | null
+          observacoes?: string | null
+          pis_pasep?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employees_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employees_horario_id_fkey"
+            columns: ["horario_id"]
+            isOneToOne: false
+            referencedRelation: "schedules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      escalas_mensais: {
+        Row: {
+          ano: number
+          created_at: string
+          dias: Json
+          employee_id: string
+          horario_id: string
+          id: string
+          mes: number
+          updated_at: string
+        }
+        Insert: {
+          ano: number
+          created_at?: string
+          dias: Json
+          employee_id: string
+          horario_id: string
+          id?: string
+          mes: number
+          updated_at?: string
+        }
+        Update: {
+          ano?: number
+          created_at?: string
+          dias?: Json
+          employee_id?: string
+          horario_id?: string
+          id?: string
+          mes?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "escalas_mensais_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "escalas_mensais_horario_id_fkey"
+            columns: ["horario_id"]
+            isOneToOne: false
+            referencedRelation: "schedules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      extra_config: {
+        Row: {
+          config: Json
+          empresa_id: string | null
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          config: Json
+          empresa_id?: string | null
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          config?: Json
+          empresa_id?: string | null
+          id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "extra_config_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      funcoes: {
+        Row: {
+          cbo: string | null
+          codigo: number
+          created_at: string
+          descricao: string
+          empresa_id: string | null
+          id: string
+        }
+        Insert: {
+          cbo?: string | null
+          codigo: number
+          created_at?: string
+          descricao: string
+          empresa_id?: string | null
+          id?: string
+        }
+        Update: {
+          cbo?: string | null
+          codigo?: number
+          created_at?: string
+          descricao?: string
+          empresa_id?: string | null
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "funcoes_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      holidays: {
+        Row: {
+          created_at: string
+          data: string
+          descricao: string
+          empresa_id: string | null
+          id: string
+        }
+        Insert: {
+          created_at?: string
+          data: string
+          descricao: string
+          empresa_id?: string | null
+          id?: string
+        }
+        Update: {
+          created_at?: string
+          data?: string
+          descricao?: string
+          empresa_id?: string | null
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "holidays_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      justificativas: {
+        Row: {
+          created_at: string
+          data_fim: string
+          data_inicio: string
+          funcionario: string
+          funcionario_id: string
+          id: string
+          motivo: string
+          observacao: string | null
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          data_fim: string
+          data_inicio: string
+          funcionario: string
+          funcionario_id: string
+          id?: string
+          motivo: string
+          observacao?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          data_fim?: string
+          data_inicio?: string
+          funcionario?: string
+          funcionario_id?: string
+          id?: string
+          motivo?: string
+          observacao?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "justificativas_funcionario_id_fkey"
+            columns: ["funcionario_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      punches: {
+        Row: {
+          created_at: string
+          device_id: string | null
+          employee_id: string
+          foto_base64: string | null
+          hash: string
+          id: string
+          lat: number | null
+          lng: number | null
+          locked: boolean
+          locked_at: string | null
+          synced: boolean
+          timestamp: string
+          type: string
+        }
+        Insert: {
+          created_at?: string
+          device_id?: string | null
+          employee_id: string
+          foto_base64?: string | null
+          hash: string
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          locked?: boolean
+          locked_at?: string | null
+          synced?: boolean
+          timestamp: string
+          type: string
+        }
+        Update: {
+          created_at?: string
+          device_id?: string | null
+          employee_id?: string
+          foto_base64?: string | null
+          hash?: string
+          id?: string
+          lat?: number | null
+          lng?: number | null
+          locked?: boolean
+          locked_at?: string | null
+          synced?: boolean
+          timestamp?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "punches_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      schedules: {
+        Row: {
+          config: Json
+          created_at: string
+          desativado: boolean
+          descricao: string
+          empresa_id: string | null
+          horas_extras_config: Json | null
+          id: string
+          numero: string
+          tipo: string
+        }
+        Insert: {
+          config: Json
+          created_at?: string
+          desativado?: boolean
+          descricao: string
+          empresa_id?: string | null
+          horas_extras_config?: Json | null
+          id?: string
+          numero: string
+          tipo: string
+        }
+        Update: {
+          config?: Json
+          created_at?: string
+          desativado?: boolean
+          descricao?: string
+          empresa_id?: string | null
+          horas_extras_config?: Json | null
+          id?: string
+          numero?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedules_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      timecard_edits: {
+        Row: {
+          employee_id: string
+          flag_overrides: Json
+          id: string
+          justificativas: Json
+          manual_edits: Json
+          month: number
+          updated_at: string
+          year: number
+        }
+        Insert: {
+          employee_id: string
+          flag_overrides?: Json
+          id?: string
+          justificativas?: Json
+          manual_edits?: Json
+          month: number
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          employee_id?: string
+          flag_overrides?: Json
+          id?: string
+          justificativas?: Json
+          manual_edits?: Json
+          month?: number
+          updated_at?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timecard_edits_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
