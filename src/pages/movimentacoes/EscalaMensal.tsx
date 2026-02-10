@@ -347,7 +347,7 @@ export default function EscalaMensal() {
                   <th className="h-8 font-medium text-left px-2">Funcionário</th>
                   {daysInGrid.map(day => (
                     <th key={day.dayNum} className="w-8 font-medium text-center">
-                      <TooltipProvider><Tooltip><TooltipTrigger>{day.dayNum}</TooltipTrigger><TooltipContent>{`${day.weekday.toUpperCase()} - ${format(day.date, 'dd/MM/yyyy')}`}</TooltipContent></TooltipProvider>
+                      <TooltipProvider><Tooltip><TooltipTrigger>{day.dayNum}</TooltipTrigger><TooltipContent>{`${day.weekday.toUpperCase()} - ${format(day.date, 'dd/MM/yyyy')}`}</TooltipContent></Tooltip></TooltipProvider>
                     </th>
                   ))}
                 </tr>
@@ -393,28 +393,49 @@ export default function EscalaMensal() {
           </div>
 
           <div className="w-[280px] shrink-0 space-y-4">
-            <GuiaEscalaMensal tiposDia={tiposDiaGlobal} />
-            <TipoDiaEditor
-              open={editDialogOpen}
-              onOpenChange={setEditDialogOpen}
+            <GuiaEscalaMensal />
+            {editDialogOpen && editingTipo && (
+              <TipoDiaEditor
+                open={editDialogOpen}
+                onOpenChange={setEditDialogOpen}
+                tipoDia={editingTipo}
+                onSave={(tipoDia) => {
+                  const updated = tiposDiaGlobal.map(t => t.id === tipoDia.id ? { ...t, ...tipoDia } as TipoDia : t);
+                  setTiposDiaGlobal(updated);
+                  setEditDialogOpen(false);
+                  setHasUnsavedChanges(true);
+                }}
+              />
+            )}
+            <DistribuicaoHelper
+              employees={filteredEmployees}
+              escalas={escalas}
               tiposDia={tiposDiaGlobal}
-              setTiposDia={setTiposDiaGlobal}
-              selectedTipoId={selectedTipoId}
-              setSelectedTipoId={setSelectedTipoId}
-              editingTipo={editingTipo}
-              setEditingTipo={setEditingTipo}
-              deleteDialogOpen={deleteDialogOpen}
-              setDeleteDialogOpen={setDeleteDialogOpen}
-              selectedScheduleId={selectedScheduleId}
+              daysCount={daysInGrid.length}
+              getEscalaDias={(empId) => {
+                const emp = employees.find(e => e.id === empId);
+                const schedule = emp ? getScheduleForEmployee(emp) : undefined;
+                return getEscalaDias(empId, schedule);
+              }}
             />
-            <DistribuicaoHelper tiposDia={tiposDiaGlobal} distribuicao={analisarDistribuicao(filteredEmployees, escalas, getScheduleForEmployee, getEscalaDias)} />
           </div>
         </div>
       </div>
 
-      <FloatingActionBar>
-        <PaletaPincel tiposDia={tiposDiaGlobal} pincelAtivo={pincelAtivo} setPincelAtivo={setPincelAtivo} />
-      </FloatingActionBar>
+      <FloatingActionBar
+        selectedCount={Array.from(selectedCells.values()).reduce((acc, arr) => acc + arr.length, 0)}
+        tiposDia={tiposDiaGlobal}
+        onApplyTipo={(tipoId) => {
+          // Apply tipo to selected cells
+          selectedCells.forEach((dayIndices, empId) => {
+            dayIndices.forEach(dayIndex => {
+              handleDayChange(empId, dayIndex, tipoId);
+            });
+          });
+          setSelectedCells(new Map());
+        }}
+        onClear={() => setSelectedCells(new Map())}
+      />
     </AppLayout>
   );
 }
