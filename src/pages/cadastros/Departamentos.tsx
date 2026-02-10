@@ -28,9 +28,11 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ArrowUpDown,
+  Loader2,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { supabase } from '@/integrations/supabase/client';
 
 interface Department {
   id: string;
@@ -38,18 +40,6 @@ interface Department {
   descricao: string;
   nFolha: string;
 }
-
-// Departamentos padrão do sistema
-const defaultDepartments: Department[] = [
-  { id: '1', codigo: 1, descricao: 'ADMINISTRATIVO', nFolha: '' },
-  { id: '2', codigo: 2, descricao: 'INDUSTRIAL', nFolha: '' },
-  { id: '3', codigo: 3, descricao: 'COMERCIAL', nFolha: '' },
-  { id: '4', codigo: 4, descricao: 'RECURSOS HUMANOS', nFolha: '' },
-  { id: '5', codigo: 5, descricao: 'FINANCEIRO', nFolha: '' },
-  { id: '6', codigo: 6, descricao: 'RESIDENCIAL', nFolha: '' },
-];
-
-const STORAGE_KEY = 'pontoweb_departamentos';
 
 export default function Departamentos() {
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -61,6 +51,7 @@ export default function Departamentos() {
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState<Department | null>(null);
+  const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
   // Form state
@@ -70,22 +61,41 @@ export default function Departamentos() {
     codigo: 0,
   });
 
-  // Load from localStorage or use defaults
-  useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      setDepartments(JSON.parse(stored));
-    } else {
-      setDepartments(defaultDepartments);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultDepartments));
+  // Load from Supabase
+  const loadDepartments = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('departments')
+        .select('*')
+        .order('codigo', { ascending: true });
+      
+      if (error) throw error;
+      
+      if (data) {
+        const mappedData = data.map((d: any) => ({
+          id: d.id,
+          codigo: d.codigo,
+          descricao: d.descricao,
+          nFolha: d.n_folha || ''
+        }));
+        setDepartments(mappedData);
+      }
+    } catch (error) {
+      console.error('Erro ao carregar departamentos:', error);
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível carregar os departamentos.',
+        variant: 'destructive',
+      });
+    } finally {
+      setLoading(false);
     }
-  }, []);
-
-  // Save to localStorage
-  const saveDepartments = (newDepartments: Department[]) => {
-    setDepartments(newDepartments);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(newDepartments));
   };
+
+  useEffect(() => {
+    loadDepartments();
+  }, []);
 
   useEffect(() => {
     if (editingDepartment) {
@@ -160,18 +170,34 @@ export default function Departamentos() {
     setIsFormOpen(true);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (selectedIds.length === 0) return;
-    const newDepartments = departments.filter((d) => !selectedIds.includes(d.id));
-    saveDepartments(newDepartments);
-    setSelectedIds([]);
-    toast({
-      title: 'Departamentos excluídos',
-      description: `${selectedIds.length} departamento(s) excluído(s) com sucesso.`,
-    });
+    
+    try {
+      const { error } = await supabase
+        .from('departments')
+        .delete()
+        .in('id', selectedIds);
+        
+      if (error) throw error;
+      
+      setSelectedIds([]);
+      loadDepartments();
+      toast({
+        title: 'Departamentos excluídos',
+        description: `${selectedIds.length} departamento(s) excluído(s) com sucesso.`,
+      });
+    } catch (error) {
+      console.error('Erro ao excluir:', error);
+      toast({
+        title: 'Erro',
+        description: 'Não foi possível excluir os departamentos.',
+        variant: 'destructive',
+      });
+    }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!formData.descricao.trim()) {
       toast({
         title: 'Erro',
@@ -181,35 +207,52 @@ export default function Departamentos() {
       return;
     }
 
-    if (editingDepartment) {
-      // Update
-      const newDepartments = departments.map((d) =>
-        d.id === editingDepartment.id
-          ? { ...d, descricao: formData.descricao.toUpperCase(), nFolha: formData.nFolha }
-          : d
-      );
-      saveDepartments(newDepartments);
+    try {
+      if (editingDepartment) {
+        // Update
+        const { error } = await supabase
+          .from('departments')
+          .update({
+            descricao: formData.descricao.toUpperCase(),
+            n_folha: formData.nFolha
+          })
+          .eq('id', editingDepartment.id);
+          
+        if (error) throw error;
+        
+        toast({
+          title: 'Departamento atualizado',
+          description: 'Departamento atualizado com sucesso.',
+        });
+      } else {
+        // Create
+        const { error } = await supabase
+          .from('departments')
+          .insert({
+            codigo: formData.codigo,
+            descricao: formData.descricao.toUpperCase(),
+            n_folha: formData.nFolha
+          });
+          
+        if (error) throw error;
+        
+        toast({
+          title: 'Departamento criado',
+          description: 'Departamento criado com sucesso.',
+        });
+      }
+
+      setIsFormOpen(false);
+      setEditingDepartment(null);
+      loadDepartments();
+    } catch (error) {
+      console.error('Erro ao salvar:', error);
       toast({
-        title: 'Departamento atualizado',
-        description: 'Departamento atualizado com sucesso.',
-      });
-    } else {
-      // Create
-      const newDept: Department = {
-        id: Date.now().toString(),
-        codigo: formData.codigo,
-        descricao: formData.descricao.toUpperCase(),
-        nFolha: formData.nFolha,
-      };
-      saveDepartments([...departments, newDept]);
-      toast({
-        title: 'Departamento criado',
-        description: 'Departamento criado com sucesso.',
+        title: 'Erro',
+        description: 'Não foi possível salvar o departamento.',
+        variant: 'destructive',
       });
     }
-
-    setIsFormOpen(false);
-    setEditingDepartment(null);
   };
 
   const handleCancel = () => {
@@ -327,76 +370,82 @@ export default function Departamentos() {
 
           {/* Table */}
           <div className="flex-1 overflow-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-slate-100">
-                  <TableHead className="w-10">
-                    <Checkbox
-                      checked={
-                        paginatedDepartments.length > 0 &&
-                        paginatedDepartments.every((d) => selectedIds.includes(d.id))
-                      }
-                      onCheckedChange={handleSelectAll}
-                    />
-                  </TableHead>
-                  <TableHead 
-                    className="cursor-pointer hover:bg-slate-200"
-                    onClick={() => handleSort('codigo')}
-                  >
-                    <div className="flex items-center gap-1">
-                      Código
-                      <ArrowUpDown className="w-3 h-3" />
-                    </div>
-                  </TableHead>
-                  <TableHead 
-                    className="cursor-pointer hover:bg-slate-200"
-                    onClick={() => handleSort('descricao')}
-                  >
-                    <div className="flex items-center gap-1">
-                      Descrição
-                      <ArrowUpDown className="w-3 h-3" />
-                    </div>
-                  </TableHead>
-                  <TableHead>Nº Folha</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paginatedDepartments.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={4}
-                      className="text-center text-slate-500 py-8"
+            {loading ? (
+              <div className="flex items-center justify-center h-full">
+                <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-slate-100">
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={
+                          paginatedDepartments.length > 0 &&
+                          paginatedDepartments.every((d) => selectedIds.includes(d.id))
+                        }
+                        onCheckedChange={handleSelectAll}
+                      />
+                    </TableHead>
+                    <TableHead 
+                      className="cursor-pointer hover:bg-slate-200"
+                      onClick={() => handleSort('codigo')}
                     >
-                      <Network className="w-12 h-12 mx-auto mb-2 opacity-20" />
-                      Nenhum departamento encontrado
-                    </TableCell>
+                      <div className="flex items-center gap-1">
+                        Código
+                        <ArrowUpDown className="w-3 h-3" />
+                      </div>
+                    </TableHead>
+                    <TableHead 
+                      className="cursor-pointer hover:bg-slate-200"
+                      onClick={() => handleSort('descricao')}
+                    >
+                      <div className="flex items-center gap-1">
+                        Descrição
+                        <ArrowUpDown className="w-3 h-3" />
+                      </div>
+                    </TableHead>
+                    <TableHead>Nº Folha</TableHead>
                   </TableRow>
-                ) : (
-                  paginatedDepartments.map((dept) => (
-                    <TableRow
-                      key={dept.id}
-                      className={cn(
-                        'cursor-pointer hover:bg-slate-50',
-                        selectedIds.includes(dept.id) && 'bg-primary/5'
-                      )}
-                      onDoubleClick={() => handleEdit(dept)}
-                    >
-                      <TableCell>
-                        <Checkbox
-                          checked={selectedIds.includes(dept.id)}
-                          onCheckedChange={(checked) =>
-                            handleSelectOne(dept.id, checked as boolean)
-                          }
-                        />
+                </TableHeader>
+                <TableBody>
+                  {paginatedDepartments.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={4}
+                        className="text-center text-slate-500 py-8"
+                      >
+                        <Network className="w-12 h-12 mx-auto mb-2 opacity-20" />
+                        Nenhum departamento encontrado
                       </TableCell>
-                      <TableCell className="font-medium">{dept.codigo}</TableCell>
-                      <TableCell>{dept.descricao}</TableCell>
-                      <TableCell>{dept.nFolha || '-'}</TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (
+                    paginatedDepartments.map((dept) => (
+                      <TableRow
+                        key={dept.id}
+                        className={cn(
+                          'cursor-pointer hover:bg-slate-50',
+                          selectedIds.includes(dept.id) && 'bg-primary/5'
+                        )}
+                        onDoubleClick={() => handleEdit(dept)}
+                      >
+                        <TableCell>
+                          <Checkbox
+                            checked={selectedIds.includes(dept.id)}
+                            onCheckedChange={(checked) =>
+                              handleSelectOne(dept.id, checked as boolean)
+                            }
+                          />
+                        </TableCell>
+                        <TableCell className="font-medium">{dept.codigo}</TableCell>
+                        <TableCell>{dept.descricao}</TableCell>
+                        <TableCell>{dept.nFolha || '-'}</TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            )}
           </div>
 
           {/* Footer */}

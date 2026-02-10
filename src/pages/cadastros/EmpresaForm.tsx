@@ -4,7 +4,6 @@ import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
   SelectContent,
@@ -12,10 +11,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Building2, Plus, Upload, X } from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { Building2, Plus, Loader2 } from 'lucide-react';
 import { getCompanyById, createCompany, updateCompany } from '@/services/databaseService';
-import { Company } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 
 const ESTADOS_BRASIL = [
@@ -124,38 +122,56 @@ export default function EmpresaForm() {
   
   const [formData, setFormData] = useState<FormData>(initialFormData);
   const [isLoading, setIsLoading] = useState(false);
+  const [isInitializing, setIsInitializing] = useState(true);
   const isEditing = !!id;
 
   useEffect(() => {
-    if (id) {
-      const company = getCompanyById(id);
-      if (company) {
-        setFormData({
-          nome: company.nome || '',
-          tipo_documento: company.tipo_documento || 'CNPJ',
-          cnpj: company.cnpj || '',
-          inscricao: company.inscricao || '',
-          endereco: company.endereco || '',
-          bairro: company.bairro || '',
-          cidade: company.cidade || '',
-          cep: company.cep || '',
-          estado: company.estado || '',
-          pais: company.pais || 'Brasil',
-          telefone: company.telefone || '',
-          fax: company.fax || '',
-          cei: company.cei || '',
-          numero_folha: company.numero_folha || '',
-          responsavel_nome: company.responsavel_nome || '',
-          responsavel_cargo: company.responsavel_cargo || '',
-          responsavel_email: company.responsavel_email || '',
-          logotipo_base64: company.logotipo_base64 || '',
-          rep_c: company.rep_c || false,
-          rep_a: company.rep_a || false,
-          rep_p: company.rep_p || false,
-        });
+    const loadCompany = async () => {
+      if (id) {
+        setIsInitializing(true);
+        try {
+          const company = await getCompanyById(id);
+          if (company) {
+            setFormData({
+              nome: company.nome || '',
+              tipo_documento: (company.tipo_documento as any) || 'CNPJ',
+              cnpj: company.cnpj || '',
+              inscricao: company.inscricao || '',
+              endereco: company.endereco || '',
+              bairro: company.bairro || '',
+              cidade: company.cidade || '',
+              cep: company.cep || '',
+              estado: company.estado || '',
+              pais: company.pais || 'Brasil',
+              telefone: company.telefone || '',
+              fax: company.fax || '',
+              cei: company.cei || '',
+              numero_folha: company.numero_folha || '',
+              responsavel_nome: company.responsavel_nome || '',
+              responsavel_cargo: company.responsavel_cargo || '',
+              responsavel_email: company.responsavel_email || '',
+              logotipo_base64: company.logotipo_base64 || '',
+              rep_c: company.rep_c || false,
+              rep_a: company.rep_a || false,
+              rep_p: company.rep_p || false,
+            });
+          }
+        } catch (error) {
+          toast({
+            title: 'Erro',
+            description: 'Não foi possível carregar os dados da empresa.',
+            variant: 'destructive',
+          });
+        } finally {
+          setIsInitializing(false);
+        }
+      } else {
+        setIsInitializing(false);
       }
-    }
-  }, [id]);
+    };
+
+    loadCompany();
+  }, [id, toast]);
 
   const handleChange = (field: keyof FormData, value: string | boolean) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -186,14 +202,7 @@ export default function EmpresaForm() {
     reader.readAsDataURL(file);
   };
 
-  const handleClearLogo = () => {
-    handleChange('logotipo_base64', '');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
@@ -228,13 +237,13 @@ export default function EmpresaForm() {
       };
 
       if (isEditing && id) {
-        updateCompany(id, companyData);
+        await updateCompany(id, companyData);
         toast({
           title: 'Empresa atualizada',
           description: 'Os dados da empresa foram atualizados com sucesso.',
         });
       } else {
-        createCompany(companyData);
+        await createCompany(companyData);
         toast({
           title: 'Empresa cadastrada',
           description: 'A empresa foi cadastrada com sucesso.',
@@ -252,6 +261,16 @@ export default function EmpresaForm() {
       setIsLoading(false);
     }
   };
+
+  if (isInitializing) {
+    return (
+      <AppLayout>
+        <div className="flex items-center justify-center h-full">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </AppLayout>
+    );
+  }
 
   return (
     <AppLayout>
@@ -510,161 +529,23 @@ export default function EmpresaForm() {
             </div>
           </section>
 
-          {/* LOGOTIPO DE RELATÓRIOS */}
-          <section className="space-y-4">
-            <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide border-b pb-2">
-              LOGOTIPO DE RELATÓRIOS
-            </h2>
-            
-            <div className="grid grid-cols-[180px_1fr] items-start gap-4">
-              <div></div>
-              <div className="space-y-3">
-                <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-4 w-[300px] h-[120px] flex items-center justify-center bg-muted/20">
-                  {formData.logotipo_base64 ? (
-                    <img 
-                      src={formData.logotipo_base64} 
-                      alt="Logotipo" 
-                      className="max-w-full max-h-full object-contain"
-                    />
-                  ) : (
-                    <div className="text-center text-muted-foreground text-sm">
-                      <Upload className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                      Nenhum logotipo
-                    </div>
-                  )}
-                </div>
-                
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    Alterar
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleClearLogo}
-                    disabled={!formData.logotipo_base64}
-                  >
-                    Limpar
-                  </Button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png"
-                    onChange={handleFileUpload}
-                    className="hidden"
-                  />
-                </div>
-                
-                <div className="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 rounded p-3 text-sm text-sky-700 dark:text-sky-300 max-w-md">
-                  As dimensões máximas para o logotipo de relatórios são 2000 x 576. Valores superiores serão
-                  redimensionados automaticamente mantendo a proporcionalidade. O tamanho máximo é de 1 MB e
-                  o formato deve ser JPG.
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* PORTARIA 671 */}
-          <section className="space-y-4">
-            <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide border-b pb-2">
-              PORTARIA 671
-            </h2>
-            
-            <div className="grid grid-cols-[180px_1fr] items-start gap-4">
-              <div></div>
-              <div className="space-y-4">
-                <p className="text-sm text-muted-foreground">
-                  Tipos de REPs utilizados por esta empresa
-                </p>
-                
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="rep_c"
-                      checked={formData.rep_c}
-                      onCheckedChange={(checked) => handleChange('rep_c', !!checked)}
-                    />
-                    <Label htmlFor="rep_c" className="font-normal">REP - C</Label>
-                  </div>
-                  
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="rep_a"
-                      checked={formData.rep_a}
-                      onCheckedChange={(checked) => handleChange('rep_a', !!checked)}
-                    />
-                    <Label htmlFor="rep_a" className="font-normal">REP - A</Label>
-                  </div>
-                  
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      id="rep_p"
-                      checked={formData.rep_p}
-                      onCheckedChange={(checked) => handleChange('rep_p', !!checked)}
-                    />
-                    <Label htmlFor="rep_p" className="font-normal">REP - P</Label>
-                  </div>
-                </div>
-
-                <div className="space-y-2 pt-2">
-                  <a href="#" className="text-primary hover:underline text-sm block">
-                    Atestado Técnico
-                  </a>
-                  
-                  <div className="bg-amber-50/80 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded p-3 text-sm text-amber-800 dark:text-amber-300">
-                    Uma vez gerado o Atestado Técnico, não será mais possível alterar a legislação do sistema e alguns
-                    dados desta empresa: Nome, Documento e Tipos de REPs utilizados.
-                  </div>
-                  
-                  <a href="#" className="text-primary hover:underline text-sm block">
-                    Inclusão de Ponto Manual
-                  </a>
-                  <a href="#" className="text-primary hover:underline text-sm block">
-                    Fechamento de Ponto
-                  </a>
-                </div>
-
-                <p className="text-destructive text-sm font-medium">
-                  * Preenchimento obrigatório.
-                </p>
-
-                <div className="bg-amber-50/80 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded p-3 text-sm text-amber-800 dark:text-amber-300">
-                  De acordo com o anexo V da Portaria 671, <strong>não será possível excluir</strong> a empresa uma vez que esta
-                  for cadastrada.{' '}
-                  <a 
-                    href="https://www.in.gov.br/en/web/dou/-/portaria-338094139" 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="text-primary hover:underline"
-                  >
-                    https://www.in.gov.br/en/web/dou/-/portaria-338094139
-                  </a>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Botões de ação */}
-          <div className="flex gap-3 pt-6 border-t">
-            <Button 
-              type="submit" 
-              disabled={isLoading}
-              className="bg-primary hover:bg-primary/90"
-            >
-              Salvar
-            </Button>
+          <div className="flex justify-end gap-2 pt-4 border-t">
             <Button
               type="button"
               variant="outline"
               onClick={() => navigate('/cadastros/empresas')}
             >
               Cancelar
+            </Button>
+            <Button type="submit" disabled={isLoading}>
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Salvando...
+                </>
+              ) : (
+                'Salvar'
+              )}
             </Button>
           </div>
         </form>
