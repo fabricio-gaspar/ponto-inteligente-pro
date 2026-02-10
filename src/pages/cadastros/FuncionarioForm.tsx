@@ -19,7 +19,8 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { Settings, Plus, CalendarIcon, User, Table2 } from 'lucide-react';
+import { Settings, Plus, CalendarIcon, User, Table2, ShieldCheck, ShieldOff, Camera } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
 import {
   getEmployeeById,
   createEmployee,
@@ -79,7 +80,7 @@ export default function FuncionarioForm() {
     observacoes: '',
     // Dados Adicionais
     matricula: '',
-    facial_enabled: true,
+    facial_enabled: false,
     ativo: true,
   });
 
@@ -206,7 +207,7 @@ export default function FuncionarioForm() {
         ctps: formData.ctps,
         observacoes: formData.observacoes,
         matricula: formData.matricula || formData.numero_folha,
-        facial_enabled: formData.facial_enabled,
+        facial_enabled: formData.foto_base64 ? formData.facial_enabled : false,
         ativo: formData.ativo,
       };
 
@@ -689,12 +690,59 @@ export default function FuncionarioForm() {
 
               {/* ABA BIOMETRIAS */}
               <TabsContent value="biometrias" className="p-6 mt-0">
-                <div className="text-center py-12 text-muted-foreground">
-                  <User className="w-12 h-12 mx-auto mb-4 opacity-30" />
-                  <p>Nenhuma biometria cadastrada.</p>
-                  <p className="text-sm">
-                    Utilize o quiosque de ponto para cadastrar a biometria facial.
-                  </p>
+                <div className="max-w-md mx-auto space-y-6">
+                  {/* Preview da foto */}
+                  <div className="flex flex-col items-center gap-4">
+                    <div className="w-[160px] h-[200px] rounded-xl border-2 border-dashed border-muted-foreground/30 bg-muted/30 flex items-center justify-center overflow-hidden">
+                      {formData.foto_base64 ? (
+                        <img
+                          src={formData.foto_base64}
+                          alt="Foto biométrica"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Camera className="w-16 h-16 text-muted-foreground/30" />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Status */}
+                  <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/20">
+                    <div className="flex items-center gap-3">
+                      {formData.foto_base64 && formData.facial_enabled ? (
+                        <ShieldCheck className="w-6 h-6 text-primary" />
+                      ) : (
+                        <ShieldOff className="w-6 h-6 text-muted-foreground/50" />
+                      )}
+                      <div>
+                        <p className="font-medium text-sm text-foreground">
+                          {formData.foto_base64
+                            ? formData.facial_enabled
+                              ? 'Biometria Facial Ativa'
+                              : 'Biometria Facial Desativada'
+                            : 'Sem foto cadastrada'}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {formData.foto_base64
+                            ? 'A foto será usada para validação no quiosque'
+                            : 'Adicione uma foto na seção de identificação acima'}
+                        </p>
+                      </div>
+                    </div>
+                    <Switch
+                      checked={formData.facial_enabled}
+                      onCheckedChange={(checked) =>
+                        setFormData({ ...formData, facial_enabled: checked })
+                      }
+                      disabled={!formData.foto_base64}
+                    />
+                  </div>
+
+                  {!formData.foto_base64 && (
+                    <p className="text-center text-sm text-muted-foreground">
+                      Para ativar a biometria facial, adicione uma foto do funcionário na seção "Dados de Identificação".
+                    </p>
+                  )}
                 </div>
               </TabsContent>
 
