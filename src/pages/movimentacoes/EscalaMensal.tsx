@@ -73,7 +73,14 @@ export default function EscalaMensal() {
   }, [parsedStart]);
 
   useEffect(() => {
-    const load = async () => { setCompanies(await getCompanies()); };
+    const load = async () => {
+      const allCompanies = await getCompanies();
+      setCompanies(allCompanies);
+      // Auto-select if only one company
+      if (allCompanies.length === 1) {
+        setSelectedCompany(allCompanies[0].id);
+      }
+    };
     load();
   }, []);
 
@@ -126,8 +133,7 @@ export default function EscalaMensal() {
 
     let filteredEmps = allEmployees.filter(e => e.ativo);
     if (selectedCompany !== 'all') filteredEmps = filteredEmps.filter(e => e.empresa_id === selectedCompany);
-    const monthlyScheduleIds = monthlySchedules.map(s => s.id);
-    filteredEmps = filteredEmps.filter(e => monthlyScheduleIds.includes(e.horario_id));
+    // No longer filter by MENSAL schedule - show all employees for monthly scale planning
     setEmployees(filteredEmps);
 
     const escalaMap = new Map<string, EscalaMensalType>();
@@ -138,7 +144,14 @@ export default function EscalaMensal() {
     setEscalas(escalaMap);
   };
 
-  const getScheduleForEmployee = (emp: Employee): Schedule | undefined => schedules.find(s => s.id === emp.horario_id);
+  const getScheduleForEmployee = (emp: Employee): Schedule | undefined => {
+    // First check if employee is linked to a MENSAL schedule
+    const empSchedule = schedules.find(s => s.id === emp.horario_id);
+    if (empSchedule) return empSchedule;
+    // Otherwise use the selected monthly schedule
+    if (selectedScheduleId) return schedules.find(s => s.id === selectedScheduleId);
+    return undefined;
+  };
   const getTiposDia = (schedule: Schedule): TipoDia[] => isScheduleMonthlyConfig(schedule.config) ? schedule.config.tipos_dia || [] : [];
   const getEscalaPadrao = (schedule: Schedule): string[] => isScheduleMonthlyConfig(schedule.config) ? schedule.config.escala_padrao || [] : [];
 
@@ -409,6 +422,19 @@ export default function EscalaMensal() {
 
         <div className="flex items-start gap-4">
           <div className="flex-1 overflow-auto scrollbar-thin">
+            {selectedCompany === 'all' ? (
+              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border rounded-lg bg-muted/10">
+                <Calendar className="w-12 h-12 mb-4 opacity-30" />
+                <p className="text-lg font-medium">Selecione uma empresa</p>
+                <p className="text-sm mt-1">Escolha uma empresa no filtro acima para gerenciar a escala mensal.</p>
+              </div>
+            ) : filteredEmployees.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border rounded-lg bg-muted/10">
+                <AlertTriangle className="w-12 h-12 mb-4 opacity-30" />
+                <p className="text-lg font-medium">Nenhum funcionário encontrado</p>
+                <p className="text-sm mt-1">Não há funcionários ativos para a empresa selecionada.</p>
+              </div>
+            ) : (
             <table className={cn("w-full border-collapse text-[11px] select-none", pincelAtivo && "cursor-crosshair")}>
               <thead>
                 <tr className="sticky top-0 bg-secondary text-secondary-foreground">
@@ -511,6 +537,7 @@ export default function EscalaMensal() {
                 })}
               </tbody>
             </table>
+            )}
           </div>
 
           {/* Sidebar */}
