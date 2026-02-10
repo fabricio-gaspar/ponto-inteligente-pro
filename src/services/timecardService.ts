@@ -1,32 +1,7 @@
 /**
  * timecardService.ts
  * 
- * SERVIÇO CENTRAL DE CARTÃO PONTO
- * 
- * Este é o hub único de cálculos do sistema. Todos os relatórios (Espelho, Resumo, Extras)
- * devem consumir dados deste serviço em vez de duplicar lógica de cálculo.
- * 
- * Fluxo de dados:
- * ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
- * │    Horários     │     │  Escala Mensal  │     │    Batidas      │
- * │ (Configuração)  │     │ (Tipos de Dia)  │     │   (Punches)     │
- * └────────┬────────┘     └────────┬────────┘     └────────┬────────┘
- *          │                       │                       │
- *          └───────────────────────┼───────────────────────┘
- *                                  │
- *                                  ▼
- *                    ┌─────────────────────────┐
- *                    │   timecardService.ts    │
- *                    │  (Cálculos Centrais)    │
- *                    └────────────┬────────────┘
- *                                 │
- *          ┌──────────────────────┼──────────────────────┐
- *          │                      │                      │
- *          ▼                      ▼                      ▼
- *    ┌───────────┐         ┌───────────┐          ┌───────────┐
- *    │  Espelho  │         │  Resumo   │          │  Extras   │
- *    │ de Ponto  │         │  Mensal   │          │ Relatório │
- *    └───────────┘         └───────────┘          └───────────┘
+ * SERVIÇO CENTRAL DE CARTÃO PONTO - ASYNC VERSION
  */
 
 import {
@@ -75,7 +50,7 @@ export interface TimecardDayRow extends CalculatedRow {
   dayOfWeek: number;
   tipoDia?: TipoDia;
   tipoExtra: 'UTIL' | 'SABADO' | 'DOMINGO' | 'FERIADO' | 'FOLGA';
-  cargaDiaria: number; // em minutos
+  cargaDiaria: number;
   holiday?: Holiday;
 }
 
@@ -91,48 +66,43 @@ export interface TimecardResult {
 
 // ============= FUNÇÕES PRINCIPAIS =============
 
-/**
- * Gera o cartão de ponto completo para um funcionário em um mês específico.
- * Esta é a função principal que deve ser usada por todos os relatórios.
- */
-export const generateTimecard = (
+export const generateTimecard = async (
   employeeId: string,
   year: number,
   month: number
-): TimecardResult | null => {
-  const employee = getEmployeeById(employeeId);
+): Promise<TimecardResult | null> => {
+  const employee = await getEmployeeById(employeeId);
   if (!employee) return null;
 
-  const schedule = getScheduleById(employee.horario_id);
+  const schedule = await getScheduleById(employee.horario_id);
   const horasExtrasConfig = schedule?.horas_extras_config || defaultHorasExtrasConfig;
 
   const monthStart = startOfMonth(new Date(year, month - 1));
   const monthEnd = endOfMonth(new Date(year, month - 1));
 
-  const punches = getPunchesByEmployee(
+  const punches = await getPunchesByEmployee(
     employeeId,
     format(monthStart, 'yyyy-MM-dd'),
     format(monthEnd, 'yyyy-MM-dd')
   );
 
-  const holidays = getHolidays(year);
+  const holidays = await getHolidays(year);
 
   let rows: TimecardDayRow[];
 
   if (schedule && isScheduleMonthlyConfig(schedule.config)) {
-    rows = generateMonthlyScheduleRows(employee, schedule, punches, holidays, year, month);
+    rows = await generateMonthlyScheduleRows(employee, schedule, punches, holidays, year, month);
   } else {
     rows = generateWeeklyScheduleRows(employee, schedule, punches, holidays, year, month);
   }
 
   // ============= APLICAR EDIÇÕES MANUAIS PERSISTIDAS =============
-  const timecardEdits = getTimecardEdits(employeeId, year, month);
+  const timecardEdits = await getTimecardEdits(employeeId, year, month);
   
   if (timecardEdits) {
     rows = rows.map(row => {
       let modifiedRow = { ...row };
       
-      // Aplicar edições de horário
       if (timecardEdits.manualEdits) {
         timecardEdits.manualEdits.forEach(edit => {
           if (edit.dateObj === row.dateObj) {
@@ -141,19 +111,16 @@ export const generateTimecard = (
         });
       }
       
-      // Aplicar overrides de flags
       if (timecardEdits.flagOverrides) {
         timecardEdits.flagOverrides.forEach(override => {
           if (override.dateObj === row.dateObj) {
             if (override.field === 'isFolga') {
               modifiedRow.folga = override.value;
             }
-            // Outros campos de flag podem ser mapeados aqui se necessário
           }
         });
       }
       
-      // Recalcular com os novos valores
       const recalculated = calculateRow(
         {
           dateObj: modifiedRow.dateObj,
@@ -193,17 +160,14 @@ export const generateTimecard = (
   };
 };
 
-/**
- * Gera linhas para horário MENSAL (usa Escala Mensal para determinar tipo de cada dia)
- */
-const generateMonthlyScheduleRows = (
+const generateMonthlyScheduleRows = async (
   employee: Employee,
   schedule: Schedule,
   punches: Punch[],
   holidays: Holiday[],
   year: number,
   month: number
-): TimecardDayRow[] => {
+): Promise<TimecardDayRow[]> => {
   const monthStart = startOfMonth(new Date(year, month - 1));
   const monthEnd = endOfMonth(new Date(year, month - 1));
   const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
@@ -211,7 +175,7 @@ const generateMonthlyScheduleRows = (
   const monthlyConfig = schedule.config;
   if (!isScheduleMonthlyConfig(monthlyConfig)) return [];
 
-  const escalaMensal = getEscalaMensal(employee.id, year, month);
+  const escalaMensal = await getEscalaMensal(employee.id, year, month);
 
   return days.map((day, index) => {
     const dateStr = format(day, 'yyyy-MM-dd');
@@ -222,7 +186,6 @@ const generateMonthlyScheduleRows = (
 
     const holiday = holidays.find((h) => h.data === dateStr);
 
-    // Determina o tipo de dia da escala mensal ou padrão
     const tipoId = escalaMensal?.dias?.[index] || monthlyConfig.escala_padrao?.[index];
     const tipoDia = monthlyConfig.tipos_dia?.find((t) => t.id === tipoId);
 
@@ -251,12 +214,10 @@ const generateMonthlyScheduleRows = (
       folga: isFolga,
       isSpecialDay: isDomingo || !!holiday,
       specialDayName: holiday?.descricao,
-      // Flags de Almoço Livre propagadas do TipoDia
       almocoLivre: tipoDia?.almoco_livre ?? false,
-      intervaloMinimo: 60, // CLT: 1 hora
+      intervaloMinimo: 60,
     };
 
-    // Determina o tipo de extra baseado na prioridade: Feriado > Domingo > Sábado > Folga > Útil
     let tipoExtra: 'UTIL' | 'SABADO' | 'DOMINGO' | 'FERIADO' | 'FOLGA' = 'UTIL';
     if (holiday) tipoExtra = 'FERIADO';
     else if (isDomingo) tipoExtra = 'DOMINGO';
@@ -276,9 +237,6 @@ const generateMonthlyScheduleRows = (
   });
 };
 
-/**
- * Gera linhas para horário SEMANAL ou CÍCLICO
- */
 const generateWeeklyScheduleRows = (
   employee: Employee,
   schedule: Schedule | undefined,
@@ -376,9 +334,6 @@ const generateWeeklyScheduleRows = (
 
 // ============= FUNÇÕES DE RESUMO =============
 
-/**
- * Gera resumo de horas extras detalhado por faixa
- */
 export const getExtrasBreakdown = (timecard: TimecardResult) => {
   let total50 = 0;
   let total70 = 0;
@@ -404,9 +359,6 @@ export const getExtrasBreakdown = (timecard: TimecardResult) => {
   };
 };
 
-/**
- * Agrupa linhas por tipo de dia para relatórios
- */
 export const groupByDayType = (timecard: TimecardResult) => {
   const groups: Record<string, TimecardDayRow[]> = {
     UTIL: [],
@@ -423,9 +375,6 @@ export const groupByDayType = (timecard: TimecardResult) => {
   return groups;
 };
 
-/**
- * Calcula totais por tipo de dia
- */
 export const getTotalsByDayType = (timecard: TimecardResult) => {
   const groups = groupByDayType(timecard);
   const result: Record<string, { normais: string; extras: string; faltas: string }> = {};

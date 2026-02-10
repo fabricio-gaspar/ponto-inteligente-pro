@@ -4,8 +4,8 @@ import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { MonitorSmartphone, Users, Clock, Calendar, BarChart3 } from 'lucide-react';
-import { seedDemoData, getEmployees, getPunches } from '@/services/databaseService';
-import { Punch } from '@/types';
+import { getEmployees, getPunches } from '@/services/databaseService';
+import { Employee, Punch } from '@/types';
 import {
   DashboardIndicators,
   AuditoriaIACard,
@@ -14,13 +14,17 @@ import {
 } from '@/components/dashboard';
 
 const Dashboard = () => {
-  const [employees, setEmployees] = useState<ReturnType<typeof getEmployees>>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
   const [punches, setPunches] = useState<Punch[]>([]);
 
   useEffect(() => {
-    seedDemoData();
-    setEmployees(getEmployees());
-    setPunches(getPunches());
+    const load = async () => {
+      const emps = await getEmployees();
+      const pnch = await getPunches();
+      setEmployees(emps);
+      setPunches(pnch);
+    };
+    load();
   }, []);
 
   const today = new Date().toISOString().split('T')[0];
@@ -71,7 +75,6 @@ const Dashboard = () => {
           </Link>
         </div>
 
-        {/* Grid 4 Indicadores */}
         <DashboardIndicators
           employeeCount={employees.filter((e) => e.ativo).length}
           todayPunchesCount={todayPunches.length}
@@ -79,14 +82,12 @@ const Dashboard = () => {
           onTimePercentage={92}
         />
 
-        {/* Bloco Auditoria IA */}
         <AuditoriaIACard
           employeeName="Todos os Funcionários"
           punches={todayPunches}
           anomalies={alertas.map((a) => `${a.funcionario}: ${a.descricao}`)}
         />
 
-        {/* Grid 2 colunas: Gráfico + Alertas */}
         <div className="grid gap-4 lg:grid-cols-2">
           <TendenciaBatidas data={tendenciaData} />
           <AlertasCriticos alertas={alertas} />
@@ -95,30 +96,10 @@ const Dashboard = () => {
         {/* Atalhos rápidos */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {[
-            {
-              title: 'Quiosque Facial',
-              desc: 'Registro de ponto com biometria',
-              icon: MonitorSmartphone,
-              href: '/kiosk',
-            },
-            {
-              title: 'Funcionários',
-              desc: 'Gerenciar cadastros',
-              icon: Users,
-              href: '/cadastros/funcionarios',
-            },
-            {
-              title: 'Cartão Ponto',
-              desc: 'Espelho de marcações',
-              icon: Calendar,
-              href: '/cartao-ponto',
-            },
-            {
-              title: 'Relatórios',
-              desc: 'Análises e exportações',
-              icon: BarChart3,
-              href: '/relatorios/espelho',
-            },
+            { title: 'Quiosque Facial', desc: 'Registro de ponto com biometria', icon: MonitorSmartphone, href: '/kiosk' },
+            { title: 'Funcionários', desc: 'Gerenciar cadastros', icon: Users, href: '/cadastros/funcionarios' },
+            { title: 'Cartão Ponto', desc: 'Espelho de marcações', icon: Calendar, href: '/cartao-ponto' },
+            { title: 'Relatórios', desc: 'Análises e exportações', icon: BarChart3, href: '/relatorios/espelho' },
           ].map((item) => (
             <Link key={item.href} to={item.href}>
               <Card className="hover:border-primary/50 transition-colors cursor-pointer h-full">

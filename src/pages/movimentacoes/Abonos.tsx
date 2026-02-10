@@ -4,167 +4,119 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Gift, Plus, Search, Pencil, Trash2 } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
 import { getEmployees } from '@/services/databaseService';
+import { Employee } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 
 interface Abono {
   id: string;
   funcionario_id: string;
   funcionario: string;
-  tipo: 'ABONO' | 'COMPENSACAO';
+  tipo: string;
   data: string;
   horas: string;
-  motivo: string;
+  motivo: string | null;
 }
-
-const STORAGE_KEY = 'pontoweb_abonos';
-
-const getAbonos = (): Abono[] => {
-  const data = localStorage.getItem(STORAGE_KEY);
-  return data ? JSON.parse(data) : [];
-};
-
-const saveAbonos = (abonos: Abono[]): void => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(abonos));
-};
 
 export default function Abonos() {
   const [abonos, setAbonos] = useState<Abono[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingAbono, setEditingAbono] = useState<Abono | null>(null);
   const { toast } = useToast();
 
-  const employees = getEmployees();
-
   const [formData, setFormData] = useState({
     funcionario_id: '',
-    tipo: 'ABONO' as 'ABONO' | 'COMPENSACAO',
+    tipo: 'ABONO',
     data: '',
     horas: '',
     motivo: '',
   });
 
   useEffect(() => {
-    loadAbonos();
+    loadData();
   }, []);
 
-  const loadAbonos = () => {
-    setAbonos(getAbonos());
+  const loadData = async () => {
+    const [emps, abonosRes] = await Promise.all([
+      getEmployees(),
+      supabase.from('abonos').select('*').order('created_at', { ascending: false }),
+    ]);
+    setEmployees(emps);
+    setAbonos((abonosRes.data || []) as Abono[]);
   };
 
   const resetForm = () => {
-    setFormData({
-      funcionario_id: '',
-      tipo: 'ABONO',
-      data: '',
-      horas: '',
-      motivo: '',
-    });
+    setFormData({ funcionario_id: '', tipo: 'ABONO', data: '', horas: '', motivo: '' });
     setEditingAbono(null);
   };
 
   const handleOpenDialog = (abono?: Abono) => {
     if (abono) {
       setEditingAbono(abono);
-      setFormData({
-        funcionario_id: abono.funcionario_id,
-        tipo: abono.tipo,
-        data: abono.data,
-        horas: abono.horas,
-        motivo: abono.motivo,
-      });
+      setFormData({ funcionario_id: abono.funcionario_id, tipo: abono.tipo, data: abono.data, horas: abono.horas, motivo: abono.motivo || '' });
     } else {
       resetForm();
     }
     setIsDialogOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!formData.funcionario_id || !formData.data || !formData.horas) {
-      toast({
-        title: 'Campos obrigatórios',
-        description: 'Preencha todos os campos obrigatórios.',
-        variant: 'destructive',
-      });
+      toast({ title: 'Campos obrigatórios', description: 'Preencha todos os campos obrigatórios.', variant: 'destructive' });
       return;
     }
-
     const funcionario = employees.find(e => e.id === formData.funcionario_id);
-    const allAbonos = getAbonos();
 
     if (editingAbono) {
-      const index = allAbonos.findIndex(a => a.id === editingAbono.id);
-      if (index >= 0) {
-        allAbonos[index] = {
-          ...editingAbono,
-          ...formData,
-          funcionario: funcionario?.nome || '',
-        };
-      }
-      toast({
-        title: 'Abono atualizado',
-        description: 'O abono foi atualizado com sucesso.',
-      });
-    } else {
-      const newAbono: Abono = {
-        id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        ...formData,
+      await supabase.from('abonos').update({
+        funcionario_id: formData.funcionario_id,
         funcionario: funcionario?.nome || '',
-      };
-      allAbonos.push(newAbono);
-      toast({
-        title: 'Abono registrado',
-        description: 'O abono foi registrado com sucesso.',
+        tipo: formData.tipo,
+        data: formData.data,
+        horas: formData.horas,
+        motivo: formData.motivo || null,
+      }).eq('id', editingAbono.id);
+      toast({ title: 'Abono atualizado', description: 'O abono foi atualizado com sucesso.' });
+    } else {
+      await supabase.from('abonos').insert({
+        funcionario_id: formData.funcionario_id,
+        funcionario: funcionario?.nome || '',
+        tipo: formData.tipo,
+        data: formData.data,
+        horas: formData.horas,
+        motivo: formData.motivo || null,
       });
+      toast({ title: 'Abono registrado', description: 'O abono foi registrado com sucesso.' });
     }
 
-    saveAbonos(allAbonos);
-    loadAbonos();
+    loadData();
     setIsDialogOpen(false);
     resetForm();
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (!window.confirm('Tem certeza que deseja excluir este abono?')) return;
-    
-    const allAbonos = getAbonos().filter(a => a.id !== id);
-    saveAbonos(allAbonos);
-    loadAbonos();
-    toast({
-      title: 'Abono excluído',
-      description: 'O abono foi excluído com sucesso.',
-    });
+    await supabase.from('abonos').delete().eq('id', id);
+    loadData();
+    toast({ title: 'Abono excluído', description: 'O abono foi excluído com sucesso.' });
   };
 
-  const filteredAbonos = abonos.filter((a) =>
-    a.funcionario.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredAbonos = abonos.filter((a) => a.funcionario.toLowerCase().includes(searchTerm.toLowerCase()));
 
   return (
     <AppLayout>
@@ -172,101 +124,41 @@ export default function Abonos() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground">Abonos e Compensações</h1>
-            <p className="text-muted-foreground">
-              Registre abonos de horas e compensações de banco
-            </p>
+            <p className="text-muted-foreground">Registre abonos de horas e compensações de banco</p>
           </div>
-          <Dialog open={isDialogOpen} onOpenChange={(open) => {
-            setIsDialogOpen(open);
-            if (!open) resetForm();
-          }}>
+          <Dialog open={isDialogOpen} onOpenChange={(open) => { setIsDialogOpen(open); if (!open) resetForm(); }}>
             <DialogTrigger asChild>
-              <Button onClick={() => handleOpenDialog()}>
-                <Plus className="w-4 h-4 mr-2" />
-                Novo Abono
-              </Button>
+              <Button onClick={() => handleOpenDialog()}><Plus className="w-4 h-4 mr-2" />Novo Abono</Button>
             </DialogTrigger>
             <DialogContent>
-              <DialogHeader>
-                <DialogTitle>
-                  {editingAbono ? 'Editar Abono/Compensação' : 'Registrar Abono/Compensação'}
-                </DialogTitle>
-              </DialogHeader>
+              <DialogHeader><DialogTitle>{editingAbono ? 'Editar Abono/Compensação' : 'Registrar Abono/Compensação'}</DialogTitle></DialogHeader>
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>Funcionário</Label>
-                  <Select
-                    value={formData.funcionario_id}
-                    onValueChange={(value) => setFormData({ ...formData, funcionario_id: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione o funcionário" />
-                    </SelectTrigger>
+                  <Select value={formData.funcionario_id} onValueChange={(value) => setFormData({ ...formData, funcionario_id: value })}>
+                    <SelectTrigger><SelectValue placeholder="Selecione o funcionário" /></SelectTrigger>
                     <SelectContent>
-                      {employees.filter(e => e.ativo).map((emp) => (
-                        <SelectItem key={emp.id} value={emp.id}>
-                          {emp.nome}
-                        </SelectItem>
-                      ))}
+                      {employees.filter(e => e.ativo).map((emp) => (<SelectItem key={emp.id} value={emp.id}>{emp.nome}</SelectItem>))}
                     </SelectContent>
                   </Select>
                 </div>
-
                 <div className="space-y-2">
                   <Label>Tipo</Label>
-                  <Select
-                    value={formData.tipo}
-                    onValueChange={(value: 'ABONO' | 'COMPENSACAO') => setFormData({ ...formData, tipo: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione o tipo" />
-                    </SelectTrigger>
+                  <Select value={formData.tipo} onValueChange={(value) => setFormData({ ...formData, tipo: value })}>
+                    <SelectTrigger><SelectValue placeholder="Selecione o tipo" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="ABONO">Abono de Horas</SelectItem>
                       <SelectItem value="COMPENSACAO">Compensação de Banco</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Data</Label>
-                    <Input
-                      type="date"
-                      value={formData.data}
-                      onChange={(e) => setFormData({ ...formData, data: e.target.value })}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Horas</Label>
-                    <Input
-                      type="time"
-                      value={formData.horas}
-                      onChange={(e) => setFormData({ ...formData, horas: e.target.value })}
-                    />
-                  </div>
+                  <div className="space-y-2"><Label>Data</Label><Input type="date" value={formData.data} onChange={(e) => setFormData({ ...formData, data: e.target.value })} /></div>
+                  <div className="space-y-2"><Label>Horas</Label><Input type="time" value={formData.horas} onChange={(e) => setFormData({ ...formData, horas: e.target.value })} /></div>
                 </div>
-
-                <div className="space-y-2">
-                  <Label>Motivo</Label>
-                  <Textarea
-                    placeholder="Descreva o motivo..."
-                    rows={3}
-                    value={formData.motivo}
-                    onChange={(e) => setFormData({ ...formData, motivo: e.target.value })}
-                  />
-                </div>
-
+                <div className="space-y-2"><Label>Motivo</Label><Textarea placeholder="Descreva o motivo..." rows={3} value={formData.motivo} onChange={(e) => setFormData({ ...formData, motivo: e.target.value })} /></div>
                 <div className="flex justify-end gap-2 pt-4">
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setIsDialogOpen(false);
-                      resetForm();
-                    }}
-                  >
-                    Cancelar
-                  </Button>
+                  <Button variant="outline" onClick={() => { setIsDialogOpen(false); resetForm(); }}>Cancelar</Button>
                   <Button onClick={handleSave}>Salvar</Button>
                 </div>
               </div>
@@ -278,12 +170,7 @@ export default function Abonos() {
           <CardHeader className="pb-3">
             <div className="relative max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar funcionário..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9"
-              />
+              <Input placeholder="Buscar funcionário..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9" />
             </div>
           </CardHeader>
           <CardContent>
@@ -300,51 +187,19 @@ export default function Abonos() {
               </TableHeader>
               <TableBody>
                 {filteredAbonos.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="text-center text-muted-foreground py-8"
-                    >
-                      <Gift className="w-12 h-12 mx-auto mb-2 opacity-20" />
-                      Nenhum abono encontrado
-                    </TableCell>
-                  </TableRow>
+                  <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8"><Gift className="w-12 h-12 mx-auto mb-2 opacity-20" />Nenhum abono encontrado</TableCell></TableRow>
                 ) : (
                   filteredAbonos.map((abono) => (
                     <TableRow key={abono.id}>
-                      <TableCell className="font-medium">
-                        {abono.funcionario}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            abono.tipo === 'ABONO' ? 'default' : 'secondary'
-                          }
-                        >
-                          {abono.tipo === 'ABONO' ? 'Abono' : 'Compensação'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {new Date(abono.data).toLocaleDateString('pt-BR')}
-                      </TableCell>
+                      <TableCell className="font-medium">{abono.funcionario}</TableCell>
+                      <TableCell><Badge variant={abono.tipo === 'ABONO' ? 'default' : 'secondary'}>{abono.tipo === 'ABONO' ? 'Abono' : 'Compensação'}</Badge></TableCell>
+                      <TableCell>{new Date(abono.data).toLocaleDateString('pt-BR')}</TableCell>
                       <TableCell>{abono.horas}</TableCell>
                       <TableCell>{abono.motivo}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleOpenDialog(abono)}
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDelete(abono.id)}
-                          >
-                            <Trash2 className="w-4 h-4 text-destructive" />
-                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(abono)}><Pencil className="w-4 h-4" /></Button>
+                          <Button variant="ghost" size="icon" onClick={() => handleDelete(abono.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button>
                         </div>
                       </TableCell>
                     </TableRow>
