@@ -1,73 +1,93 @@
 
-# Corrigir Espelho de Ponto para exibir Ferias/Justificativas
+# Reconhecimento Facial Local (Sem IA) -- Algoritmo de Comparacao por Pontos de Referencia
 
-## Problema
-A Adriana de Jesus tem ferias registradas para todo fevereiro/2026 na tabela `timecard_edits` (campo `justificativas`), porem o Espelho de Ponto ignora essas justificativas e exibe a escala normal (horarios ou "Folga").
+## Problema Atual
+A comparacao facial depende de uma Edge Function que chama a API do Gemini (IA). Isso causa:
+- Erros 400/500 frequentes por formatos de imagem invalidos
+- Custo de creditos de IA por cada batida
+- Dependencia de internet para funcionar
+- Latencia de 2-5 segundos por requisicao
 
-**Causa raiz:** O `timecardService.ts` processa apenas `manualEdits` e `flagOverrides` do `timecard_edits`, mas **nao processa `justificativas`**. Portanto os dados de ferias nunca chegam ao Espelho.
+## Solucao Proposta
+Criar um **algoritmo de comparacao facial 100% client-side** (roda no navegador) usando Canvas API pura, sem bibliotecas externas. O algoritmo extrai "fingerprints" visuais de ambas as imagens e as compara por similaridade.
 
-## Solucao
+## Tecnicas Combinadas (Multiplas Camadas de Verificacao)
 
-### 1. Atualizar `src/services/timecardService.ts`
-- Apos aplicar `manualEdits` e `flagOverrides`, processar tambem as `justificativas`
-- Para cada dia com justificativa:
-  - Adicionar campo `justificativa` (tipo e observacao) ao row
-  - Marcar `folga = true` para que faltas nao sejam contabilizadas
-  - Zerar os campos de horario (e1, s1, e2, s2, e3, s3) para que nao exiba horarios da escala
-- Expandir a interface `TimecardDayRow` com campo opcional `justificativa: { tipo: string; observacao?: string }`
+O algoritmo combina **5 tecnicas** para maximizar a precisao sem IA:
 
-### 2. Atualizar `src/pages/relatorios/Espelho.tsx`
-- Na renderizacao das celulas de horario (e1, s1, e2, s2, e3, s3):
-  - Se o dia tem `justificativa`, exibir o texto correspondente (ex: "Ferias") em vez de horario ou "Folga"
-  - Aplicar fundo especial (roxo para ferias, cinza para outros) na linha
-- Na coluna de Normais/Faltas: exibir vazio para dias com justificativa (nao contar como falta)
+### 1. Histograma de Cores (Estrutura Geral)
+- Converte a imagem para escala de cinza
+- Gera histograma de 64 bins de luminosidade
+- Compara distribuicao de tons entre as duas fotos
+- Detecta se as imagens tem composicao de cores semelhante
 
-### 3. Mapeamento de tipos de justificativa para label
-- FERIAS -> "Ferias"
-- ATESTADO -> "Atestado"
-- AFASTAMENTO -> "Afastado"
-- LICENCA -> "Licenca"
-- FOLGA -> "Folga"
+### 2. Perceptual Hash (pHash) -- Assinatura Visual
+- Redimensiona a imagem para 32x32 pixels
+- Aplica media de luminosidade como threshold
+- Gera um hash binario de 1024 bits
+- Compara via distancia de Hamming (quanto menor, mais parecido)
+- Muito resistente a mudancas de iluminacao e pequenas rotacoes
+
+### 3. Divisao em Zonas Faciais (Grid de Regioes)
+- Divide a imagem em grid 4x4 (16 zonas)
+- Calcula luminosidade media de cada zona
+- Cria um "mapa de intensidade" do rosto
+- Compara zonas correspondentes entre as imagens
+- Captura a geometria geral do rosto (testa mais clara, olhos mais escuros, etc.)
+
+### 4. Deteccao de Bordas (Contornos Faciais)
+- Aplica filtro Sobel simplificado para detectar bordas
+- Extrai contornos do rosto (queixo, sobrancelhas, nariz)
+- Compara densidade e distribuicao de bordas por zona
+- Identifica estrutura ossea e formato do rosto
+
+### 5. Verificacao de Proporcoes (Anti-Fraude Basica)
+- Verifica se a imagem tem proporcoes razoaveis de rosto (area central mais escura = olhos)
+- Checa se ha variacao suficiente (nao e uma foto toda preta/branca)
+- Valida que existe conteudo facial na imagem
+
+## Score Final
+Cada tecnica gera um score de 0.0 a 1.0. O score final e a media ponderada:
+
+```text
+Score = (Histograma x 0.15) + (pHash x 0.35) + (Zonas x 0.25) + (Bordas x 0.20) + (Proporcoes x 0.05)
+```
+
+- **Aprovado**: score >= 0.62 (threshold ajustavel)
+- **Rejeitado**: score < 0.62
+
+O pHash tem o maior peso por ser a tecnica mais confiavel para comparacao facial sem IA.
 
 ## Detalhes Tecnicos
 
-### Alteracao no `timecardService.ts` (linhas ~100-149)
-Adicionar bloco apos `flagOverrides`:
-```typescript
-if (timecardEdits.justificativas) {
-  timecardEdits.justificativas.forEach(just => {
-    const rowIdx = rows.findIndex(r => r.dateObj === just.dateObj);
-    if (rowIdx >= 0) {
-      rows[rowIdx] = {
-        ...rows[rowIdx],
-        justificativa: { tipo: just.tipo, observacao: just.observacao },
-        folga: true,
-        e1: '', s1: '', e2: '', s2: '', e3: '', s3: '',
-        normais: '', faltas: '', ex50: '', ex70: '', ex100: '',
-      };
-    }
-  });
-}
-```
+### Novo arquivo: `src/services/localFacialCompare.ts`
+- Funcao `compareImagesLocally(capturedBase64, registeredBase64): Promise<FacialValidationResult>`
+- Funcoes auxiliares: `imageToGrayscale`, `computeHistogram`, `computePHash`, `computeZoneMap`, `computeEdgeMap`, `hammingDistance`
+- Todas as operacoes usam Canvas API nativa do navegador
+- Nenhuma dependencia externa necessaria
 
-### Alteracao no `Espelho.tsx` (renderizacao da tabela)
-Na funcao `renderTimeCell`:
-```typescript
-const justificativa = row.justificativa;
-if (justificativa) {
-  const label = JUSTIFICATIVA_LABELS[justificativa.tipo] || justificativa.tipo;
-  return <span className="text-purple-700 font-medium">{label}</span>;
-}
-```
+### Arquivo modificado: `src/services/geminiService.ts`
+- `compareFaces` passa a chamar `compareImagesLocally` em vez da Edge Function
+- `analyzeFacialImage` passa a fazer validacao local basica (verifica variancia da imagem)
+- Funcoes de camera (`captureFrame`, `requestCameraPermission`, `checkCameraAvailability`) permanecem iguais
 
-Na linha da tabela, aplicar classe condicional para fundo roxo claro quando ha justificativa.
+### Arquivo: `src/components/kiosk/KioskMode.tsx`
+- Nenhuma alteracao necessaria -- a interface `FacialValidationResult` e mantida identica
+- O fluxo continua exatamente o mesmo (matricula -> camera -> captura -> resultado)
 
-### Interface expandida
-Adicionar ao `TimecardDayRow`:
-```typescript
-justificativa?: { tipo: string; observacao?: string };
-```
+### Vantagens
+- **Zero custo**: nao consome creditos de IA
+- **Offline**: funciona sem internet
+- **Rapido**: comparacao em menos de 500ms
+- **Sem erros de API**: elimina todos os erros 400/500 da Edge Function
+- **Privacidade**: imagens nunca saem do dispositivo
 
-## Arquivos a modificar
-- `src/services/timecardService.ts` - processar justificativas e expandir interface
-- `src/pages/relatorios/Espelho.tsx` - renderizar justificativas nas celulas
+### Limitacoes (Transparencia)
+- Menos preciso que IA em condicoes adversas (iluminacao muito diferente entre cadastro e captura)
+- Pode ser enganado por fotos impressas (sem liveness detection real)
+- Funciona melhor quando a foto de cadastro e a captura tem condicoes semelhantes
+- Threshold pode precisar de ajuste fino apos testes reais
+
+## Arquivos a criar/modificar
+1. **Criar** `src/services/localFacialCompare.ts` -- algoritmo completo de comparacao
+2. **Modificar** `src/services/geminiService.ts` -- redirecionar para comparacao local
