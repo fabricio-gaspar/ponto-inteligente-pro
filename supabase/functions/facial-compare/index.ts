@@ -131,7 +131,7 @@ Analyze:
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+        model: "google/gemini-2.5-flash",
         messages: [{ role: "user", content: userContent }],
         tools,
         tool_choice: toolChoice,
@@ -161,6 +161,16 @@ Analyze:
     }
 
     const data = await response.json();
+    
+    // Check for error in response body (gateway may return 200 with error payload)
+    if (data.error) {
+      console.error("AI gateway body error:", JSON.stringify(data));
+      return new Response(
+        JSON.stringify({ error: "Erro no serviço de IA: " + (data.error.message || "unknown") }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    
     const toolCall = data.choices?.[0]?.message?.tool_calls?.[0];
 
     if (!toolCall) {
