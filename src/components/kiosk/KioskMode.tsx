@@ -212,9 +212,15 @@ export function KioskMode() {
   const handleCapture = async () => {
     if (!videoRef.current || !state.employee) return;
     
-    setState(prev => ({ ...prev, step: 'PROCESSING' }));
-    
     const imageBase64 = captureFrame(videoRef.current);
+    if (!imageBase64) {
+      setState({ step: 'ERROR', employee: state.employee, errorMessage: 'Câmera não está pronta. Tente novamente.' });
+      BEEP_ERROR();
+      setTimeout(() => setState({ step: 'CAMERA', employee: state.employee }), 2000);
+      return;
+    }
+    
+    setState(prev => ({ ...prev, step: 'PROCESSING' }));
     const result = await compareFaces(imageBase64, state.employee.foto_base64);
     
     if (result.success) {

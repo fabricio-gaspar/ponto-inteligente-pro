@@ -159,6 +159,8 @@ export const requestCameraPermission = async (): Promise<MediaStream | null> => 
  * Captura frame do vídeo como base64
  */
 export const captureFrame = (video: HTMLVideoElement): string => {
+  if (!video.videoWidth || !video.videoHeight) return '';
+  
   const canvas = document.createElement('canvas');
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
