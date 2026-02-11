@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { BarChart3, Download, Users, Building2 } from 'lucide-react';
+import { BarChart3, Download, Users, Building2, Printer } from 'lucide-react';
 import { getEmployees, getCompanies, getDepartamentos } from '@/services/databaseService';
 import { generateTimecard, TimecardResult } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
@@ -117,7 +117,10 @@ export default function Resumo() {
             <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><BarChart3 className="w-6 h-6" />Resumo Mensal</h1>
             <p className="text-muted-foreground">Totais consolidados por funcionário e departamento</p>
           </div>
-          <Button variant="outline" onClick={handleExport}><Download className="w-4 h-4 mr-2" />Exportar Excel</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleExport}><Download className="w-4 h-4 mr-2" />Exportar Excel</Button>
+            <Button variant="outline" onClick={() => window.print()}><Printer className="w-4 h-4 mr-2" />Imprimir</Button>
+          </div>
         </div>
         
         <Separator className="print:hidden" />
