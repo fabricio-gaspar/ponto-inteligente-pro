@@ -19,6 +19,7 @@ import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
 import { FuncionarioInfoCard } from '@/components/ponto/FuncionarioInfoCard';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { useSystemConfig } from '@/hooks/useSystemConfig';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -83,6 +84,7 @@ export default function CartaoPonto() {
   const [periodoFim, setPeriodoFim] = useState('');
   const [periodoObs, setPeriodoObs] = useState('');
   const { toast } = useToast();
+  const { config: systemConfig } = useSystemConfig();
 
   const currentMonth = format(currentDate, 'yyyy-MM');
   const monthStart = startOfMonth(currentDate);
@@ -411,6 +413,28 @@ export default function CartaoPonto() {
             {selectedEmployee && (<FuncionarioInfoCard employee={selectedEmployee} schedule={schedule} companyName={getCompanyById(selectedEmployee.empresa_id)?.toString()}><Button variant="outline" size="sm" className="h-8 w-8 p-0 border-primary/30 hover:bg-primary/10" title="Ver informações do funcionário"><Users className="w-4 h-4 text-primary" /></Button></FuncionarioInfoCard>)}
           </div>
           <div className="flex items-center gap-1"><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToPreviousEmployee}><ChevronLeft className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToNextEmployee}><ChevronRight className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0"><Search className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0"><Grid3X3 className="w-4 h-4" /></Button><Button variant="default" size="sm" className="h-8 px-3 text-xs">Atualizar</Button></div>
+        </div>
+        {/* Print-only header with logo */}
+        <div className="hidden print:block px-4 py-3 border-b-2 border-black">
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-4">
+              {systemConfig.logo ? (
+                <img src={systemConfig.logo} alt="Logo" className="w-16 h-16 object-contain rounded border" />
+              ) : (
+                <div className="w-16 h-16 bg-muted flex items-center justify-center rounded border">
+                  <span className="text-xs text-muted-foreground font-bold">LOGO</span>
+                </div>
+              )}
+              <div>
+                <h1 className="text-xl font-bold uppercase tracking-wide">CARTÃO PONTO</h1>
+                <p className="text-sm text-muted-foreground">{selectedEmployee?.nome?.toUpperCase()}</p>
+              </div>
+            </div>
+            <div className="text-right text-xs">
+              <p className="font-semibold">Período: {format(dateFrom, 'dd/MM/yyyy')} até {format(dateTo, 'dd/MM/yyyy')}</p>
+              <p className="text-muted-foreground">Sistema de Ponto Eletrônico</p>
+            </div>
+          </div>
         </div>
         <div className="flex-1 overflow-auto">
           {gridRows.length === 0 ? (
