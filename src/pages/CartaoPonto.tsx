@@ -77,6 +77,11 @@ export default function CartaoPonto() {
   const [schedule, setSchedule] = useState<Schedule | undefined>(undefined);
   const [escalaMensal, setEscalaMensal] = useState<EscalaMensal | undefined>(undefined);
   const [allMonthlyTiposDia, setAllMonthlyTiposDia] = useState<TipoDia[]>([]);
+  const [periodoDialogOpen, setPeriodoDialogOpen] = useState(false);
+  const [periodoTipo, setPeriodoTipo] = useState<JustificativaTipo>('FERIAS');
+  const [periodoInicio, setPeriodoInicio] = useState('');
+  const [periodoFim, setPeriodoFim] = useState('');
+  const [periodoObs, setPeriodoObs] = useState('');
   const { toast } = useToast();
 
   const currentMonth = format(currentDate, 'yyyy-MM');
@@ -334,6 +339,38 @@ export default function CartaoPonto() {
     toast({ title: 'Justificativa removida', description: `Justificativa removida do dia ${format(parseISO(dateObj), 'dd/MM/yyyy')}.` });
   };
 
+  const addJustificativaPeriodo = () => {
+    if (!periodoInicio || !periodoFim) {
+      toast({ title: 'Erro', description: 'Informe as datas de início e fim.', variant: 'destructive' });
+      return;
+    }
+    const start = parseISO(periodoInicio);
+    const end = parseISO(periodoFim);
+    if (end < start) {
+      toast({ title: 'Erro', description: 'A data fim deve ser maior ou igual à data início.', variant: 'destructive' });
+      return;
+    }
+    const days = eachDayOfInterval({ start, end });
+    setJustificativas(prev => {
+      const datesSet = new Set(days.map(d => format(d, 'yyyy-MM-dd')));
+      const filtered = prev.filter(j => !datesSet.has(j.dateObj));
+      const newJusts: Justificativa[] = days.map(d => ({
+        dateObj: format(d, 'yyyy-MM-dd'),
+        tipo: periodoTipo,
+        observacao: periodoObs || undefined,
+      }));
+      return [...filtered, ...newJusts];
+    });
+    toast({
+      title: 'Período registrado',
+      description: `${JUSTIFICATIVAS_CONFIG[periodoTipo].label} aplicada de ${format(start, 'dd/MM/yyyy')} a ${format(end, 'dd/MM/yyyy')} (${days.length} dias).`,
+    });
+    setPeriodoDialogOpen(false);
+    setPeriodoInicio('');
+    setPeriodoFim('');
+    setPeriodoObs('');
+  };
+
   const getJustificativa = useCallback((dateObj: string) => justificativas.find(j => j.dateObj === dateObj), [justificativas]);
   const getFlagValue = useCallback((dateObj: string, field: FlagField, defaultValue: boolean) => {
     const override = flagOverrides.find(o => o.dateObj === dateObj && o.field === field);
@@ -352,7 +389,12 @@ export default function CartaoPonto() {
       <div className="h-full flex flex-col bg-white">
         <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50">
           <div className="flex items-center gap-2"><Grid3X3 className="w-5 h-5 text-slate-600" /><h1 className="text-sm font-bold text-slate-700 uppercase tracking-wide">Cartão Ponto</h1></div>
-          <div className="flex items-center gap-1"><Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3" onClick={handleSave} title="Salvar alterações"><Save className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 px-3"><Settings className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 px-3"><Filter className="w-4 h-4" /></Button></div>
+          <div className="flex items-center gap-1">
+            <Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3" onClick={handleSave} title="Salvar alterações"><Save className="w-4 h-4" /></Button>
+            <Button variant="outline" size="sm" className="h-8 px-3 gap-1 text-purple-700 border-purple-300 hover:bg-purple-50" onClick={() => { setPeriodoTipo('FERIAS'); setPeriodoInicio(format(monthStart, 'yyyy-MM-dd')); setPeriodoFim(format(monthEnd, 'yyyy-MM-dd')); setPeriodoDialogOpen(true); }} title="Registrar Férias/Afastamento em lote"><Plane className="w-4 h-4" /><span className="text-xs hidden sm:inline">Férias/Afast.</span></Button>
+            <Button variant="outline" size="sm" className="h-8 px-3"><Settings className="w-4 h-4" /></Button>
+            <Button variant="outline" size="sm" className="h-8 px-3"><Filter className="w-4 h-4" /></Button>
+          </div>
         </div>
         <div className="flex items-center gap-4 px-4 py-3 border-b border-slate-200 bg-white">
           <div className="flex items-center gap-2">
@@ -429,6 +471,18 @@ export default function CartaoPonto() {
                       {timeFields.map((field) => {
                         const val = getTimeValue(row.dateObj, field, row[field]);
                         const edited = isManuallyEdited(row.dateObj, field);
+
+                        // Se tem justificativa (Férias, Atestado, etc.), mostrar label colorido
+                        if (justificativa && !val) {
+                          const cfg = JUSTIFICATIVAS_CONFIG[justificativa.tipo];
+                          return (
+                            <td key={field} className="px-0.5 py-0.5 text-center border-r border-slate-200">
+                              <span className={cn('block w-full px-1 py-0.5 rounded text-[10px] font-bold border', cfg.color)}>
+                                {cfg.label}
+                              </span>
+                            </td>
+                          );
+                        }
                         
                         // Se é folga (da escala) e não tem batida registrada, mostrar "Folga" com fundo colorido
                         if (isFolgaRow && !val) {
@@ -543,6 +597,54 @@ export default function CartaoPonto() {
       </div>
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent><DialogHeader><DialogTitle>Editar Horário</DialogTitle></DialogHeader><div className="py-4"><Input value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="HH:MM" className="text-center text-lg" autoFocus /></div><DialogFooter><Button variant="outline" onClick={() => setEditDialogOpen(false)}>Cancelar</Button><Button onClick={saveManualEdit}>Salvar</Button></DialogFooter></DialogContent>
+      </Dialog>
+      <Dialog open={periodoDialogOpen} onOpenChange={setPeriodoDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plane className="w-5 h-5 text-purple-600" />
+              Registrar Férias / Afastamento
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Tipo</label>
+              <Select value={periodoTipo} onValueChange={(v) => setPeriodoTipo(v as JustificativaTipo)}>
+                <SelectTrigger className="h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(JUSTIFICATIVAS_CONFIG) as JustificativaTipo[]).map(tipo => (
+                    <SelectItem key={tipo} value={tipo}>
+                      {JUSTIFICATIVAS_CONFIG[tipo].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">Data Início</label>
+                <Input type="date" value={periodoInicio} onChange={(e) => setPeriodoInicio(e.target.value)} className="h-9" />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">Data Fim</label>
+                <Input type="date" value={periodoFim} onChange={(e) => setPeriodoFim(e.target.value)} className="h-9" />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Observação (opcional)</label>
+              <Input value={periodoObs} onChange={(e) => setPeriodoObs(e.target.value)} placeholder="Ex: Férias coletivas" className="h-9" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPeriodoDialogOpen(false)}>Cancelar</Button>
+            <Button onClick={addJustificativaPeriodo} className="gap-1 bg-purple-600 hover:bg-purple-700">
+              <Plane className="w-4 h-4" />
+              Aplicar Período
+            </Button>
+          </DialogFooter>
+        </DialogContent>
       </Dialog>
     </AppLayout>
   );
