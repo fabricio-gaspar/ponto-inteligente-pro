@@ -429,6 +429,24 @@ export default function CartaoPonto() {
                       {timeFields.map((field) => {
                         const val = getTimeValue(row.dateObj, field, row[field]);
                         const edited = isManuallyEdited(row.dateObj, field);
+                        
+                        // Se é folga (da escala) e não tem batida registrada, mostrar "Folga" com fundo colorido
+                        if (isFolgaRow && !val) {
+                          return (
+                            <td key={field} className="px-0.5 py-0.5 text-center border-r border-slate-200">
+                              <span
+                                className="block w-full px-1 py-0.5 rounded text-[10px] font-bold"
+                                style={{
+                                  backgroundColor: row.tipoDiaCor || '#EF5350',
+                                  color: row.tipoDiaCor ? (isLightColor(row.tipoDiaCor) ? '#1e293b' : '#ffffff') : '#ffffff',
+                                }}
+                              >
+                                Folga
+                              </span>
+                            </td>
+                          );
+                        }
+
                         return (
                           <td key={field} className="px-0.5 py-0.5 text-center border-r border-slate-200">
                             <ContextMenu>
