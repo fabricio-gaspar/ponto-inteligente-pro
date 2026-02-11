@@ -1,85 +1,109 @@
 
-## Construir a Tabela Completa do Cartao Ponto (Clone Secullum)
+## Corrigir Cartao Ponto - Folgas da Escala Mensal nao Aparecem
 
-### Situacao Atual
+### Causa Raiz
 
-O arquivo `CartaoPonto.tsx` possui toda a logica de negocios (calculo de horas, edicoes manuais, flags, justificativas), mas a tabela **nao esta renderizada**. No lugar, ha apenas um texto placeholder: "Tabela de cartao ponto carregada com X dias."
+O problema tem duas causas:
 
-### O que sera construido
+**1. Tipos de Dia salvos no schedule errado**
 
-Uma tabela de alta densidade fiel ao screenshot do Secullum, com todas as colunas e funcionalidades interativas.
+A Escala Mensal permite selecionar diferentes schedules por empresa. Os tipos de dia (FOLGA, DIA TRABALHADO) foram criados no schedule `998fead5`, mas o funcionario Fabricio Gaspar esta vinculado ao schedule `a2a7422e`. A escala mensal dele (`escalas_mensais`) aponta para `a2a7422e`, cujo `config.tipos_dia` esta **vazio** (`[]`).
 
-### Colunas da Tabela (conforme imagem)
+Quando o Cartao Ponto tenta resolver o tipo de cada dia, faz:
+```
+tipoDia = monthlyConfig.tipos_dia.find(t => t.id === tipoId)
+```
+Como `tipos_dia` esta vazio, `tipoDia` e sempre `undefined`, e `isFolga` e sempre `false`.
 
-| Coluna | Tipo | Funcionalidade |
-|--------|------|---------------|
-| Data | Texto | DD/MM/YYYY - DDD (Domingos em vermelho) |
-| Entrada 1 | Horario editavel | Click abre dialog de edicao, checkbox ao lado |
-| Saida 1 | Horario editavel | Idem |
-| Entrada 2 | Horario editavel | Idem |
-| Saida 2 | Horario editavel | Idem |
-| Entrada 3 | Horario editavel | Idem |
-| Saida 3 | Horario editavel | Idem |
-| Ajuste | Texto | Mostra ajustes manuais |
-| Abono 2 | Texto | Campo de abono |
-| Abono 3 | Texto | Campo de abono |
-| Abono 4 | Texto | Campo de abono |
-| Observacoes | Texto | Notas do dia |
-| Almoco Livre | Checkbox | Flag dinamica com override |
-| Compensado | Checkbox | Flag dinamica com override |
-| Neutro | Checkbox | Flag dinamica com override |
-| Folga | Checkbox | Flag dinamica com override |
-| Refeicao | Checkbox | Flag dinamica com override |
+**2. O tipo "FOLGA" esta com `is_folga: false`**
 
-### Regras Visuais (conforme imagem)
+O tipo de dia "FOLGA" (id: `tipo-1770762648953-aibgya3ta`) no banco esta com `is_folga: false`. Mesmo que a busca funcionasse, a folga nao seria marcada.
 
-- **Domingos**: texto da data em vermelho (ex: "01/02/2026 - Dom" em vermelho)
-- **Sabados**: texto normal, fundo levemente diferente
-- **Dias uteis**: fundo branco
-- **Horarios editados manualmente**: indicador visual (fundo amarelo claro)
-- **Checkboxes de flags**: checked em azul (conforme imagem), interativos
+### Solucao
 
-### Funcionalidades Interativas
+#### Arquivo 1: `src/pages/CartaoPonto.tsx`
 
-1. **Click em celula de horario**: abre dialog de edicao (ja implementado no codigo)
-2. **Checkbox ao lado do horario**: seleciona o ponto para acoes em lote
-3. **Checkboxes de flags**: toggle direto que persiste via `setFlagOverride`
-4. **Menu de contexto (right-click)**: editar, excluir horario, adicionar justificativa
-5. **Botao Salvar**: persiste todas as alteracoes no banco
+Na logica `gridRows` (linha 138), ao resolver o `tipoDia`, buscar tambem nos tipos de dia de **todos os schedules MENSAL da mesma empresa** do funcionario, nao apenas no schedule atribuido ao funcionario.
 
-### Arquivo a Modificar
+Mudancas:
+- No `loadData` (useEffect), carregar todos os schedules MENSAL da empresa do funcionario
+- Armazenar num novo estado `allMonthlyTiposDia` 
+- No `gridRows`, usar fallback: `monthlyConfig.tipos_dia.find(t => t.id === tipoId) || allMonthlyTiposDia.find(t => t.id === tipoId)`
 
-**1 arquivo**: `src/pages/CartaoPonto.tsx`
+#### Arquivo 2: `src/services/timecardService.ts`
+
+Aplicar a mesma correcao na funcao `generateMonthlyScheduleRows` (linha 190):
+- Receber ou buscar todos os schedules MENSAL da empresa
+- Usar fallback ao resolver `tipoDia`
+
+#### Correcao de dados (unica vez)
+
+Executar SQL para corrigir os dois problemas no banco:
+
+1. **Copiar os tipos de dia** do schedule `998fead5` para o schedule `a2a7422e` (o que o funcionario realmente usa)
+2. **Corrigir `is_folga`** do tipo "FOLGA" para `true`
 
 ### Secao Tecnica
 
-Substituir o placeholder (linhas 347-350) pela tabela completa:
+**CartaoPonto.tsx - Novo estado e carregamento:**
+```typescript
+const [allMonthlyTiposDia, setAllMonthlyTiposDia] = useState<TipoDia[]>([]);
 
-```text
-<table> com:
-  - <thead> fixo (sticky) com nomes das colunas
-  - <tbody> iterando gridRows
-    - Cada linha renderiza:
-      - Data formatada DD/MM/YYYY - DDD
-      - 6 celulas de horario (e1, s1, e2, s2, e3, s3)
-        - Valor via getTimeValue() para aplicar edits manuais
-        - Checkbox ao lado de cada horario
-        - onClick -> openEditDialog()
-        - ContextMenu com opcoes Editar/Excluir
-      - Colunas Ajuste, Abono 2-4, Observacoes (vazias por agora)
-      - 5 checkboxes de flags usando getFlagValue/setFlagOverride
+// No loadData:
+if (sch && isScheduleMonthlyConfig(sch.config)) {
+  // Buscar todos schedules MENSAL da empresa para fallback de tipos
+  const allSchedules = await getSchedulesByCompany(emp.empresa_id);
+  const allTipos: TipoDia[] = [];
+  allSchedules.filter(s => s.tipo === 'MENSAL').forEach(s => {
+    if (isScheduleMonthlyConfig(s.config)) {
+      s.config.tipos_dia.forEach(t => {
+        if (!allTipos.find(x => x.id === t.id)) allTipos.push(t);
+      });
+    }
+  });
+  setAllMonthlyTiposDia(allTipos);
+}
 ```
 
-A logica de dados ja existe no componente:
-- `gridRows` contem todos os dias calculados
-- `getTimeValue()` aplica edicoes manuais sobre batidas originais
-- `isManuallyEdited()` detecta celulas editadas
-- `getFlagValue()` / `setFlagOverride()` gerenciam flags com overrides
-- `openEditDialog()` / `saveManualEdit()` gerenciam edicao inline
-- `handleSave()` persiste tudo no banco via `saveTimecardEdits()`
+**CartaoPonto.tsx - Resolver tipoDia com fallback (linha 138):**
+```typescript
+const tipoDia = monthlyConfig.tipos_dia?.find(t => t.id === tipoId) 
+  || allMonthlyTiposDia.find(t => t.id === tipoId);
+```
 
-Estilos das linhas:
-- Domingo (dayOfWeek === 0): `text-red-500` na data
-- Sabado (dayOfWeek === 6): fundo `bg-slate-50`
-- Feriado: fundo `bg-red-50`
-- Dia normal: fundo `bg-white`
+**timecardService.ts - Mesma logica de fallback:**
+```typescript
+// Buscar todos schedules MENSAL da empresa
+const allSchedules = await getSchedulesByCompany(employee.empresa_id);
+const allTipos: TipoDia[] = [];
+allSchedules.filter(s => s.tipo === 'MENSAL').forEach(s => {
+  if (isScheduleMonthlyConfig(s.config)) {
+    s.config.tipos_dia.forEach(t => {
+      if (!allTipos.find(x => x.id === t.id)) allTipos.push(t);
+    });
+  }
+});
+
+// Na resolucao:
+const tipoDia = monthlyConfig.tipos_dia?.find(t => t.id === tipoId) 
+  || allTipos.find(t => t.id === tipoId);
+```
+
+**databaseService.ts - Nova funcao:**
+```typescript
+export const getSchedulesByCompany = async (empresaId: string): Promise<Schedule[]> => {
+  const { data } = await supabase.from('schedules').select('*').eq('empresa_id', empresaId);
+  return (data || []) as Schedule[];
+};
+```
+
+**Migracao SQL para corrigir dados existentes:**
+- Copiar `tipos_dia` do schedule `998fead5` para o `a2a7422e`
+- Atualizar `is_folga: true` no tipo FOLGA
+
+### Resultado Esperado
+
+Apos a correcao, o Cartao Ponto do Fabricio Gaspar mostrara:
+- Dias marcados como "D.F" (FOLGA) com checkbox Folga marcado e fundo diferenciado
+- Dias marcados como "DIA" (DIA TRABALHADO) como dias uteis normais
+- As flags (Almoco Livre, Compensado, Neutro, Folga, Refeicao) refletindo a configuracao de cada tipo de dia
