@@ -24,6 +24,7 @@ import Espelho from "./pages/relatorios/Espelho";
 import Resumo from "./pages/relatorios/Resumo";
 import Extras from "./pages/relatorios/Extras";
 import Auditoria from "./pages/relatorios/Auditoria";
+import ResumoEscritorio from "./pages/relatorios/ResumoEscritorio";
 import ExtrasConfig from "./pages/config/ExtrasConfig";
 import RepConfig from "./pages/config/RepConfig";
 import Integracoes from "./pages/config/Integracoes";
@@ -62,6 +63,7 @@ const App = () => (
           <Route path="/relatorios/resumo" element={<Resumo />} />
           <Route path="/relatorios/extras" element={<Extras />} />
           <Route path="/relatorios/auditoria" element={<Auditoria />} />
+          <Route path="/relatorios/resumo-escritorio" element={<ResumoEscritorio />} />
           <Route path="/config/extras" element={<ExtrasConfig />} />
           <Route path="/config/rep" element={<RepConfig />} />
           <Route path="/config/integracoes" element={<Integracoes />} />
