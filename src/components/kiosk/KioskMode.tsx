@@ -5,7 +5,8 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { Employee, KioskState, Punch } from '@/types';
 import { supabase } from '@/integrations/supabase/client';
-import { compareFaces, captureFrame, requestCameraPermission } from '@/services/geminiService';
+import { captureFrame, requestCameraPermission } from '@/services/geminiService';
+import { compareImagesLocally } from '@/services/localFacialCompare';
 import { getSyncStatus, savePunch as saveOfflinePunch, cacheEmployee } from '@/services/offlineStorage';
 import { generatePunchHash } from '@/services/calculationEngine';
 import { startSyncLoop, stopSyncLoop, cacheAllEmployees } from '@/services/syncService';
@@ -28,6 +29,56 @@ const BEEP_ERROR = () => {
   osc.start();
   setTimeout(() => osc.stop(), 300);
 };
+
+// Cache of employees with facial enabled
+let facialEmployeesCache: Employee[] | null = null;
+let facialCacheTimestamp = 0;
+const CACHE_TTL = 60000; // 1 minute
+
+async function fetchFacialEmployees(): Promise<Employee[]> {
+  const now = Date.now();
+  if (facialEmployeesCache && (now - facialCacheTimestamp) < CACHE_TTL) {
+    return facialEmployeesCache;
+  }
+  try {
+    const { data, error } = await supabase
+      .from('employees')
+      .select('*')
+      .eq('facial_enabled', true)
+      .eq('ativo', true)
+      .not('foto_base64', 'is', null);
+    if (error) throw error;
+    facialEmployeesCache = (data || []) as unknown as Employee[];
+    facialCacheTimestamp = now;
+    return facialEmployeesCache;
+  } catch (err) {
+    console.error('Failed to fetch facial employees:', err);
+    return facialEmployeesCache || [];
+  }
+}
+
+async function identifyByFace(imageBase64: string): Promise<{ employee: Employee; score: number } | null> {
+  const employees = await fetchFacialEmployees();
+  if (employees.length === 0) return null;
+
+  let bestMatch: { employee: Employee; score: number } | null = null;
+
+  for (const emp of employees) {
+    if (!emp.foto_base64) continue;
+    try {
+      const result = await compareImagesLocally(imageBase64, emp.foto_base64);
+      if (result.success && result.match_score !== undefined) {
+        if (!bestMatch || result.match_score > bestMatch.score) {
+          bestMatch = { employee: emp, score: result.match_score };
+        }
+      }
+    } catch (err) {
+      console.error(`[IdentifyByFace] Error comparing with ${emp.nome}:`, err);
+    }
+  }
+
+  return bestMatch;
+}
 
 async function fetchEmployeeByMatricula(matricula: string): Promise<Employee | null> {
   try {
@@ -89,7 +140,7 @@ async function createPunchRecord(data: {
 
 export function KioskMode() {
   const [state, setState] = useState<KioskState>({ step: 'IDENTIFY' });
-  const [matricula, setMatricula] = useState('');
+  const [fallbackMatricula, setFallbackMatricula] = useState('');
   const [currentTime, setCurrentTime] = useState(new Date());
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [todayPunches, setTodayPunches] = useState<Punch[]>([]);
@@ -100,6 +151,7 @@ export function KioskMode() {
   const [pin, setPin] = useState('');
   const [showHistory, setShowHistory] = useState(false);
   const [autoCapCountdown, setAutoCapCountdown] = useState<number | null>(null);
+  const [identifyingStatus, setIdentifyingStatus] = useState('');
   const videoRef = useRef<HTMLVideoElement>(null);
   const autoCapTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -112,6 +164,7 @@ export function KioskMode() {
   // Sync loop + cache employees on mount
   useEffect(() => {
     cacheAllEmployees();
+    fetchFacialEmployees(); // pre-cache facial employees
     startSyncLoop((count) => { console.log(`Synced ${count} punches`); });
     return () => stopSyncLoop();
   }, []);
@@ -173,7 +226,6 @@ export function KioskMode() {
           clearInterval(autoCapTimerRef.current!);
           autoCapTimerRef.current = null;
           setAutoCapCountdown(null);
-          // Trigger capture
           handleCapture();
         } else {
           setAutoCapCountdown(count);
@@ -198,35 +250,40 @@ export function KioskMode() {
     if (stream) { stream.getTracks().forEach(t => t.stop()); setStream(null); }
   }, [stream]);
 
+  // New: "Identificar" opens camera directly (no matricula)
   const handleIdentify = async () => {
-    if (!matricula.trim()) return;
-    setState({ step: 'PROCESSING' });
-    const employee = await fetchEmployeeByMatricula(matricula.trim());
-    if (!employee) { setState({ step: 'ERROR', errorMessage: 'Funcionário não encontrado' }); BEEP_ERROR(); setTimeout(() => setState({ step: 'IDENTIFY' }), 3000); return; }
-    if (!employee.ativo) { setState({ step: 'ERROR', errorMessage: 'Funcionário inativo' }); BEEP_ERROR(); setTimeout(() => setState({ step: 'IDENTIFY' }), 3000); return; }
-    const punches = await fetchTodayPunches(employee.id);
-    setTodayPunches(punches);
-    setState({ step: 'CAMERA', employee });
-    setMatricula('');
+    setState({ step: 'CAMERA' });
     await startCamera();
   };
 
+  // After capture, compare with ALL facial employees
   const handleCapture = async () => {
-    if (!videoRef.current || !state.employee) return;
-    // Cancel auto-cap timer if running
+    if (!videoRef.current) return;
     if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
     setAutoCapCountdown(null);
 
     const imageBase64 = captureFrame(videoRef.current);
-    if (!imageBase64) { setState({ step: 'ERROR', employee: state.employee, errorMessage: 'Câmera não está pronta.' }); BEEP_ERROR(); setTimeout(() => setState({ step: 'CAMERA', employee: state.employee }), 2000); return; }
-    setState(prev => ({ ...prev, step: 'PROCESSING' }));
-    const result = await compareFaces(imageBase64, state.employee.foto_base64);
-    if (result.success) {
-      await registerPunch(state.employee, imageBase64);
+    if (!imageBase64) {
+      setState({ step: 'ERROR', errorMessage: 'Câmera não está pronta.' });
+      BEEP_ERROR();
+      setTimeout(() => { setState({ step: 'CAMERA' }); }, 2000);
+      return;
+    }
+
+    setState({ step: 'PROCESSING' });
+    setIdentifyingStatus('Comparando biometria facial...');
+
+    const match = await identifyByFace(imageBase64);
+
+    if (match) {
+      const punches = await fetchTodayPunches(match.employee.id);
+      setTodayPunches(punches);
+      await registerPunch(match.employee, imageBase64);
     } else {
       BEEP_ERROR();
-      setState({ step: 'ERROR', employee: state.employee, errorMessage: result.message });
-      setTimeout(() => setState({ step: 'CAMERA', employee: state.employee }), 3000);
+      stopCamera();
+      setState({ step: 'ERROR', errorMessage: 'Não foi possível identificar o funcionário pela biometria facial.' });
+      setFallbackMatricula('');
     }
   };
 
@@ -246,18 +303,30 @@ export function KioskMode() {
     setTimeout(() => { setState({ step: 'IDENTIFY' }); setTodayPunches([]); setLastNsr(null); }, 5000);
   };
 
-  const handleFallbackPunch = async () => {
-    if (!state.employee) return;
-    if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
-    setAutoCapCountdown(null);
-    setState(prev => ({ ...prev, step: 'PROCESSING' }));
-    stopCamera();
-    await registerPunch(state.employee);
+  // Fallback: register by matricula (no photo)
+  const handleFallbackByMatricula = async () => {
+    if (!fallbackMatricula.trim()) return;
+    setState({ step: 'PROCESSING' });
+    setIdentifyingStatus('Buscando funcionário...');
+    const employee = await fetchEmployeeByMatricula(fallbackMatricula.trim());
+    if (!employee) {
+      setState({ step: 'ERROR', errorMessage: 'Funcionário não encontrado.' });
+      BEEP_ERROR();
+      return;
+    }
+    if (!employee.ativo) {
+      setState({ step: 'ERROR', errorMessage: 'Funcionário inativo.' });
+      BEEP_ERROR();
+      return;
+    }
+    const punches = await fetchTodayPunches(employee.id);
+    setTodayPunches(punches);
+    await registerPunch(employee);
   };
 
   const handleCancel = () => {
     if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
-    stopCamera(); setState({ step: 'IDENTIFY' }); setMatricula(''); setTodayPunches([]);
+    stopCamera(); setState({ step: 'IDENTIFY' }); setTodayPunches([]);
   };
 
   const handlePinExit = () => {
@@ -320,17 +389,18 @@ export function KioskMode() {
             <div className="text-center">
               <Fingerprint className="w-16 h-16 mx-auto text-primary mb-4" />
               <h2 className="text-2xl font-semibold text-white">Registrar Ponto</h2>
-              <p className="text-white/60 mt-1">Digite sua matrícula para continuar</p>
+              <p className="text-white/60 mt-1">Clique para identificação facial</p>
             </div>
-            <Input type="text" placeholder="Matrícula" value={matricula} onChange={(e) => setMatricula(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleIdentify()} className="text-center text-2xl h-14 bg-white/10 border-white/20 text-white placeholder:text-white/40" autoFocus />
-            <Button onClick={handleIdentify} className="w-full h-14 text-lg" size="lg"><User className="mr-2 h-5 w-5" /> Identificar</Button>
+            <Button onClick={handleIdentify} className="w-full h-14 text-lg" size="lg">
+              <Camera className="mr-2 h-5 w-5" /> Identificar
+            </Button>
           </div>
         )}
 
         {state.step === 'CAMERA' && (
           <div className="space-y-6">
             <div className="text-center">
-              <h2 className="text-xl font-semibold text-white">{state.employee?.nome}</h2>
+              <h2 className="text-xl font-semibold text-white">Identificação Facial</h2>
               <p className="text-white/60">
                 {autoCapCountdown !== null 
                   ? <span className="text-primary font-bold">Capturando em {autoCapCountdown}...</span>
@@ -353,11 +423,8 @@ export function KioskMode() {
             </div>
             <div className="flex gap-3">
               <Button variant="outline" onClick={handleCancel} className="flex-1 h-12 border-white/20 text-white hover:bg-white/10">Cancelar</Button>
-              <Button onClick={handleCapture} className="flex-1 h-12"><Camera className="mr-2 h-5 w-5" /> Bater Ponto</Button>
+              <Button onClick={handleCapture} className="flex-1 h-12"><Camera className="mr-2 h-5 w-5" /> Capturar</Button>
             </div>
-            <button onClick={handleFallbackPunch} className="w-full text-center text-xs text-white/40 hover:text-white/60 transition-colors flex items-center justify-center gap-1">
-              <Keyboard className="w-3 h-3" /> Registrar por Matrícula (sem foto)
-            </button>
           </div>
         )}
 
@@ -365,7 +432,7 @@ export function KioskMode() {
           <div className="text-center space-y-4 py-8">
             <Loader2 className="w-16 h-16 mx-auto text-primary animate-spin" />
             <h2 className="text-xl font-semibold text-white">Processando...</h2>
-            <p className="text-white/60">Validando biometria facial</p>
+            <p className="text-white/60">{identifyingStatus || 'Validando biometria facial'}</p>
           </div>
         )}
 
@@ -396,13 +463,31 @@ export function KioskMode() {
         {state.step === 'ERROR' && (
           <div className="text-center space-y-4 py-4">
             <XCircle className="w-20 h-20 mx-auto text-destructive" />
-            <h2 className="text-2xl font-bold text-white">Erro</h2>
+            <h2 className="text-2xl font-bold text-white">Erro na Identificação</h2>
             <p className="text-white/80">{state.errorMessage}</p>
-            {state.employee && (
-              <button onClick={handleFallbackPunch} className="text-xs text-white/40 hover:text-white/60 transition-colors flex items-center justify-center gap-1 mx-auto mt-2">
-                <Keyboard className="w-3 h-3" /> Registrar por Matrícula (sem foto)
-              </button>
-            )}
+
+            {/* Fallback: matricula input */}
+            <div className="mt-6 space-y-3 pt-4 border-t border-white/10">
+              <p className="text-sm text-white/50">Registrar por matrícula:</p>
+              <div className="flex gap-2">
+                <Input
+                  type="text"
+                  placeholder="Matrícula"
+                  value={fallbackMatricula}
+                  onChange={e => setFallbackMatricula(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && handleFallbackByMatricula()}
+                  className="text-center text-lg h-12 bg-white/10 border-white/20 text-white placeholder:text-white/40"
+                  autoFocus
+                />
+                <Button onClick={handleFallbackByMatricula} className="h-12 px-6">
+                  <User className="mr-2 h-4 w-4" /> Registrar
+                </Button>
+              </div>
+            </div>
+
+            <Button variant="outline" onClick={() => setState({ step: 'IDENTIFY' })} className="w-full mt-2 border-white/20 text-white hover:bg-white/10">
+              Tentar Novamente
+            </Button>
           </div>
         )}
       </div>
