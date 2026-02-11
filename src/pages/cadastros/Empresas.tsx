@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Building2, Plus, Search, Pencil, Trash2, Loader2 } from 'lucide-react';
+import { Separator } from '@/components/ui/separator';
 import { getCompanies, deleteCompany, getEmployees } from '@/services/databaseService';
 import { Company } from '@/types';
 import { useToast } from '@/hooks/use-toast';
@@ -102,18 +103,17 @@ export default function Empresas() {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Empresas</h1>
-            <p className="text-muted-foreground">
-              Gerencie as empresas cadastradas no sistema
-            </p>
+            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><Building2 className="w-6 h-6" />Empresas</h1>
+            <p className="text-muted-foreground">Gerencie as empresas cadastradas no sistema</p>
           </div>
           <Button onClick={() => navigate('/cadastros/empresas/nova')}>
-            <Plus className="w-4 h-4 mr-2" />
-            Nova Empresa
+            <Plus className="w-4 h-4 mr-2" />Nova Empresa
           </Button>
         </div>
 
-        <Card>
+        <Separator />
+
+        <Card className="shadow-sm">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-4">
               <div className="relative flex-1 max-w-sm">
@@ -135,7 +135,7 @@ export default function Empresas() {
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow>
+                <TableRow className="bg-muted/50">
                     <TableHead>Empresa</TableHead>
                     <TableHead>CNPJ/CPF</TableHead>
                     <TableHead>Cidade</TableHead>
@@ -157,7 +157,7 @@ export default function Empresas() {
                     </TableRow>
                   ) : (
                     filteredCompanies.map((company) => (
-                      <TableRow key={company.id}>
+                      <TableRow key={company.id} className="hover:bg-muted/30">
                         <TableCell className="font-medium">
                           {company.nome}
                         </TableCell>

@@ -3,6 +3,9 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Routes, Route } from "react-router-dom";
+import { AuthProvider } from "@/contexts/AuthContext";
+import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import Kiosk from "./pages/Kiosk";
 import NotFound from "./pages/NotFound";
@@ -37,49 +40,59 @@ import Ajuda from "./pages/Ajuda";
 
 const queryClient = new QueryClient();
 
+const P = ({ children }: { children: React.ReactNode }) => (
+  <ProtectedRoute>{children}</ProtectedRoute>
+);
+const Admin = ({ children }: { children: React.ReactNode }) => (
+  <ProtectedRoute requiredRole="admin">{children}</ProtectedRoute>
+);
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
       <Sonner />
       <HashRouter>
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/kiosk" element={<Kiosk />} />
-          <Route path="/cadastros/empresas" element={<Empresas />} />
-          <Route path="/cadastros/empresas/nova" element={<EmpresaForm />} />
-          <Route path="/cadastros/empresas/:id" element={<EmpresaForm />} />
-          <Route path="/cadastros/funcionarios" element={<Funcionarios />} />
-          <Route path="/cadastros/funcionarios/novo" element={<FuncionarioForm />} />
-          <Route path="/cadastros/funcionarios/:id" element={<FuncionarioForm />} />
-          <Route path="/cadastros/funcionarios-demitidos" element={<FuncionariosDemitidos />} />
-          <Route path="/cadastros/horarios" element={<Horarios />} />
-          <Route path="/cadastros/horarios/novo" element={<HorarioForm />} />
-          <Route path="/cadastros/horarios/:id" element={<HorarioForm />} />
-          <Route path="/cadastros/departamentos" element={<Departamentos />} />
-          <Route path="/cadastros/funcoes" element={<Funcoes />} />
-          <Route path="/cadastros/feriados" element={<Feriados />} />
-          <Route path="/movimentacoes/batidas" element={<Batidas />} />
-          <Route path="/movimentacoes/justificativas" element={<Justificativas />} />
-          <Route path="/movimentacoes/abonos" element={<Abonos />} />
-          <Route path="/movimentacoes/escala-mensal" element={<EscalaMensal />} />
-          <Route path="/cartao-ponto" element={<CartaoPonto />} />
-          <Route path="/relatorios/espelho" element={<Espelho />} />
-          <Route path="/relatorios/resumo" element={<Resumo />} />
-          <Route path="/relatorios/extras" element={<Extras />} />
-          <Route path="/relatorios/auditoria" element={<Auditoria />} />
-          <Route path="/relatorios/resumo-escritorio" element={<ResumoEscritorio />} />
-          <Route path="/config/extras" element={<ExtrasConfig />} />
-          <Route path="/config/rep" element={<RepConfig />} />
-          <Route path="/config/integracoes" element={<Integracoes />} />
-          <Route path="/config/geral" element={<GeralConfig />} />
-          <Route path="/config/aparencia" element={<AparenciaConfig />} />
-          <Route path="/config/usuarios" element={<UsuariosConfig />} />
-          <Route path="/config/backup" element={<BackupConfig />} />
-          <Route path="/ajuda" element={<Ajuda />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <AuthProvider>
+          <Routes>
+            <Route path="/auth" element={<Auth />} />
+            <Route path="/kiosk" element={<Kiosk />} />
+            <Route path="/" element={<P><Dashboard /></P>} />
+            <Route path="/dashboard" element={<P><Dashboard /></P>} />
+            <Route path="/cadastros/empresas" element={<P><Empresas /></P>} />
+            <Route path="/cadastros/empresas/nova" element={<P><EmpresaForm /></P>} />
+            <Route path="/cadastros/empresas/:id" element={<P><EmpresaForm /></P>} />
+            <Route path="/cadastros/funcionarios" element={<P><Funcionarios /></P>} />
+            <Route path="/cadastros/funcionarios/novo" element={<P><FuncionarioForm /></P>} />
+            <Route path="/cadastros/funcionarios/:id" element={<P><FuncionarioForm /></P>} />
+            <Route path="/cadastros/funcionarios-demitidos" element={<P><FuncionariosDemitidos /></P>} />
+            <Route path="/cadastros/horarios" element={<P><Horarios /></P>} />
+            <Route path="/cadastros/horarios/novo" element={<P><HorarioForm /></P>} />
+            <Route path="/cadastros/horarios/:id" element={<P><HorarioForm /></P>} />
+            <Route path="/cadastros/departamentos" element={<P><Departamentos /></P>} />
+            <Route path="/cadastros/funcoes" element={<P><Funcoes /></P>} />
+            <Route path="/cadastros/feriados" element={<P><Feriados /></P>} />
+            <Route path="/movimentacoes/batidas" element={<P><Batidas /></P>} />
+            <Route path="/movimentacoes/justificativas" element={<P><Justificativas /></P>} />
+            <Route path="/movimentacoes/abonos" element={<P><Abonos /></P>} />
+            <Route path="/movimentacoes/escala-mensal" element={<P><EscalaMensal /></P>} />
+            <Route path="/cartao-ponto" element={<P><CartaoPonto /></P>} />
+            <Route path="/relatorios/espelho" element={<P><Espelho /></P>} />
+            <Route path="/relatorios/resumo" element={<P><Resumo /></P>} />
+            <Route path="/relatorios/extras" element={<P><Extras /></P>} />
+            <Route path="/relatorios/auditoria" element={<P><Auditoria /></P>} />
+            <Route path="/relatorios/resumo-escritorio" element={<P><ResumoEscritorio /></P>} />
+            <Route path="/config/extras" element={<Admin><ExtrasConfig /></Admin>} />
+            <Route path="/config/rep" element={<Admin><RepConfig /></Admin>} />
+            <Route path="/config/integracoes" element={<Admin><Integracoes /></Admin>} />
+            <Route path="/config/geral" element={<Admin><GeralConfig /></Admin>} />
+            <Route path="/config/aparencia" element={<Admin><AparenciaConfig /></Admin>} />
+            <Route path="/config/usuarios" element={<Admin><UsuariosConfig /></Admin>} />
+            <Route path="/config/backup" element={<Admin><BackupConfig /></Admin>} />
+            <Route path="/ajuda" element={<P><Ajuda /></P>} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </AuthProvider>
       </HashRouter>
     </TooltipProvider>
   </QueryClientProvider>

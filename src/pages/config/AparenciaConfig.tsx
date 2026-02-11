@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { Separator } from '@/components/ui/separator';
 import { Palette, Save, Sun, Moon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
@@ -69,8 +70,10 @@ export default function AparenciaConfig() {
           <Button onClick={handleSave}><Save className="w-4 h-4 mr-2" />Aplicar</Button>
         </div>
 
+        <Separator />
+
         <div className="grid gap-6">
-          <Card>
+          <Card className="shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Palette className="w-5 h-5" />Cor Primária</CardTitle>
               <CardDescription>Escolha a cor principal do sistema</CardDescription>

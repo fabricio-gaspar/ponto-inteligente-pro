@@ -13,6 +13,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { UserX, Search, Eye, RotateCcw, Calendar, FileText } from 'lucide-react';
+import { Separator } from '@/components/ui/separator';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 
@@ -87,7 +88,9 @@ export default function FuncionariosDemitidos() {
           <p className="text-muted-foreground">Arquivo de funcionários desligados — dados preservados conforme CLT Art. 11</p>
         </div>
 
-        <Card>
+        <Separator />
+
+        <Card className="shadow-sm">
           <CardHeader className="pb-3">
             <div className="relative max-w-sm">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -97,7 +100,7 @@ export default function FuncionariosDemitidos() {
           <CardContent>
             <Table>
               <TableHeader>
-                <TableRow>
+                <TableRow className="bg-muted/50">
                   <TableHead>Funcionário</TableHead>
                   <TableHead>Matrícula</TableHead>
                   <TableHead>CPF</TableHead>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Separator } from '@/components/ui/separator';
 import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -105,18 +106,17 @@ export default function Funcionarios() {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Funcionários</h1>
-            <p className="text-muted-foreground">
-              Gerencie os funcionários cadastrados no sistema
-            </p>
+            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><Users className="w-6 h-6" />Funcionários</h1>
+            <p className="text-muted-foreground">Gerencie os funcionários cadastrados no sistema</p>
           </div>
           <Button onClick={() => navigate('/cadastros/funcionarios/novo')}>
-            <Plus className="w-4 h-4 mr-2" />
-            Novo Funcionário
+            <Plus className="w-4 h-4 mr-2" />Novo Funcionário
           </Button>
         </div>
 
-        <Card>
+        <Separator />
+
+        <Card className="shadow-sm">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-4">
               <div className="relative flex-1 max-w-sm">
@@ -143,7 +143,7 @@ export default function Funcionarios() {
           <CardContent>
             <Table>
               <TableHeader>
-                <TableRow>
+                <TableRow className="bg-muted/50">
                   <TableHead>Funcionário</TableHead>
                   <TableHead>Matrícula</TableHead>
                   <TableHead>CPF</TableHead>
@@ -167,7 +167,7 @@ export default function Funcionarios() {
                   </TableRow>
                 ) : (
                   filteredEmployees.map((emp) => (
-                    <TableRow key={emp.id}>
+                    <TableRow key={emp.id} className="hover:bg-muted/30">
                       <TableCell>
                         <div className="flex items-center gap-3">
                           <Avatar className="w-8 h-8">
