@@ -1,55 +1,69 @@
 
-# Melhorias no Quiosque: Camera Maior, Auto-captura, Matricula Fallback e Historico
+# Quiosque: Identificacao Facial Direta + Historico Livre
 
-## Resumo
+## Resumo das Mudancas
 
-Quatro melhorias no modo Quiosque para otimizar a experiencia em tablets:
+Tres alteracoes no fluxo do Quiosque:
 
----
-
-## 1. Tela de captura maior
-
-**Problema:** O card da camera esta limitado a `max-w-md` (~448px) com aspect-ratio `4/3`, ficando pequeno em tablets.
-
-**Solucao:**
-- Aumentar o card da camera para `max-w-2xl` (~672px) quando no step `CAMERA`
-- Mudar aspect-ratio do video para `aspect-[16/10]` para aproveitar melhor a tela landscape
-- Manter `max-w-md` nos demais steps (IDENTIFY, SUCCESS, ERROR)
+1. **Historico livre** - Mostrar todas as batidas do dia de todos os funcionarios, sem pedir matricula
+2. **Identificacao por camera** - Ao clicar "Identificar", abrir a camera diretamente e buscar o funcionario comparando a foto capturada com todos os cadastrados
+3. **Matricula como fallback** - Campo de matricula aparece apenas quando a identificacao facial falha
 
 ---
 
-## 2. Auto-captura ao abrir camera
+## 1. Historico do Dia sem matricula
 
-**Problema:** Apos digitar a matricula, o funcionario precisa clicar em "Bater Ponto" manualmente.
+**Antes:** O historico pede matricula para buscar batidas de um funcionario.
 
-**Solucao:**
-- Ao entrar no step `CAMERA`, iniciar um timer de 3 segundos para auto-captura
-- Exibir contagem regressiva visual ("Capturando em 3... 2... 1...")
-- Se o funcionario nao quiser esperar, pode clicar no botao "Bater Ponto" antes
-- O botao "Cancelar" continua disponivel para interromper
+**Depois:** Ao abrir, busca automaticamente todas as batidas do dia (de todos os funcionarios) e exibe agrupadas por nome.
 
----
-
-## 3. Botao "Digitar Matricula" como fallback
-
-**Problema:** Se a leitura facial falhar, nao ha alternativa rapida.
-
-**Solucao:**
-- Na tela de CAMERA e apos ERRO, adicionar botao pequeno na parte inferior: "Registrar por Matricula"
-- Ao clicar, pula a validacao facial e registra o ponto diretamente (sem foto)
-- Botao discreto (`text-xs text-white/40`) para nao incentivar o uso, mas disponivel quando necessario
+**Mudancas em `KioskHistory.tsx`:**
+- Remover campo de matricula e busca individual
+- Ao abrir, fazer query: `punches` do dia com join em `employees` para pegar o nome
+- Exibir lista agrupada por funcionario, ex:
+  - **Joao Silva**: 08:02 Entrada | 12:01 Inicio Intervalo | ...
+  - **Maria Santos**: 07:55 Entrada | ...
 
 ---
 
-## 4. Botao de Historico do dia
+## 2. Identificacao por camera (sem matricula)
 
-**Problema:** Funcionario nao consegue consultar seus registros do dia no quiosque.
+**Antes:** Digita matricula -> busca funcionario -> abre camera -> compara com foto do funcionario.
 
-**Solucao:**
-- Adicionar botao "Historico" fixo na parte inferior da tela do quiosque (sempre visivel)
-- Ao clicar, abre dialog pedindo a matricula
-- Apos identificar, exibe lista dos registros do dia (horario + tipo: Entrada, Saida, etc.)
-- Fecha automaticamente apos 10 segundos ou ao clicar "Fechar"
+**Depois:** Clica "Identificar" -> abre camera -> captura foto -> compara com TODOS os funcionarios com `facial_enabled = true` -> identifica e registra.
+
+**Fluxo novo:**
+
+```text
+Tela inicial: Botao "Identificar" (sem campo de matricula)
+  |
+  v
+Camera abre + countdown 3s
+  |
+  v
+Captura foto -> compara com todos os funcionarios (facial_enabled)
+  |
+  +-- Match encontrado -> Registra ponto
+  +-- Nenhum match -> Erro + mostra campo de matricula como fallback
+```
+
+**Mudancas em `KioskMode.tsx`:**
+- Tela IDENTIFY: Remover campo de matricula. Botao "Identificar" abre camera direto
+- Novo step ou logica no CAMERA: ao capturar, buscar todos os funcionarios com foto e comparar sequencialmente
+- Nova funcao `identifyByFace(imageBase64)`: busca todos employees com `facial_enabled = true` e `foto_base64` nao nulo, compara com cada um, retorna o de maior score (acima do threshold)
+- Na falha: mostrar tela de erro com campo de matricula para digitacao manual
+
+**Mudancas em `KioskMode.tsx` - Tela de erro/fallback:**
+- Ao falhar a identificacao facial, exibir campo de matricula + botao "Registrar por Matricula"
+- O fallback usa o fluxo antigo: digita matricula -> busca funcionario -> registra sem foto
+
+---
+
+## 3. Matricula apenas como fallback
+
+A matricula aparece somente em dois cenarios:
+- Quando a comparacao facial nao encontra nenhum match
+- Botao discreto "Digitar Matricula" na tela da camera
 
 ---
 
@@ -57,48 +71,25 @@ Quatro melhorias no modo Quiosque para otimizar a experiencia em tablets:
 
 ### Arquivos modificados
 
+**`src/components/kiosk/KioskHistory.tsx`:**
+- Remover estados `matricula`, `employee`, `error`
+- Nova query: buscar todas as batidas do dia com dados do funcionario
+- Agrupar por `employee_id` e exibir lista completa
+- Manter auto-close de 10s
+
 **`src/components/kiosk/KioskMode.tsx`:**
-- Estado `autoCapTimer` (ref) para controlar o timer de 3s
-- Estado `autoCapCountdown` para exibir a contagem regressiva
-- Funcao `handleFallbackPunch` para registro sem foto
-- Estado `showHistory` e `historyMatricula` para o dialog de historico
-- Estado `historyPunches` para armazenar os registros consultados
-- Ajuste de classes CSS no card principal (largura condicional)
-- Botao fixo "Historico" no canto inferior
+- Tela IDENTIFY: substituir input de matricula por botao unico "Registrar Ponto" que abre camera
+- `handleIdentify`: agora apenas abre a camera (sem buscar por matricula)
+- `handleCapture`: apos capturar, chamar nova funcao `identifyByFace`
+- Nova funcao `identifyByFace(imageBase64)`:
+  - Busca todos employees com `facial_enabled = true` e `foto_base64` nao nulo
+  - Compara com cada um usando `compareFaces`
+  - Retorna o employee com maior score acima do threshold
+- Na falha: setState para ERROR com flag para mostrar campo de matricula
+- Nova tela de fallback na etapa ERROR: input de matricula + botao registrar
 
-**`src/types/index.ts`:**
-- Nenhuma alteracao necessaria (KioskState ja suporta os steps existentes)
+### Performance
 
-### Fluxo da auto-captura
-
-```text
-Matricula digitada
-  |
-  v
-Camera abre + timer 3s inicia
-  |
-  +-- Countdown: 3... 2... 1...
-  |
-  v
-Auto-captura (mesmo que handleCapture)
-  |
-  +-- Sucesso -> Ponto registrado
-  +-- Falha -> Erro + botao "Registrar por Matricula"
-```
-
-### Layout do historico
-
-```text
-+----------------------------------+
-| Historico do Dia                 |
-| Matricula: [________] [Buscar]  |
-|                                  |
-| Joao Silva                       |
-| 08:02  ENTRADA                   |
-| 12:01  INICIO_INTERVALO          |
-| 13:00  FIM_INTERVALO             |
-| 17:35  SAIDA                     |
-|                                  |
-| [Fechar]                         |
-+----------------------------------+
-```
+- A comparacao local (Canvas-based) e rapida (~50ms por comparacao)
+- Com 100 funcionarios, o tempo total seria ~5 segundos, aceitavel para o contexto
+- Os funcionarios com `facial_enabled` e foto sao cacheados em memoria para evitar queries repetidas
