@@ -231,7 +231,7 @@ export const getConfig = async <T>(key: string): Promise<T | null> => {
 export const cleanupOldData = async (): Promise<number> => {
   const database = await initDB();
   const cutoffDate = new Date();
-  cutoffDate.setDate(cutoffDate.getDate() - 90);
+  cutoffDate.setDate(cutoffDate.getDate() - 1825); // 5 years per CLT Art. 11
   const cutoff = cutoffDate.toISOString();
   
   return new Promise((resolve, reject) => {

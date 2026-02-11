@@ -532,6 +532,7 @@ export type Database = {
           lng: number | null
           locked: boolean
           locked_at: string | null
+          nsr: number
           synced: boolean
           timestamp: string
           type: string
@@ -547,6 +548,7 @@ export type Database = {
           lng?: number | null
           locked?: boolean
           locked_at?: string | null
+          nsr?: number
           synced?: boolean
           timestamp: string
           type: string
@@ -562,6 +564,7 @@ export type Database = {
           lng?: number | null
           locked?: boolean
           locked_at?: string | null
+          nsr?: number
           synced?: boolean
           timestamp?: string
           type?: string
