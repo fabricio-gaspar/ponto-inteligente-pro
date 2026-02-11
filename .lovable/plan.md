@@ -1,41 +1,73 @@
 
-# Melhoria no Recurso de Ferias + Teste com Adriana de Jesus
+# Corrigir Espelho de Ponto para exibir Ferias/Justificativas
 
-## Situacao Atual
-O recurso de **Ferias** ja existe no Cartao Ponto! Voce pode marcar ferias clicando com o **botao direito do mouse** em qualquer celula de horario (E1, S1, etc.) de um dia. No menu que aparece, ha a opcao "Ferias" (icone de aviao roxo). Porem, o recurso atual tem uma limitacao: voce precisa marcar **dia a dia**, o que e impratico para periodos longos como 30 dias de ferias.
+## Problema
+A Adriana de Jesus tem ferias registradas para todo fevereiro/2026 na tabela `timecard_edits` (campo `justificativas`), porem o Espelho de Ponto ignora essas justificativas e exibe a escala normal (horarios ou "Folga").
 
-## O Que Sera Feito
+**Causa raiz:** O `timecardService.ts` processa apenas `manualEdits` e `flagOverrides` do `timecard_edits`, mas **nao processa `justificativas`**. Portanto os dados de ferias nunca chegam ao Espelho.
 
-### 1. Botao "Registrar Ferias/Afastamento" no Cartao Ponto
-- Adicionar um botao visivel na barra de acoes do Cartao Ponto (ao lado de Salvar)
-- Ao clicar, abre um dialog com:
-  - Tipo: Ferias, Atestado, Afastamento, Licenca, Folga
-  - Data Inicio e Data Fim
-  - Observacao (opcional)
-- Ao confirmar, o sistema marca automaticamente **todos os dias do periodo** com a justificativa selecionada
-- As celulas de horario desses dias exibirao "Ferias" (ou o tipo selecionado) com fundo roxo, igual ao comportamento atual mas aplicado em lote
+## Solucao
 
-### 2. Visualizacao no Cartao Ponto
-- Dias com ferias continuam aparecendo com o badge "Ferias" na coluna de data (ja funciona)
-- As celulas E1-S3 exibirao "Ferias" com fundo roxo em vez de "--:--" (ja funciona para dia individual, sera mantido)
-- Edicao manual de horarios ficara desabilitada nos dias com justificativa (ja funciona)
+### 1. Atualizar `src/services/timecardService.ts`
+- Apos aplicar `manualEdits` e `flagOverrides`, processar tambem as `justificativas`
+- Para cada dia com justificativa:
+  - Adicionar campo `justificativa` (tipo e observacao) ao row
+  - Marcar `folga = true` para que faltas nao sejam contabilizadas
+  - Zerar os campos de horario (e1, s1, e2, s2, e3, s3) para que nao exiba horarios da escala
+- Expandir a interface `TimecardDayRow` com campo opcional `justificativa: { tipo: string; observacao?: string }`
 
-### 3. Teste com Adriana de Jesus Soares dos Santos
-- Apos implementar o botao, sera criado um registro de ferias de teste para a funcionaria **ADRIANA DE JESUS SOARES DOS SANTOS** (matricula 20) para o mes atual
-- Periodo de exemplo: 01/02/2026 a 28/02/2026 (mes inteiro de ferias)
+### 2. Atualizar `src/pages/relatorios/Espelho.tsx`
+- Na renderizacao das celulas de horario (e1, s1, e2, s2, e3, s3):
+  - Se o dia tem `justificativa`, exibir o texto correspondente (ex: "Ferias") em vez de horario ou "Folga"
+  - Aplicar fundo especial (roxo para ferias, cinza para outros) na linha
+- Na coluna de Normais/Faltas: exibir vazio para dias com justificativa (nao contar como falta)
+
+### 3. Mapeamento de tipos de justificativa para label
+- FERIAS -> "Ferias"
+- ATESTADO -> "Atestado"
+- AFASTAMENTO -> "Afastado"
+- LICENCA -> "Licenca"
+- FOLGA -> "Folga"
 
 ## Detalhes Tecnicos
 
-### Arquivo modificado: `src/pages/CartaoPonto.tsx`
-- Novo botao na toolbar: "Ferias/Afastamento" com icone Plane
-- Novo dialog com formulario de periodo (data_inicio, data_fim, tipo, observacao)
-- Funcao `addJustificativaPeriodo` que gera justificativas para cada dia do intervalo selecionado
-- Reutiliza a logica existente de `addJustificativa` e `JUSTIFICATIVAS_CONFIG`
-- Ao salvar, chama `saveTimecardEdits` automaticamente para persistir
+### Alteracao no `timecardService.ts` (linhas ~100-149)
+Adicionar bloco apos `flagOverrides`:
+```typescript
+if (timecardEdits.justificativas) {
+  timecardEdits.justificativas.forEach(just => {
+    const rowIdx = rows.findIndex(r => r.dateObj === just.dateObj);
+    if (rowIdx >= 0) {
+      rows[rowIdx] = {
+        ...rows[rowIdx],
+        justificativa: { tipo: just.tipo, observacao: just.observacao },
+        folga: true,
+        e1: '', s1: '', e2: '', s2: '', e3: '', s3: '',
+        normais: '', faltas: '', ex50: '', ex70: '', ex100: '',
+      };
+    }
+  });
+}
+```
 
-### Fluxo do usuario
-1. Selecionar o funcionario no Cartao Ponto
-2. Clicar no botao "Ferias/Afastamento"
-3. Escolher o tipo (Ferias), datas de inicio e fim
-4. Confirmar — todos os dias do periodo serao marcados automaticamente
-5. Salvar o cartao ponto para persistir
+### Alteracao no `Espelho.tsx` (renderizacao da tabela)
+Na funcao `renderTimeCell`:
+```typescript
+const justificativa = row.justificativa;
+if (justificativa) {
+  const label = JUSTIFICATIVA_LABELS[justificativa.tipo] || justificativa.tipo;
+  return <span className="text-purple-700 font-medium">{label}</span>;
+}
+```
+
+Na linha da tabela, aplicar classe condicional para fundo roxo claro quando ha justificativa.
+
+### Interface expandida
+Adicionar ao `TimecardDayRow`:
+```typescript
+justificativa?: { tipo: string; observacao?: string };
+```
+
+## Arquivos a modificar
+- `src/services/timecardService.ts` - processar justificativas e expandir interface
+- `src/pages/relatorios/Espelho.tsx` - renderizar justificativas nas celulas
