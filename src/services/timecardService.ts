@@ -25,6 +25,7 @@ import {
   getScheduleById,
   getEscalaMensal,
   getTimecardEdits,
+  getMonthlySchedulesForCompany,
 } from './databaseService';
 import {
   calculateRow,
@@ -177,6 +178,17 @@ const generateMonthlyScheduleRows = async (
 
   const escalaMensal = await getEscalaMensal(employee.id, year, month);
 
+  // Fallback: carregar tipos_dia de todos os schedules MENSAL da empresa
+  const allMonthlySchedules = await getMonthlySchedulesForCompany(employee.empresa_id);
+  const allTipos: TipoDia[] = [];
+  allMonthlySchedules.forEach(s => {
+    if (isScheduleMonthlyConfig(s.config)) {
+      (s.config.tipos_dia || []).forEach(t => {
+        if (!allTipos.find(x => x.id === t.id)) allTipos.push(t);
+      });
+    }
+  });
+
   return days.map((day, index) => {
     const dateStr = format(day, 'yyyy-MM-dd');
     const weekday = getDay(day);
@@ -187,7 +199,7 @@ const generateMonthlyScheduleRows = async (
     const holiday = holidays.find((h) => h.data === dateStr);
 
     const tipoId = escalaMensal?.dias?.[index] || monthlyConfig.escala_padrao?.[index];
-    const tipoDia = monthlyConfig.tipos_dia?.find((t) => t.id === tipoId);
+    const tipoDia = monthlyConfig.tipos_dia?.find((t) => t.id === tipoId) || allTipos.find((t) => t.id === tipoId);
 
     const isFolga = tipoDia?.is_folga || !!holiday;
     const isDomingo = weekday === 0;
