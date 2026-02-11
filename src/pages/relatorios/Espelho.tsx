@@ -13,6 +13,7 @@ import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
 import { exportEspelhoCSV } from '@/services/exportService';
+import { useSystemConfig } from '@/hooks/useSystemConfig';
 
 const JUSTIFICATIVA_LABELS: Record<string, string> = {
   FERIAS: 'Férias',
@@ -32,7 +33,7 @@ export default function Espelho() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [timecard, setTimecard] = useState<TimecardResult | null>(null);
   const [loading, setLoading] = useState(true);
-  
+  const { config: systemConfig } = useSystemConfig();
   useEffect(() => {
     const load = async () => {
       const [emps, comps] = await Promise.all([getEmployees(), getCompanies()]);
@@ -158,7 +159,7 @@ export default function Espelho() {
           <div className="bg-white text-black p-6 rounded-lg shadow-sm border print:shadow-none print:border-none print:p-4">
             <div className="flex items-start justify-between border-b-2 border-black pb-3 mb-4">
               <div className="flex items-center gap-4">
-                {company?.logotipo_base64 ? (<img src={company.logotipo_base64} alt={`Logo ${company.nome}`} className="w-16 h-16 object-contain rounded border" />) : (<div className="w-16 h-16 bg-muted flex items-center justify-center rounded border"><span className="text-xs text-muted-foreground font-bold">LOGO</span></div>)}
+                {(company?.logotipo_base64 || systemConfig.logo) ? (<img src={company?.logotipo_base64 || systemConfig.logo!} alt={`Logo ${company?.nome}`} className="w-16 h-16 object-contain rounded border" />) : (<div className="w-16 h-16 bg-muted flex items-center justify-center rounded border"><span className="text-xs text-muted-foreground font-bold">LOGO</span></div>)}
                 <div><h1 className="text-xl font-bold uppercase tracking-wide">CARTÃO PONTO</h1><p className="text-sm text-muted-foreground">{timecard.employee.departamento || 'DEPARTAMENTO'}</p></div>
               </div>
               <div className="text-right text-xs">
