@@ -14,6 +14,14 @@ import { cn } from '@/lib/utils';
 import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
 import { exportEspelhoCSV } from '@/services/exportService';
 
+const JUSTIFICATIVA_LABELS: Record<string, string> = {
+  FERIAS: 'Férias',
+  ATESTADO: 'Atestado',
+  AFASTAMENTO: 'Afastado',
+  LICENCA: 'Licença',
+  FOLGA: 'Folga',
+};
+
 export default function Espelho() {
   const [selectedEmployee, setSelectedEmployee] = useState<string>('');
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
@@ -201,23 +209,26 @@ export default function Espelho() {
                     const isSaturday = row.dayOfWeek === 6;
                     const isFolga = row.folga;
                     const isHoliday = !!row.holiday;
+                    const hasJustificativa = !!row.justificativa;
+                    const justLabel = hasJustificativa ? (JUSTIFICATIVA_LABELS[row.justificativa!.tipo] || row.justificativa!.tipo) : '';
                     const renderTimeCell = (time: string | undefined) => {
+                      if (hasJustificativa) return <span className="text-purple-700 font-medium">{justLabel}</span>;
                       if (isFolga && !time) return <span className="text-olive-700 font-medium">Folga</span>;
                       if (isHoliday && !time) return <span className="text-red-600 font-medium">Feriado</span>;
                       return time || '';
                     };
                     return (
-                      <tr key={row.dateObj} className={cn("border-b border-muted hover:bg-muted/20", isSunday && "bg-amber-50", isSaturday && !isFolga && "bg-blue-50", isFolga && !isHoliday && "bg-olive-50", isHoliday && "bg-red-50")}>
+                      <tr key={row.dateObj} className={cn("border-b border-muted hover:bg-muted/20", hasJustificativa && "bg-purple-50", !hasJustificativa && isSunday && "bg-amber-50", !hasJustificativa && isSaturday && !isFolga && "bg-blue-50", !hasJustificativa && isFolga && !isHoliday && "bg-olive-50", !hasJustificativa && isHoliday && "bg-red-50")}>
                         <td className={cn("py-1 px-2 border-r whitespace-nowrap", isSunday && "text-red-600 font-semibold", isSaturday && "text-blue-600")}>{formatDateWithWeekday(row.dateObj)}</td>
                         <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.e1)}</td>
                         <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.s1)}</td>
                         <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.e2)}</td>
                         <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.s2)}</td>
-                        <td className="py-1 px-2 text-center border-r font-medium bg-primary/5">{row.normais || ''}</td>
+                        <td className="py-1 px-2 text-center border-r font-medium bg-primary/5">{hasJustificativa ? '' : (row.normais || '')}</td>
                         <td className="py-1 px-2 text-center border-r text-red-700 bg-red-50">{row.ex100 || ''}</td>
                         <td className="py-1 px-2 text-center border-r text-orange-700 bg-orange-50">{row.ex70 || ''}</td>
                         <td className="py-1 px-2 text-center border-r text-yellow-700 bg-yellow-50">{row.ex50 || ''}</td>
-                        <td className="py-1 px-2 text-center border-r text-destructive bg-destructive/5">{row.faltas || ''}</td>
+                        <td className="py-1 px-2 text-center border-r text-destructive bg-destructive/5">{hasJustificativa ? '' : (row.faltas || '')}</td>
                         <td className="py-1 px-2 text-center">{isFolga ? '✓' : ''}</td>
                       </tr>
                     );

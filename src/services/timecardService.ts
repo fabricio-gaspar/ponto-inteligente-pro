@@ -53,6 +53,7 @@ export interface TimecardDayRow extends CalculatedRow {
   tipoExtra: 'UTIL' | 'SABADO' | 'DOMINGO' | 'FERIADO' | 'FOLGA';
   cargaDiaria: number;
   holiday?: Holiday;
+  justificativa?: { tipo: string; observacao?: string };
 }
 
 export interface TimecardResult {
@@ -146,6 +147,21 @@ export const generateTimecard = async (
         ...recalculated,
       };
     });
+    // ============= APLICAR JUSTIFICATIVAS (FÉRIAS, ATESTADO, ETC.) =============
+    if (timecardEdits.justificativas && Array.isArray(timecardEdits.justificativas)) {
+      (timecardEdits.justificativas as Array<{ dateObj: string; tipo: string; observacao?: string }>).forEach(just => {
+        const rowIdx = rows.findIndex(r => r.dateObj === just.dateObj);
+        if (rowIdx >= 0) {
+          rows[rowIdx] = {
+            ...rows[rowIdx],
+            justificativa: { tipo: just.tipo, observacao: just.observacao },
+            folga: true,
+            e1: '', s1: '', e2: '', s2: '', e3: '', s3: '',
+            normais: '', faltas: '', ex50: '', ex70: '', ex100: '',
+          };
+        }
+      });
+    }
   }
 
   const summary = calculateMonthSummary(rows);
