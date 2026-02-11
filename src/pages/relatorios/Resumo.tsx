@@ -11,12 +11,48 @@ import { toMins, toHHMM } from '@/services/calculationEngine';
 import { Employee, Company } from '@/types';
 import { cn } from '@/lib/utils';
 import { Separator } from '@/components/ui/separator';
+import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
 
 interface EmployeeSummary {
   id: string; nome: string; matricula: string; departamento: string;
   normais: string; ex50: string; ex70: string; ex100: string; totalExtras: string; faltas: string;
+  situacao: string; // '', 'Férias', 'Afastado', 'Férias (parcial)', etc.
+  diasJustificados: number;
+}
+
+function getSituacaoFromTimecard(timecard: TimecardResult | null): { situacao: string; diasJustificados: number } {
+  if (!timecard) return { situacao: '', diasJustificados: 0 };
+  
+  const justificativas: Record<string, number> = {};
+  let totalDias = 0;
+  
+  timecard.rows.forEach(row => {
+    if (row.justificativa?.tipo) {
+      const tipo = row.justificativa.tipo;
+      justificativas[tipo] = (justificativas[tipo] || 0) + 1;
+      totalDias++;
+    }
+  });
+  
+  if (totalDias === 0) return { situacao: '', diasJustificados: 0 };
+  
+  const tipos = Object.keys(justificativas);
+  const diasUteis = timecard.rows.filter(r => !r.folga || r.justificativa).length;
+  const parcial = totalDias < diasUteis;
+  
+  if (tipos.length === 1) {
+    const label = tipos[0];
+    return { 
+      situacao: parcial ? `${label} (${totalDias}d)` : label, 
+      diasJustificados: totalDias 
+    };
+  }
+  
+  // Multiple types
+  const labels = tipos.map(t => `${t} (${justificativas[t]}d)`).join(', ');
+  return { situacao: labels, diasJustificados: totalDias };
 }
 
 export default function Resumo() {
@@ -55,11 +91,13 @@ export default function Resumo() {
       const results: EmployeeSummary[] = [];
       for (const emp of filteredEmployees) {
         const timecard = await generateTimecard(emp.id, selectedYear, selectedMonth);
+        const { situacao, diasJustificados } = getSituacaoFromTimecard(timecard);
         results.push({
           id: emp.id, nome: emp.nome, matricula: emp.matricula, departamento: emp.departamento || '-',
           normais: timecard?.summary.normais || '00:00', ex50: timecard?.summary.ex50 || '00:00',
           ex70: timecard?.summary.ex70 || '00:00', ex100: timecard?.summary.ex100 || '00:00',
           totalExtras: timecard?.summary.totalExtras || '00:00', faltas: timecard?.summary.faltas || '00:00',
+          situacao, diasJustificados,
         });
       }
       setSummaries(results);
@@ -75,15 +113,23 @@ export default function Resumo() {
 
   const handleExport = () => {
     const rows = [
-      ['Funcionário', 'Matrícula', 'Departamento', 'Normais', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total Extras', 'Faltas'].join(';'),
-      ...summaries.map(s => [s.nome, s.matricula, s.departamento, s.normais, s.ex50, s.ex70, s.ex100, s.totalExtras, s.faltas].join(';')),
-      ['TOTAIS', '', '', totals.normais, totals.ex50, totals.ex70, totals.ex100, totals.totalExtras, totals.faltas].join(';'),
+      ['Funcionário', 'Matrícula', 'Departamento', 'Situação', 'Normais', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total Extras', 'Faltas'].join(';'),
+      ...summaries.map(s => [s.nome, s.matricula, s.departamento, s.situacao || 'Normal', s.normais, s.ex50, s.ex70, s.ex100, s.totalExtras, s.faltas].join(';')),
+      ['TOTAIS', '', '', '', totals.normais, totals.ex50, totals.ex70, totals.ex100, totals.totalExtras, totals.faltas].join(';'),
     ];
     const csv = rows.join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = `resumo_${meses[selectedMonth - 1]}_${selectedYear}.csv`; a.click(); URL.revokeObjectURL(url);
     toast({ title: 'Exportação concluída', description: `Resumo de ${summaries.length} funcionários exportado com sucesso.` });
+  };
+
+  const getSituacaoBadge = (situacao: string) => {
+    if (!situacao) return null;
+    const lower = situacao.toLowerCase();
+    if (lower.includes('férias')) return <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:border-blue-800 text-xs whitespace-nowrap">{situacao}</Badge>;
+    if (lower.includes('atestado') || lower.includes('afast')) return <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-900/30 dark:text-purple-400 dark:border-purple-800 text-xs whitespace-nowrap">{situacao}</Badge>;
+    return <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800 text-xs whitespace-nowrap">{situacao}</Badge>;
   };
   
   return (
@@ -144,11 +190,27 @@ export default function Resumo() {
             ) : (
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader><TableRow className="bg-muted/50"><TableHead>Funcionário</TableHead><TableHead>Matrícula</TableHead><TableHead>Departamento</TableHead><TableHead className="text-center bg-primary/10">Normais</TableHead><TableHead className="text-center bg-yellow-100 dark:bg-yellow-900/30">Ex.50%</TableHead><TableHead className="text-center bg-orange-100 dark:bg-orange-900/30">Ex.70%</TableHead><TableHead className="text-center bg-red-100 dark:bg-red-900/30">Ex.100%</TableHead><TableHead className="text-center bg-success/10">Total Extras</TableHead><TableHead className="text-center bg-destructive/10">Faltas</TableHead></TableRow></TableHeader>
+                  <TableHeader>
+                    <TableRow className="bg-muted/50">
+                      <TableHead>Funcionário</TableHead>
+                      <TableHead>Matrícula</TableHead>
+                      <TableHead>Departamento</TableHead>
+                      <TableHead>Situação</TableHead>
+                      <TableHead className="text-center bg-primary/10">Normais</TableHead>
+                      <TableHead className="text-center bg-yellow-100 dark:bg-yellow-900/30">Ex.50%</TableHead>
+                      <TableHead className="text-center bg-orange-100 dark:bg-orange-900/30">Ex.70%</TableHead>
+                      <TableHead className="text-center bg-red-100 dark:bg-red-900/30">Ex.100%</TableHead>
+                      <TableHead className="text-center bg-success/10">Total Extras</TableHead>
+                      <TableHead className="text-center bg-destructive/10">Faltas</TableHead>
+                    </TableRow>
+                  </TableHeader>
                   <TableBody>
                     {summaries.map((summary) => (
-                      <TableRow key={summary.id}>
-                        <TableCell className="font-medium">{summary.nome}</TableCell><TableCell>{summary.matricula}</TableCell><TableCell>{summary.departamento}</TableCell>
+                      <TableRow key={summary.id} className={cn(summary.situacao && "bg-muted/30")}>
+                        <TableCell className="font-medium">{summary.nome}</TableCell>
+                        <TableCell>{summary.matricula}</TableCell>
+                        <TableCell>{summary.departamento}</TableCell>
+                        <TableCell>{summary.situacao ? getSituacaoBadge(summary.situacao) : <span className="text-xs text-muted-foreground">Normal</span>}</TableCell>
                         <TableCell className="text-center font-medium bg-primary/5">{summary.normais}</TableCell>
                         <TableCell className="text-center text-yellow-700 dark:text-yellow-400 bg-yellow-50 dark:bg-yellow-900/20">{summary.ex50}</TableCell>
                         <TableCell className="text-center text-orange-700 dark:text-orange-400 bg-orange-50 dark:bg-orange-900/20">{summary.ex70}</TableCell>
@@ -158,7 +220,7 @@ export default function Resumo() {
                       </TableRow>
                     ))}
                     <TableRow className="bg-muted/50 font-bold">
-                      <TableCell colSpan={3} className="text-right">TOTAIS:</TableCell>
+                      <TableCell colSpan={4} className="text-right">TOTAIS:</TableCell>
                       <TableCell className="text-center bg-primary/10">{totals.normais}</TableCell>
                       <TableCell className="text-center text-yellow-700 bg-yellow-100 dark:bg-yellow-900/30">{totals.ex50}</TableCell>
                       <TableCell className="text-center text-orange-700 bg-orange-100 dark:bg-orange-900/30">{totals.ex70}</TableCell>
