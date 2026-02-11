@@ -1,109 +1,63 @@
 
-## Corrigir Cartao Ponto - Folgas da Escala Mensal nao Aparecem
+# Novo Relatorio: Resumo Simplificado para Escritorio
 
-### Causa Raiz
+## Objetivo
+Criar uma nova pagina de relatorio que reproduza fielmente o layout da planilha Excel enviada, agrupando funcionarios por empresa com as colunas: Cod, Nome, H.E.100%, H.E.70%, H.E.50%, Adicional Noturno, Faltas (Dias) e Vale Transporte.
 
-O problema tem duas causas:
+## Layout da Planilha (referencia)
+A planilha possui:
+- Cabecalho por empresa com razao social e CNPJ/CEI
+- Referencia: mes e ano
+- Colunas: Cod | Nome | H.E.100% | H.E.70% | H.E.50% | Adicional Noturno | Faltas Dias | Vale Transporte
+- Funcionarios listados por empresa
+- Celulas podem conter texto como "AFASTADO", "FERIAS" alem de valores de horas
 
-**1. Tipos de Dia salvos no schedule errado**
+## Alteracoes Planejadas
 
-A Escala Mensal permite selecionar diferentes schedules por empresa. Os tipos de dia (FOLGA, DIA TRABALHADO) foram criados no schedule `998fead5`, mas o funcionario Fabricio Gaspar esta vinculado ao schedule `a2a7422e`. A escala mensal dele (`escalas_mensais`) aponta para `a2a7422e`, cujo `config.tipos_dia` esta **vazio** (`[]`).
+### 1. Nova pagina `src/pages/relatorios/ResumoEscritorio.tsx`
+- Filtros: mes, ano (igual ao Resumo atual)
+- Carrega empresas e funcionarios agrupados por empresa
+- Para cada funcionario, gera o timecard e extrai:
+  - `matricula` como Cod
+  - `nome`
+  - Horas extras 100%, 70%, 50% do summary do timecard
+  - Adicional noturno (campo informativo - sera exibido se disponivel)
+  - Faltas em dias
+  - Vale transporte (campo do cadastro do funcionario, se existir, senao coluna manual SIM/NAO)
+- Tabela agrupada por empresa com cabecalho contendo razao social e CNPJ
+- Estilo limpo, otimizado para impressao (CSS @media print)
+- Botao de exportar CSV com mesmo formato da planilha
+- Botao de imprimir
 
-Quando o Cartao Ponto tenta resolver o tipo de cada dia, faz:
-```
-tipoDia = monthlyConfig.tipos_dia.find(t => t.id === tipoId)
-```
-Como `tipos_dia` esta vazio, `tipoDia` e sempre `undefined`, e `isFolga` e sempre `false`.
+### 2. Rota e navegacao
+- Adicionar rota `/relatorios/resumo-escritorio` no `App.tsx`
+- Adicionar item "Resumo Escritorio" no submenu Relatorios do `AppSidebar.tsx`
 
-**2. O tipo "FOLGA" esta com `is_folga: false`**
+### 3. Detalhes tecnicos
+- Reutiliza `generateTimecard` e `toMins`/`toHHMM` do `calculationEngine`
+- Reutiliza `getEmployees`, `getCompanies` do `databaseService`
+- Agrupa funcionarios por `empresa_id` e renderiza secoes separadas por empresa
+- Cada secao de empresa tem um mini-cabecalho com:
+  - "Funcionarios Gerais"
+  - Razao social da empresa
+  - Referencia (mes/ano)
+  - CNPJ/CEI
+- A tabela usa bordas simples e fundo branco para melhor impressao
+- Campos como "AFASTADO" ou "FERIAS" serao exibidos se o funcionario tiver `data_demissao` ou justificativa ativa no periodo (logica simplificada inicialmente)
+- O campo Vale Transporte nao existe atualmente no cadastro de funcionarios; sera adicionado como coluna editavel inline (SIM/NAO) ou deixado em branco para preenchimento manual
 
-O tipo de dia "FOLGA" (id: `tipo-1770762648953-aibgya3ta`) no banco esta com `is_folga: false`. Mesmo que a busca funcionasse, a folga nao seria marcada.
+### 4. Estrutura da tabela (por empresa)
 
-### Solucao
-
-#### Arquivo 1: `src/pages/CartaoPonto.tsx`
-
-Na logica `gridRows` (linha 138), ao resolver o `tipoDia`, buscar tambem nos tipos de dia de **todos os schedules MENSAL da mesma empresa** do funcionario, nao apenas no schedule atribuido ao funcionario.
-
-Mudancas:
-- No `loadData` (useEffect), carregar todos os schedules MENSAL da empresa do funcionario
-- Armazenar num novo estado `allMonthlyTiposDia` 
-- No `gridRows`, usar fallback: `monthlyConfig.tipos_dia.find(t => t.id === tipoId) || allMonthlyTiposDia.find(t => t.id === tipoId)`
-
-#### Arquivo 2: `src/services/timecardService.ts`
-
-Aplicar a mesma correcao na funcao `generateMonthlyScheduleRows` (linha 190):
-- Receber ou buscar todos os schedules MENSAL da empresa
-- Usar fallback ao resolver `tipoDia`
-
-#### Correcao de dados (unica vez)
-
-Executar SQL para corrigir os dois problemas no banco:
-
-1. **Copiar os tipos de dia** do schedule `998fead5` para o schedule `a2a7422e` (o que o funcionario realmente usa)
-2. **Corrigir `is_folga`** do tipo "FOLGA" para `true`
-
-### Secao Tecnica
-
-**CartaoPonto.tsx - Novo estado e carregamento:**
-```typescript
-const [allMonthlyTiposDia, setAllMonthlyTiposDia] = useState<TipoDia[]>([]);
-
-// No loadData:
-if (sch && isScheduleMonthlyConfig(sch.config)) {
-  // Buscar todos schedules MENSAL da empresa para fallback de tipos
-  const allSchedules = await getSchedulesByCompany(emp.empresa_id);
-  const allTipos: TipoDia[] = [];
-  allSchedules.filter(s => s.tipo === 'MENSAL').forEach(s => {
-    if (isScheduleMonthlyConfig(s.config)) {
-      s.config.tipos_dia.forEach(t => {
-        if (!allTipos.find(x => x.id === t.id)) allTipos.push(t);
-      });
-    }
-  });
-  setAllMonthlyTiposDia(allTipos);
-}
+```text
++-----+-------------------------------+----------+---------+---------+----------------------------+------+---------------+
+| Cod | Nome                          | H.E.100% | H.E.70% | H.E.50% | Adicional Noturno          | Dias | V. Transporte |
++-----+-------------------------------+----------+---------+---------+----------------------------+------+---------------+
+| 72  | ADEMIR APARECIDO DOS SANTOS   | 73:00    |         | 67:15   |                            |      | NAO           |
+| 136 | ADJANIA ALVES CARVALHO        |          |         | 10:00   |                            |      | SIM           |
++-----+-------------------------------+----------+---------+---------+----------------------------+------+---------------+
 ```
 
-**CartaoPonto.tsx - Resolver tipoDia com fallback (linha 138):**
-```typescript
-const tipoDia = monthlyConfig.tipos_dia?.find(t => t.id === tipoId) 
-  || allMonthlyTiposDia.find(t => t.id === tipoId);
-```
-
-**timecardService.ts - Mesma logica de fallback:**
-```typescript
-// Buscar todos schedules MENSAL da empresa
-const allSchedules = await getSchedulesByCompany(employee.empresa_id);
-const allTipos: TipoDia[] = [];
-allSchedules.filter(s => s.tipo === 'MENSAL').forEach(s => {
-  if (isScheduleMonthlyConfig(s.config)) {
-    s.config.tipos_dia.forEach(t => {
-      if (!allTipos.find(x => x.id === t.id)) allTipos.push(t);
-    });
-  }
-});
-
-// Na resolucao:
-const tipoDia = monthlyConfig.tipos_dia?.find(t => t.id === tipoId) 
-  || allTipos.find(t => t.id === tipoId);
-```
-
-**databaseService.ts - Nova funcao:**
-```typescript
-export const getSchedulesByCompany = async (empresaId: string): Promise<Schedule[]> => {
-  const { data } = await supabase.from('schedules').select('*').eq('empresa_id', empresaId);
-  return (data || []) as Schedule[];
-};
-```
-
-**Migracao SQL para corrigir dados existentes:**
-- Copiar `tipos_dia` do schedule `998fead5` para o `a2a7422e`
-- Atualizar `is_folga: true` no tipo FOLGA
-
-### Resultado Esperado
-
-Apos a correcao, o Cartao Ponto do Fabricio Gaspar mostrara:
-- Dias marcados como "D.F" (FOLGA) com checkbox Folga marcado e fundo diferenciado
-- Dias marcados como "DIA" (DIA TRABALHADO) como dias uteis normais
-- As flags (Almoco Livre, Compensado, Neutro, Folga, Refeicao) refletindo a configuracao de cada tipo de dia
+### 5. Arquivos a criar/modificar
+- **Criar**: `src/pages/relatorios/ResumoEscritorio.tsx`
+- **Modificar**: `src/App.tsx` (adicionar rota)
+- **Modificar**: `src/components/layout/AppSidebar.tsx` (adicionar menu)
