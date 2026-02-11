@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Camera, CheckCircle2, XCircle, Loader2, Clock, User, MapPin, Fingerprint, Wifi, WifiOff, CloudOff, Lock, Maximize, FileText } from 'lucide-react';
+import { Camera, CheckCircle2, XCircle, Loader2, Clock, User, MapPin, Fingerprint, Wifi, WifiOff, CloudOff, Lock, FileText, History, Keyboard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -9,6 +9,7 @@ import { compareFaces, captureFrame, requestCameraPermission } from '@/services/
 import { getSyncStatus, savePunch as saveOfflinePunch, cacheEmployee } from '@/services/offlineStorage';
 import { generatePunchHash } from '@/services/calculationEngine';
 import { startSyncLoop, stopSyncLoop, cacheAllEmployees } from '@/services/syncService';
+import { KioskHistory } from './KioskHistory';
 
 const BEEP_SUCCESS = () => {
   const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -97,7 +98,10 @@ export function KioskMode() {
   const [lastNsr, setLastNsr] = useState<number | null>(null);
   const [showPinDialog, setShowPinDialog] = useState(false);
   const [pin, setPin] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
+  const [autoCapCountdown, setAutoCapCountdown] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const autoCapTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Clock
   useEffect(() => {
@@ -108,9 +112,7 @@ export function KioskMode() {
   // Sync loop + cache employees on mount
   useEffect(() => {
     cacheAllEmployees();
-    startSyncLoop((count) => {
-      console.log(`Synced ${count} punches`);
-    });
+    startSyncLoop((count) => { console.log(`Synced ${count} punches`); });
     return () => stopSyncLoop();
   }, []);
 
@@ -132,10 +134,7 @@ export function KioskMode() {
       if (['F5', 'F11', 'F12'].includes(e.key) || (e.ctrlKey && ['r', 'w', 'l'].includes(e.key.toLowerCase()))) {
         e.preventDefault();
       }
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setShowPinDialog(true);
-      }
+      if (e.key === 'Escape') { e.preventDefault(); setShowPinDialog(true); }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -163,6 +162,33 @@ export function KioskMode() {
     return () => { if (stream) stream.getTracks().forEach(t => t.stop()); };
   }, [stream]);
 
+  // Auto-capture countdown
+  useEffect(() => {
+    if (state.step === 'CAMERA') {
+      setAutoCapCountdown(3);
+      let count = 3;
+      autoCapTimerRef.current = setInterval(() => {
+        count--;
+        if (count <= 0) {
+          clearInterval(autoCapTimerRef.current!);
+          autoCapTimerRef.current = null;
+          setAutoCapCountdown(null);
+          // Trigger capture
+          handleCapture();
+        } else {
+          setAutoCapCountdown(count);
+        }
+      }, 1000);
+    } else {
+      if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
+      setAutoCapCountdown(null);
+    }
+    return () => {
+      if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.step]);
+
   const startCamera = useCallback(async () => {
     const mediaStream = await requestCameraPermission();
     if (mediaStream && videoRef.current) { videoRef.current.srcObject = mediaStream; setStream(mediaStream); }
@@ -187,24 +213,16 @@ export function KioskMode() {
 
   const handleCapture = async () => {
     if (!videoRef.current || !state.employee) return;
+    // Cancel auto-cap timer if running
+    if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
+    setAutoCapCountdown(null);
+
     const imageBase64 = captureFrame(videoRef.current);
     if (!imageBase64) { setState({ step: 'ERROR', employee: state.employee, errorMessage: 'Câmera não está pronta.' }); BEEP_ERROR(); setTimeout(() => setState({ step: 'CAMERA', employee: state.employee }), 2000); return; }
     setState(prev => ({ ...prev, step: 'PROCESSING' }));
     const result = await compareFaces(imageBase64, state.employee.foto_base64);
     if (result.success) {
-      const punchTypes: Punch['type'][] = ['ENTRADA', 'INICIO_INTERVALO', 'FIM_INTERVALO', 'SAIDA'];
-      const nextType = punchTypes[todayPunches.length % 4];
-      let lat: number | undefined, lng: number | undefined;
-      try {
-        const pos = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 }));
-        lat = pos.coords.latitude; lng = pos.coords.longitude;
-      } catch {}
-      const punch = await createPunchRecord({ employee_id: state.employee.id, type: nextType, lat, lng, foto_base64: imageBase64 });
-      setLastNsr((punch as any).nsr || null);
-      BEEP_SUCCESS();
-      setState({ step: 'SUCCESS', employee: state.employee, lastPunch: punch });
-      stopCamera();
-      setTimeout(() => { setState({ step: 'IDENTIFY' }); setTodayPunches([]); setLastNsr(null); }, 5000);
+      await registerPunch(state.employee, imageBase64);
     } else {
       BEEP_ERROR();
       setState({ step: 'ERROR', employee: state.employee, errorMessage: result.message });
@@ -212,21 +230,49 @@ export function KioskMode() {
     }
   };
 
-  const handleCancel = () => { stopCamera(); setState({ step: 'IDENTIFY' }); setMatricula(''); setTodayPunches([]); };
+  const registerPunch = async (employee: Employee, foto_base64?: string) => {
+    const punchTypes: Punch['type'][] = ['ENTRADA', 'INICIO_INTERVALO', 'FIM_INTERVALO', 'SAIDA'];
+    const nextType = punchTypes[todayPunches.length % 4];
+    let lat: number | undefined, lng: number | undefined;
+    try {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 }));
+      lat = pos.coords.latitude; lng = pos.coords.longitude;
+    } catch {}
+    const punch = await createPunchRecord({ employee_id: employee.id, type: nextType, lat, lng, foto_base64 });
+    setLastNsr((punch as any).nsr || null);
+    BEEP_SUCCESS();
+    setState({ step: 'SUCCESS', employee, lastPunch: punch });
+    stopCamera();
+    setTimeout(() => { setState({ step: 'IDENTIFY' }); setTodayPunches([]); setLastNsr(null); }, 5000);
+  };
+
+  const handleFallbackPunch = async () => {
+    if (!state.employee) return;
+    if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
+    setAutoCapCountdown(null);
+    setState(prev => ({ ...prev, step: 'PROCESSING' }));
+    stopCamera();
+    await registerPunch(state.employee);
+  };
+
+  const handleCancel = () => {
+    if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
+    stopCamera(); setState({ step: 'IDENTIFY' }); setMatricula(''); setTodayPunches([]);
+  };
 
   const handlePinExit = () => {
-    // Default PIN is 1234 — configurable via RepConfig
     const savedPin = localStorage.getItem('pontowebpro_kiosk_pin') || '1234';
     if (pin === savedPin) {
       if (document.fullscreenElement) document.exitFullscreen();
       window.location.hash = '#/dashboard';
     }
-    setPin('');
-    setShowPinDialog(false);
+    setPin(''); setShowPinDialog(false);
   };
 
   const formatTime = (date: Date) => date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const formatDate = (date: Date) => date.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+
+  const isCamera = state.step === 'CAMERA';
 
   return (
     <div className="kiosk-mode flex flex-col items-center justify-center p-8">
@@ -268,7 +314,7 @@ export function KioskMode() {
       </div>
 
       {/* Main Card */}
-      <div className="kiosk-card p-8 w-full max-w-md">
+      <div className={cn("kiosk-card p-8 w-full", isCamera ? "max-w-2xl" : "max-w-md")}>
         {state.step === 'IDENTIFY' && (
           <div className="space-y-6">
             <div className="text-center">
@@ -285,9 +331,13 @@ export function KioskMode() {
           <div className="space-y-6">
             <div className="text-center">
               <h2 className="text-xl font-semibold text-white">{state.employee?.nome}</h2>
-              <p className="text-white/60">Posicione seu rosto no centro</p>
+              <p className="text-white/60">
+                {autoCapCountdown !== null 
+                  ? <span className="text-primary font-bold">Capturando em {autoCapCountdown}...</span>
+                  : 'Posicione seu rosto no centro'}
+              </p>
             </div>
-            <div className="relative aspect-[4/3] bg-black rounded-xl overflow-hidden">
+            <div className="relative aspect-[16/10] bg-black rounded-xl overflow-hidden">
               <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
               <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <ellipse cx="50" cy="45" rx="25" ry="35" fill="none" stroke="currentColor" strokeWidth="0.5" className="text-primary face-overlay" strokeDasharray="5,3" />
@@ -295,11 +345,19 @@ export function KioskMode() {
               <div className="absolute inset-0 overflow-hidden pointer-events-none">
                 <div className="scan-line absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent opacity-80" />
               </div>
+              {autoCapCountdown !== null && (
+                <div className="absolute top-4 right-4 w-12 h-12 rounded-full bg-primary/80 flex items-center justify-center">
+                  <span className="text-2xl font-bold text-primary-foreground">{autoCapCountdown}</span>
+                </div>
+              )}
             </div>
             <div className="flex gap-3">
               <Button variant="outline" onClick={handleCancel} className="flex-1 h-12 border-white/20 text-white hover:bg-white/10">Cancelar</Button>
               <Button onClick={handleCapture} className="flex-1 h-12"><Camera className="mr-2 h-5 w-5" /> Bater Ponto</Button>
             </div>
+            <button onClick={handleFallbackPunch} className="w-full text-center text-xs text-white/40 hover:text-white/60 transition-colors flex items-center justify-center gap-1">
+              <Keyboard className="w-3 h-3" /> Registrar por Matrícula (sem foto)
+            </button>
           </div>
         )}
 
@@ -317,8 +375,6 @@ export function KioskMode() {
             <h2 className="text-2xl font-bold text-white">Ponto Registrado!</h2>
             <p className="text-white/80">{state.employee?.nome}</p>
             <div className="text-4xl font-mono text-primary">{state.lastPunch?.timestamp.split('T')[1].substring(0, 8)}</div>
-            
-            {/* Comprovante Portaria 671 */}
             <div className="mt-4 p-3 rounded-lg bg-white/5 border border-white/10 text-left space-y-1">
               <div className="flex items-center gap-2 mb-2">
                 <FileText className="w-4 h-4 text-primary" />
@@ -331,7 +387,6 @@ export function KioskMode() {
                 <p>Hash: <span className="text-white font-mono text-[10px]">{state.lastPunch?.hash.substring(0, 16)}...</span></p>
               </div>
             </div>
-
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-success/20 text-success">
               <MapPin className="w-4 h-4" /> Localização registrada
             </div>
@@ -343,8 +398,23 @@ export function KioskMode() {
             <XCircle className="w-20 h-20 mx-auto text-destructive" />
             <h2 className="text-2xl font-bold text-white">Erro</h2>
             <p className="text-white/80">{state.errorMessage}</p>
+            {state.employee && (
+              <button onClick={handleFallbackPunch} className="text-xs text-white/40 hover:text-white/60 transition-colors flex items-center justify-center gap-1 mx-auto mt-2">
+                <Keyboard className="w-3 h-3" /> Registrar por Matrícula (sem foto)
+              </button>
+            )}
           </div>
         )}
+      </div>
+
+      {/* Bottom bar: History button */}
+      <div className="absolute bottom-8 left-1/2 -translate-x-1/2">
+        <button
+          onClick={() => setShowHistory(true)}
+          className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white/60 hover:text-white transition-colors text-sm"
+        >
+          <History className="w-4 h-4" /> Histórico do Dia
+        </button>
       </div>
 
       {/* PIN Exit Dialog */}
@@ -361,6 +431,9 @@ export function KioskMode() {
           </div>
         </div>
       )}
+
+      {/* History Dialog */}
+      <KioskHistory open={showHistory} onClose={() => setShowHistory(false)} />
     </div>
   );
 }
