@@ -74,6 +74,7 @@ const menuItems: MenuItem[] = [
       { title: 'Resumo Mensal', href: '/relatorios/resumo' },
       { title: 'Horas Extras', href: '/relatorios/extras' },
       { title: 'Auditoria IA', href: '/relatorios/auditoria' },
+      { title: 'Resumo Escritório', href: '/relatorios/resumo-escritorio' },
     ]
   },
   {
