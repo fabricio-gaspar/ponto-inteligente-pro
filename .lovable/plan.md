@@ -1,63 +1,41 @@
 
-# Novo Relatorio: Resumo Simplificado para Escritorio
+# Melhoria no Recurso de Ferias + Teste com Adriana de Jesus
 
-## Objetivo
-Criar uma nova pagina de relatorio que reproduza fielmente o layout da planilha Excel enviada, agrupando funcionarios por empresa com as colunas: Cod, Nome, H.E.100%, H.E.70%, H.E.50%, Adicional Noturno, Faltas (Dias) e Vale Transporte.
+## Situacao Atual
+O recurso de **Ferias** ja existe no Cartao Ponto! Voce pode marcar ferias clicando com o **botao direito do mouse** em qualquer celula de horario (E1, S1, etc.) de um dia. No menu que aparece, ha a opcao "Ferias" (icone de aviao roxo). Porem, o recurso atual tem uma limitacao: voce precisa marcar **dia a dia**, o que e impratico para periodos longos como 30 dias de ferias.
 
-## Layout da Planilha (referencia)
-A planilha possui:
-- Cabecalho por empresa com razao social e CNPJ/CEI
-- Referencia: mes e ano
-- Colunas: Cod | Nome | H.E.100% | H.E.70% | H.E.50% | Adicional Noturno | Faltas Dias | Vale Transporte
-- Funcionarios listados por empresa
-- Celulas podem conter texto como "AFASTADO", "FERIAS" alem de valores de horas
+## O Que Sera Feito
 
-## Alteracoes Planejadas
+### 1. Botao "Registrar Ferias/Afastamento" no Cartao Ponto
+- Adicionar um botao visivel na barra de acoes do Cartao Ponto (ao lado de Salvar)
+- Ao clicar, abre um dialog com:
+  - Tipo: Ferias, Atestado, Afastamento, Licenca, Folga
+  - Data Inicio e Data Fim
+  - Observacao (opcional)
+- Ao confirmar, o sistema marca automaticamente **todos os dias do periodo** com a justificativa selecionada
+- As celulas de horario desses dias exibirao "Ferias" (ou o tipo selecionado) com fundo roxo, igual ao comportamento atual mas aplicado em lote
 
-### 1. Nova pagina `src/pages/relatorios/ResumoEscritorio.tsx`
-- Filtros: mes, ano (igual ao Resumo atual)
-- Carrega empresas e funcionarios agrupados por empresa
-- Para cada funcionario, gera o timecard e extrai:
-  - `matricula` como Cod
-  - `nome`
-  - Horas extras 100%, 70%, 50% do summary do timecard
-  - Adicional noturno (campo informativo - sera exibido se disponivel)
-  - Faltas em dias
-  - Vale transporte (campo do cadastro do funcionario, se existir, senao coluna manual SIM/NAO)
-- Tabela agrupada por empresa com cabecalho contendo razao social e CNPJ
-- Estilo limpo, otimizado para impressao (CSS @media print)
-- Botao de exportar CSV com mesmo formato da planilha
-- Botao de imprimir
+### 2. Visualizacao no Cartao Ponto
+- Dias com ferias continuam aparecendo com o badge "Ferias" na coluna de data (ja funciona)
+- As celulas E1-S3 exibirao "Ferias" com fundo roxo em vez de "--:--" (ja funciona para dia individual, sera mantido)
+- Edicao manual de horarios ficara desabilitada nos dias com justificativa (ja funciona)
 
-### 2. Rota e navegacao
-- Adicionar rota `/relatorios/resumo-escritorio` no `App.tsx`
-- Adicionar item "Resumo Escritorio" no submenu Relatorios do `AppSidebar.tsx`
+### 3. Teste com Adriana de Jesus Soares dos Santos
+- Apos implementar o botao, sera criado um registro de ferias de teste para a funcionaria **ADRIANA DE JESUS SOARES DOS SANTOS** (matricula 20) para o mes atual
+- Periodo de exemplo: 01/02/2026 a 28/02/2026 (mes inteiro de ferias)
 
-### 3. Detalhes tecnicos
-- Reutiliza `generateTimecard` e `toMins`/`toHHMM` do `calculationEngine`
-- Reutiliza `getEmployees`, `getCompanies` do `databaseService`
-- Agrupa funcionarios por `empresa_id` e renderiza secoes separadas por empresa
-- Cada secao de empresa tem um mini-cabecalho com:
-  - "Funcionarios Gerais"
-  - Razao social da empresa
-  - Referencia (mes/ano)
-  - CNPJ/CEI
-- A tabela usa bordas simples e fundo branco para melhor impressao
-- Campos como "AFASTADO" ou "FERIAS" serao exibidos se o funcionario tiver `data_demissao` ou justificativa ativa no periodo (logica simplificada inicialmente)
-- O campo Vale Transporte nao existe atualmente no cadastro de funcionarios; sera adicionado como coluna editavel inline (SIM/NAO) ou deixado em branco para preenchimento manual
+## Detalhes Tecnicos
 
-### 4. Estrutura da tabela (por empresa)
+### Arquivo modificado: `src/pages/CartaoPonto.tsx`
+- Novo botao na toolbar: "Ferias/Afastamento" com icone Plane
+- Novo dialog com formulario de periodo (data_inicio, data_fim, tipo, observacao)
+- Funcao `addJustificativaPeriodo` que gera justificativas para cada dia do intervalo selecionado
+- Reutiliza a logica existente de `addJustificativa` e `JUSTIFICATIVAS_CONFIG`
+- Ao salvar, chama `saveTimecardEdits` automaticamente para persistir
 
-```text
-+-----+-------------------------------+----------+---------+---------+----------------------------+------+---------------+
-| Cod | Nome                          | H.E.100% | H.E.70% | H.E.50% | Adicional Noturno          | Dias | V. Transporte |
-+-----+-------------------------------+----------+---------+---------+----------------------------+------+---------------+
-| 72  | ADEMIR APARECIDO DOS SANTOS   | 73:00    |         | 67:15   |                            |      | NAO           |
-| 136 | ADJANIA ALVES CARVALHO        |          |         | 10:00   |                            |      | SIM           |
-+-----+-------------------------------+----------+---------+---------+----------------------------+------+---------------+
-```
-
-### 5. Arquivos a criar/modificar
-- **Criar**: `src/pages/relatorios/ResumoEscritorio.tsx`
-- **Modificar**: `src/App.tsx` (adicionar rota)
-- **Modificar**: `src/components/layout/AppSidebar.tsx` (adicionar menu)
+### Fluxo do usuario
+1. Selecionar o funcionario no Cartao Ponto
+2. Clicar no botao "Ferias/Afastamento"
+3. Escolher o tipo (Ferias), datas de inicio e fim
+4. Confirmar — todos os dias do periodo serao marcados automaticamente
+5. Salvar o cartao ponto para persistir
