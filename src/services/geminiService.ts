@@ -1,6 +1,8 @@
 /**
- * Gemini AI Service - Biometria Facial Real via Edge Function
+ * Serviço de Biometria Facial - Comparação Local (sem IA)
  */
+
+import { compareImagesLocally, analyzeImageLocally } from './localFacialCompare';
 
 export interface FacialValidationResult {
   success: boolean;
@@ -20,108 +22,37 @@ export interface FacialAnalysis {
   liveness_score: number;
 }
 
-const FACIAL_COMPARE_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/facial-compare`;
-
 /**
- * Analisa imagem facial via IA real (detecção + liveness)
+ * Analisa imagem facial localmente (detecção + qualidade)
  */
 export const analyzeFacialImage = async (
   imageBase64: string
 ): Promise<FacialAnalysis> => {
-  try {
-    const response = await fetch(FACIAL_COMPARE_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-      },
-      body: JSON.stringify({
-        captured_image: imageBase64,
-        mode: 'analyze',
-      }),
-    });
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      console.error('Facial analysis error:', response.status, err);
-      throw new Error(err.error || 'Erro na análise facial');
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.error('analyzeFacialImage error:', error);
-    // Fallback seguro - rejeita
-    return {
-      has_face: false,
-      face_count: 0,
-      face_quality: 'LOW',
-      lighting_quality: 'POOR',
-      occlusion_detected: true,
-      liveness_score: 0,
-    };
-  }
+  return analyzeImageLocally(imageBase64);
 };
 
 /**
- * Comparação facial real via IA (captura vs cadastro)
+ * Comparação facial local (captura vs cadastro)
  */
 export const compareFaces = async (
   capturedImageBase64: string,
   registeredImageBase64: string | undefined
 ): Promise<FacialValidationResult> => {
-  try {
-    if (!registeredImageBase64) {
-      // Sem foto cadastrada - apenas analisa detecção
-      const analysis = await analyzeFacialImage(capturedImageBase64);
-      return {
-        success: analysis.has_face && analysis.liveness_score > 0.7,
-        confidence: analysis.liveness_score,
-        message: analysis.has_face
-          ? 'Rosto detectado. Registro sem foto de referência.'
-          : 'Nenhum rosto detectado na imagem.',
-        liveness_check: analysis.liveness_score > 0.7,
-        face_detected: analysis.has_face,
-        match_score: undefined,
-      };
-    }
-
-    const response = await fetch(FACIAL_COMPARE_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-      },
-      body: JSON.stringify({
-        captured_image: capturedImageBase64,
-        registered_image: registeredImageBase64,
-        mode: 'compare',
-      }),
-    });
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      const status = response.status;
-      if (status === 429) {
-        throw new Error('Rate limit atingido. Aguarde alguns segundos.');
-      }
-      if (status === 402) {
-        throw new Error('Créditos insuficientes para validação biométrica.');
-      }
-      throw new Error(err.error || 'Erro na comparação facial');
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.error('compareFaces error:', error);
+  if (!registeredImageBase64) {
+    const analysis = await analyzeImageLocally(capturedImageBase64);
     return {
-      success: false,
-      confidence: 0,
-      message: error instanceof Error ? error.message : 'Erro na validação biométrica.',
-      liveness_check: false,
-      face_detected: false,
-      match_score: 0,
+      success: analysis.has_face && analysis.liveness_score > 0.5,
+      confidence: analysis.liveness_score,
+      message: analysis.has_face
+        ? 'Rosto detectado. Registro sem foto de referência.'
+        : 'Nenhum rosto detectado na imagem.',
+      liveness_check: analysis.liveness_score > 0.5,
+      face_detected: analysis.has_face,
+      match_score: undefined,
     };
   }
+
+  return compareImagesLocally(capturedImageBase64, registeredImageBase64);
 };
 
 /**
@@ -180,7 +111,6 @@ export const generateAuditNarrative = async (
   punches: Array<{ timestamp: string; type: string }>,
   anomalies: string[]
 ): Promise<string> => {
-  // Mantém mock simples - não necessita IA multimodal
   if (anomalies.length === 0) {
     return `O funcionário ${employeeName} realizou ${punches.length} marcações no período sem irregularidades identificadas.`;
   }
