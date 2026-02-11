@@ -10,6 +10,7 @@ import Empresas from "./pages/cadastros/Empresas";
 import EmpresaForm from "./pages/cadastros/EmpresaForm";
 import Funcionarios from "./pages/cadastros/Funcionarios";
 import FuncionarioForm from "./pages/cadastros/FuncionarioForm";
+import FuncionariosDemitidos from "./pages/cadastros/FuncionariosDemitidos";
 import Horarios from "./pages/cadastros/Horarios";
 import HorarioForm from "./pages/cadastros/HorarioForm";
 import Departamentos from "./pages/cadastros/Departamentos";
@@ -28,6 +29,10 @@ import ResumoEscritorio from "./pages/relatorios/ResumoEscritorio";
 import ExtrasConfig from "./pages/config/ExtrasConfig";
 import RepConfig from "./pages/config/RepConfig";
 import Integracoes from "./pages/config/Integracoes";
+import GeralConfig from "./pages/config/GeralConfig";
+import AparenciaConfig from "./pages/config/AparenciaConfig";
+import UsuariosConfig from "./pages/config/UsuariosConfig";
+import BackupConfig from "./pages/config/BackupConfig";
 import Ajuda from "./pages/Ajuda";
 
 const queryClient = new QueryClient();
@@ -48,6 +53,7 @@ const App = () => (
           <Route path="/cadastros/funcionarios" element={<Funcionarios />} />
           <Route path="/cadastros/funcionarios/novo" element={<FuncionarioForm />} />
           <Route path="/cadastros/funcionarios/:id" element={<FuncionarioForm />} />
+          <Route path="/cadastros/funcionarios-demitidos" element={<FuncionariosDemitidos />} />
           <Route path="/cadastros/horarios" element={<Horarios />} />
           <Route path="/cadastros/horarios/novo" element={<HorarioForm />} />
           <Route path="/cadastros/horarios/:id" element={<HorarioForm />} />
@@ -67,6 +73,10 @@ const App = () => (
           <Route path="/config/extras" element={<ExtrasConfig />} />
           <Route path="/config/rep" element={<RepConfig />} />
           <Route path="/config/integracoes" element={<Integracoes />} />
+          <Route path="/config/geral" element={<GeralConfig />} />
+          <Route path="/config/aparencia" element={<AparenciaConfig />} />
+          <Route path="/config/usuarios" element={<UsuariosConfig />} />
+          <Route path="/config/backup" element={<BackupConfig />} />
           <Route path="/ajuda" element={<Ajuda />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

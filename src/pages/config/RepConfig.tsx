@@ -21,6 +21,7 @@ interface RepConfigData {
   raioPermitido: number;
   horarioInicio: string;
   horarioFim: string;
+  kioskPin: string;
 }
 
 const defaultConfig: RepConfigData = {
@@ -35,6 +36,7 @@ const defaultConfig: RepConfigData = {
   raioPermitido: 100,
   horarioInicio: '06:00',
   horarioFim: '22:00',
+  kioskPin: '1234',
 };
 
 export default function RepConfig() {
@@ -53,6 +55,8 @@ export default function RepConfig() {
   }, []);
 
   const handleSave = async () => {
+    // Save PIN to localStorage for kiosk access
+    localStorage.setItem('pontowebpro_kiosk_pin', config.kioskPin);
     // Save to first company's rep_config
     const { data: company } = await supabase.from('companies').select('id').limit(1).maybeSingle();
     if (company) {
@@ -87,6 +91,7 @@ export default function RepConfig() {
               <div className="flex items-center justify-between"><div><Label>Som de Confirmação</Label><p className="text-sm text-muted-foreground">Emitir beep ao registrar ponto</p></div><Switch checked={config.somConfirmacao} onCheckedChange={(checked) => updateConfig('somConfirmacao', checked)} /></div>
               <div className="flex items-center justify-between"><div><Label>Retorno Automático</Label><p className="text-sm text-muted-foreground">Voltar à tela inicial após registro</p></div><Switch checked={config.retornoAutomatico} onCheckedChange={(checked) => updateConfig('retornoAutomatico', checked)} /></div>
               <div className="space-y-2"><Label>Tempo de Retorno (segundos)</Label><Input type="number" value={config.tempoRetorno} onChange={(e) => updateConfig('tempoRetorno', parseInt(e.target.value) || 5)} min={1} max={30} className="w-32" /></div>
+              <div className="space-y-2"><Label>PIN de Saída do Quiosque</Label><Input type="text" value={config.kioskPin} onChange={(e) => updateConfig('kioskPin', e.target.value)} maxLength={6} className="w-32 font-mono tracking-widest" /><p className="text-sm text-muted-foreground">PIN necessário para sair do modo quiosque no tablet</p></div>
             </CardContent>
           </Card>
 

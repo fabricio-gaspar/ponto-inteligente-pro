@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { MonitorSmartphone, Users, Clock, Calendar, BarChart3 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { MonitorSmartphone, Users, Clock, Calendar, BarChart3, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { getEmployees, getPunches } from '@/services/databaseService';
 import { Employee, Punch } from '@/types';
+import { getSyncStatus } from '@/services/offlineStorage';
 import {
   DashboardIndicators,
   AuditoriaIACard,
@@ -16,13 +18,21 @@ import {
 const Dashboard = () => {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [punches, setPunches] = useState<Punch[]>([]);
+  const [syncPending, setSyncPending] = useState(0);
+  const [syncOnline, setSyncOnline] = useState(true);
+  const [lastSync, setLastSync] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
-      const emps = await getEmployees();
-      const pnch = await getPunches();
+      const [emps, pnch] = await Promise.all([getEmployees(), getPunches()]);
       setEmployees(emps);
       setPunches(pnch);
+      try {
+        const status = await getSyncStatus();
+        setSyncPending(status.pending);
+        setSyncOnline(status.isOnline);
+        setLastSync(status.lastSync || null);
+      } catch {}
     };
     load();
   }, []);
@@ -88,9 +98,30 @@ const Dashboard = () => {
           anomalies={alertas.map((a) => `${a.funcionario}: ${a.descricao}`)}
         />
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-3">
           <TendenciaBatidas data={tendenciaData} />
           <AlertasCriticos alertas={alertas} />
+          
+          {/* Sync Status Card */}
+          <Card>
+            <CardContent className="pt-6 space-y-3">
+              <div className="flex items-center gap-2">
+                <RefreshCw className="w-5 h-5 text-muted-foreground" />
+                <h3 className="font-semibold">Sincronização</h3>
+              </div>
+              <div className="flex items-center gap-2">
+                {syncOnline ? <Wifi className="w-4 h-4 text-primary" /> : <WifiOff className="w-4 h-4 text-destructive" />}
+                <span className="text-sm">{syncOnline ? 'Online' : 'Offline'}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">Pendentes:</span>
+                <Badge variant={syncPending > 0 ? 'destructive' : 'secondary'}>{syncPending}</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Última sync: {lastSync ? new Date(lastSync).toLocaleString('pt-BR') : 'Nunca'}
+              </p>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Atalhos rápidos */}

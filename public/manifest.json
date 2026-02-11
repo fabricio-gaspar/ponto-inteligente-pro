@@ -1,0 +1,17 @@
+{
+  "name": "PontoWeb Pro",
+  "short_name": "PontoWeb",
+  "description": "REP-P Digital - Registro Eletrônico de Ponto via Programa",
+  "start_url": "#/kiosk",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0a0a",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64",
+      "type": "image/x-icon"
+    }
+  ]
+}

@@ -5,23 +5,19 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Users, Plus, Search, Pencil, Trash2, Camera, Upload } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Users, Plus, Search, Pencil, UserMinus, Camera } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 
@@ -58,19 +54,24 @@ export default function Funcionarios() {
     setCompanies(compRes.data || []);
   };
 
-  const handleDelete = async (id: string) => {
-    if (window.confirm('Tem certeza que deseja excluir este funcionário?')) {
-      const { error } = await supabase.from('employees').delete().eq('id', id);
-      if (error) {
-        toast({ title: 'Erro', description: error.message, variant: 'destructive' });
-        return;
-      }
-      toast({
-        title: 'Funcionário excluído',
-        description: 'O funcionário foi removido com sucesso.',
-      });
-      loadData();
+  const [dismissDialog, setDismissDialog] = useState<{ open: boolean; id: string; nome: string }>({ open: false, id: '', nome: '' });
+  const [dismissDate, setDismissDate] = useState(new Date().toISOString().split('T')[0]);
+  const [dismissReason, setDismissReason] = useState('');
+
+  const handleDismiss = async () => {
+    const { error } = await supabase.from('employees').update({
+      ativo: false,
+      data_demissao: dismissDate,
+      motivo_demissao: dismissReason || 'Sem motivo informado',
+    }).eq('id', dismissDialog.id);
+    if (error) {
+      toast({ title: 'Erro', description: error.message, variant: 'destructive' });
+      return;
     }
+    toast({ title: 'Funcionário dispensado', description: `${dismissDialog.nome} foi movido para Funcionários Demitidos.` });
+    setDismissDialog({ open: false, id: '', nome: '' });
+    setDismissReason('');
+    loadData();
   };
 
 
@@ -214,13 +215,16 @@ export default function Funcionarios() {
                           >
                             <Pencil className="w-4 h-4" />
                           </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDelete(emp.id)}
-                          >
-                            <Trash2 className="w-4 h-4 text-destructive" />
-                          </Button>
+                          {emp.ativo && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Dispensar/Demitir"
+                              onClick={() => setDismissDialog({ open: true, id: emp.id, nome: emp.nome })}
+                            >
+                              <UserMinus className="w-4 h-4 text-destructive" />
+                            </Button>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -231,6 +235,30 @@ export default function Funcionarios() {
           </CardContent>
         </Card>
       </div>
+
+      <Dialog open={dismissDialog.open} onOpenChange={(open) => { if (!open) setDismissDialog({ open: false, id: '', nome: '' }); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Dispensar Funcionário</DialogTitle>
+            <DialogDescription>O funcionário será movido para a seção de Funcionários Demitidos. Todos os dados serão preservados conforme CLT Art. 11.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="font-medium">{dismissDialog.nome}</p>
+            <div className="space-y-2">
+              <Label>Data da Demissão</Label>
+              <Input type="date" value={dismissDate} onChange={e => setDismissDate(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Motivo</Label>
+              <Textarea placeholder="Informe o motivo da demissão..." value={dismissReason} onChange={e => setDismissReason(e.target.value)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDismissDialog({ open: false, id: '', nome: '' })}>Cancelar</Button>
+            <Button variant="destructive" onClick={handleDismiss}>Confirmar Demissão</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }

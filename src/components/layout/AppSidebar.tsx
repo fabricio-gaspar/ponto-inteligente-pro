@@ -2,24 +2,12 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
-  Building2,
-  Users,
-  Clock,
-  LayoutDashboard,
-  FileText,
-  Settings,
-  ChevronDown,
-  MonitorSmartphone,
-  Calendar,
-  BarChart3,
-  Shield,
-  HelpCircle,
-  LogOut
+  Building2, Users, Clock, LayoutDashboard, Settings, ChevronDown,
+  MonitorSmartphone, Calendar, BarChart3, HelpCircle, LogOut, UserX,
+  Palette, Shield, Database, Wrench, Globe
 } from 'lucide-react';
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
+  Collapsible, CollapsibleContent, CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 
 interface MenuItem {
@@ -30,22 +18,14 @@ interface MenuItem {
 }
 
 const menuItems: MenuItem[] = [
+  { title: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
+  { title: 'Quiosque', icon: MonitorSmartphone, href: '/kiosk' },
   {
-    title: 'Dashboard',
-    icon: LayoutDashboard,
-    href: '/dashboard'
-  },
-  {
-    title: 'Quiosque',
-    icon: MonitorSmartphone,
-    href: '/kiosk'
-  },
-  {
-    title: 'Cadastros',
-    icon: Building2,
+    title: 'Cadastros', icon: Building2,
     children: [
       { title: 'Empresas', href: '/cadastros/empresas' },
       { title: 'Funcionários', href: '/cadastros/funcionarios' },
+      { title: 'Func. Demitidos', href: '/cadastros/funcionarios-demitidos' },
       { title: 'Horários', href: '/cadastros/horarios' },
       { title: 'Departamentos', href: '/cadastros/departamentos' },
       { title: 'Funções', href: '/cadastros/funcoes' },
@@ -53,22 +33,16 @@ const menuItems: MenuItem[] = [
     ]
   },
   {
-    title: 'Movimentações',
-    icon: Clock,
+    title: 'Movimentações', icon: Clock,
     children: [
       { title: 'Justificativas', href: '/movimentacoes/justificativas' },
       { title: 'Abonos', href: '/movimentacoes/abonos' },
       { title: 'Escala Mensal', href: '/movimentacoes/escala-mensal' },
     ]
   },
+  { title: 'Cartão Ponto', icon: Calendar, href: '/cartao-ponto' },
   {
-    title: 'Cartão Ponto',
-    icon: Calendar,
-    href: '/cartao-ponto'
-  },
-  {
-    title: 'Relatórios',
-    icon: BarChart3,
+    title: 'Relatórios', icon: BarChart3,
     children: [
       { title: 'Espelho de Ponto', href: '/relatorios/espelho' },
       { title: 'Resumo Mensal', href: '/relatorios/resumo' },
@@ -78,11 +52,14 @@ const menuItems: MenuItem[] = [
     ]
   },
   {
-    title: 'Configurações',
-    icon: Settings,
+    title: 'Configurações', icon: Settings,
     children: [
+      { title: 'Geral', href: '/config/geral' },
+      { title: 'Aparência', href: '/config/aparencia' },
       { title: 'Cálculo de Extras', href: '/config/extras' },
       { title: 'REP-P', href: '/config/rep' },
+      { title: 'Controle de Acesso', href: '/config/usuarios' },
+      { title: 'Backup e Dados', href: '/config/backup' },
       { title: 'Integrações', href: '/config/integracoes' },
     ]
   },
@@ -98,24 +75,20 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
   const [openMenus, setOpenMenus] = React.useState<string[]>(['Cadastros']);
 
   const isActive = (href: string) => location.pathname === href;
-  const isParentActive = (children?: { href: string }[]) => 
+  const isParentActive = (children?: { href: string }[]) =>
     children?.some(child => location.pathname.startsWith(child.href));
 
   const toggleMenu = (title: string) => {
-    setOpenMenus(prev => 
-      prev.includes(title) 
-        ? prev.filter(m => m !== title)
-        : [...prev, title]
+    setOpenMenus(prev =>
+      prev.includes(title) ? prev.filter(m => m !== title) : [...prev, title]
     );
   };
 
   return (
-    <aside 
-      className={cn(
-        "flex flex-col h-screen bg-sidebar text-sidebar-foreground border-r border-sidebar-border transition-all duration-300",
-        collapsed ? "w-16" : "w-64"
-      )}
-    >
+    <aside className={cn(
+      "flex flex-col h-screen bg-sidebar text-sidebar-foreground border-r border-sidebar-border transition-all duration-300",
+      collapsed ? "w-16" : "w-64"
+    )}>
       {/* Logo */}
       <div className="flex items-center h-16 px-4 border-b border-sidebar-border">
         <Link to="/" className="flex items-center gap-3">
@@ -124,12 +97,8 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           </div>
           {!collapsed && (
             <div className="flex flex-col">
-              <span className="font-semibold text-sidebar-primary-foreground text-sm">
-                PontoWeb Pro
-              </span>
-              <span className="text-[10px] text-sidebar-foreground/60">
-                REP-P Digital
-              </span>
+              <span className="font-semibold text-sidebar-primary-foreground text-sm">PontoWeb Pro</span>
+              <span className="text-[10px] text-sidebar-foreground/60">REP-P Digital</span>
             </div>
           )}
         </Link>
@@ -141,42 +110,28 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           {menuItems.map((item) => (
             <li key={item.title}>
               {item.children ? (
-                <Collapsible
-                  open={openMenus.includes(item.title)}
-                  onOpenChange={() => toggleMenu(item.title)}
-                >
-                  <CollapsibleTrigger
-                    className={cn(
-                      "flex items-center w-full gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
-                      "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                      isParentActive(item.children) && "bg-sidebar-accent text-sidebar-accent-foreground"
-                    )}
-                  >
+                <Collapsible open={openMenus.includes(item.title)} onOpenChange={() => toggleMenu(item.title)}>
+                  <CollapsibleTrigger className={cn(
+                    "flex items-center w-full gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
+                    "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    isParentActive(item.children) && "bg-sidebar-accent text-sidebar-accent-foreground"
+                  )}>
                     <item.icon className="w-5 h-5 flex-shrink-0" />
                     {!collapsed && (
                       <>
                         <span className="flex-1 text-left">{item.title}</span>
-                        <ChevronDown 
-                          className={cn(
-                            "w-4 h-4 transition-transform",
-                            openMenus.includes(item.title) && "rotate-180"
-                          )}
-                        />
+                        <ChevronDown className={cn("w-4 h-4 transition-transform", openMenus.includes(item.title) && "rotate-180")} />
                       </>
                     )}
                   </CollapsibleTrigger>
                   {!collapsed && (
                     <CollapsibleContent className="pl-8 mt-1 space-y-1">
                       {item.children.map((child) => (
-                        <Link
-                          key={child.href}
-                          to={child.href}
-                          className={cn(
-                            "block px-3 py-2 rounded-md text-sm transition-colors",
-                            "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                            isActive(child.href) && "bg-sidebar-primary text-sidebar-primary-foreground"
-                          )}
-                        >
+                        <Link key={child.href} to={child.href} className={cn(
+                          "block px-3 py-2 rounded-md text-sm transition-colors",
+                          "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                          isActive(child.href) && "bg-sidebar-primary text-sidebar-primary-foreground"
+                        )}>
                           {child.title}
                         </Link>
                       ))}
@@ -184,14 +139,11 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
                   )}
                 </Collapsible>
               ) : (
-                <Link
-                  to={item.href || '/'}
-                  className={cn(
-                    "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
-                    "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                    isActive(item.href || '') && "bg-sidebar-primary text-sidebar-primary-foreground"
-                  )}
-                >
+                <Link to={item.href || '/'} className={cn(
+                  "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
+                  "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                  isActive(item.href || '') && "bg-sidebar-primary text-sidebar-primary-foreground"
+                )}>
                   <item.icon className="w-5 h-5 flex-shrink-0" />
                   {!collapsed && <span>{item.title}</span>}
                 </Link>
@@ -203,16 +155,11 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
 
       {/* Footer */}
       <div className="border-t border-sidebar-border p-2">
-        <Link
-          to="/ajuda"
-          className="flex items-center gap-3 px-3 py-2 rounded-md text-sm hover:bg-sidebar-accent transition-colors"
-        >
+        <Link to="/ajuda" className="flex items-center gap-3 px-3 py-2 rounded-md text-sm hover:bg-sidebar-accent transition-colors">
           <HelpCircle className="w-5 h-5" />
           {!collapsed && <span>Ajuda</span>}
         </Link>
-        <button
-          className="flex items-center gap-3 px-3 py-2 rounded-md text-sm w-full hover:bg-sidebar-accent transition-colors text-destructive"
-        >
+        <button className="flex items-center gap-3 px-3 py-2 rounded-md text-sm w-full hover:bg-sidebar-accent transition-colors text-destructive">
           <LogOut className="w-5 h-5" />
           {!collapsed && <span>Sair</span>}
         </button>
