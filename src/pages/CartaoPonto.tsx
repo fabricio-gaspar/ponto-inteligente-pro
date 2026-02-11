@@ -10,9 +10,9 @@ import {
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import {
-  getEmployees, getPunchesByEmployee, getHolidays, getScheduleById, getEscalaMensal, getAssinatura, getCompanyById, createAssinatura, getTimecardEdits, saveTimecardEdits,
+  getEmployees, getPunchesByEmployee, getHolidays, getScheduleById, getEscalaMensal, getAssinatura, getCompanyById, createAssinatura, getTimecardEdits, saveTimecardEdits, getMonthlySchedulesForCompany,
 } from '@/services/databaseService';
-import { Employee, Punch, Holiday, CalculatedRow, isScheduleWeekConfig, isScheduleMonthlyConfig, TimecardEdits, Schedule, EscalaMensal } from '@/types';
+import { Employee, Punch, Holiday, CalculatedRow, isScheduleWeekConfig, isScheduleMonthlyConfig, TimecardEdits, Schedule, EscalaMensal, TipoDia } from '@/types';
 import { calculateRow, calculateSummary, toMins } from '@/services/calculationEngine';
 import { exportEspelhoCSV } from '@/services/exportService';
 import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
@@ -67,6 +67,7 @@ export default function CartaoPonto() {
   const [dateTo, setDateTo] = useState<Date>(endOfMonth(new Date()));
   const [schedule, setSchedule] = useState<Schedule | undefined>(undefined);
   const [escalaMensal, setEscalaMensal] = useState<EscalaMensal | undefined>(undefined);
+  const [allMonthlyTiposDia, setAllMonthlyTiposDia] = useState<TipoDia[]>([]);
   const { toast } = useToast();
 
   const currentMonth = format(currentDate, 'yyyy-MM');
@@ -111,8 +112,20 @@ export default function CartaoPonto() {
           if (sch && isScheduleMonthlyConfig(sch.config)) {
             const esc = await getEscalaMensal(emp.id, currentDate.getFullYear(), currentDate.getMonth() + 1);
             setEscalaMensal(esc);
+            // Fallback: carregar tipos_dia de todos os schedules MENSAL da empresa
+            const allMonthlySchedules = await getMonthlySchedulesForCompany(emp.empresa_id);
+            const allTipos: TipoDia[] = [];
+            allMonthlySchedules.forEach(s => {
+              if (isScheduleMonthlyConfig(s.config)) {
+                (s.config.tipos_dia || []).forEach(t => {
+                  if (!allTipos.find(x => x.id === t.id)) allTipos.push(t);
+                });
+              }
+            });
+            setAllMonthlyTiposDia(allTipos);
           } else {
             setEscalaMensal(undefined);
+            setAllMonthlyTiposDia([]);
           }
         }
       }
@@ -135,7 +148,7 @@ export default function CartaoPonto() {
         const dayPunches = punches.filter((p) => p.timestamp.startsWith(dateStr)).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
         const holiday = holidays.find((h) => h.data === dateStr);
         const tipoId = escalaMensal?.dias?.[index] || monthlyConfig.escala_padrao?.[index];
-        const tipoDia = monthlyConfig.tipos_dia?.find(t => t.id === tipoId);
+        const tipoDia = monthlyConfig.tipos_dia?.find(t => t.id === tipoId) || allMonthlyTiposDia.find(t => t.id === tipoId);
         const isFolga = tipoDia?.is_folga || !!holiday;
         const isDomingo = weekday === 0;
         const isSabado = weekday === 6;
@@ -215,7 +228,7 @@ export default function CartaoPonto() {
         alertaIntervalo: calculated.alertaIntervalo,
       };
     });
-  }, [selectedEmployee, punches, holidays, currentMonth, schedule, escalaMensal]);
+  }, [selectedEmployee, punches, holidays, currentMonth, schedule, escalaMensal, allMonthlyTiposDia]);
 
   const summary = useMemo(() => calculateSummary(gridRows), [gridRows]);
 
