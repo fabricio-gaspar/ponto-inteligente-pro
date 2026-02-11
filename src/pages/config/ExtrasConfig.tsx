@@ -8,6 +8,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Settings, Save } from 'lucide-react';
+import { Separator } from '@/components/ui/separator';
 import { getExtraConfig, saveExtraConfig } from '@/services/databaseService';
 import { ExtraConfig } from '@/types';
 import { useToast } from '@/hooks/use-toast';
@@ -62,7 +63,9 @@ export default function ExtrasConfig() {
           <Button onClick={handleSave}><Save className="w-4 h-4 mr-2" />Salvar Configuração</Button>
         </div>
 
-        <Card>
+        <Separator />
+
+        <Card className="shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><Settings className="w-5 h-5" />Regras de Distribuição</CardTitle>
             <CardDescription>Defina em qual coluna (50%, 70% ou 100%) as horas extras serão lançadas para cada tipo de dia.</CardDescription>

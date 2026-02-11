@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { LayoutDashboard } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { MonitorSmartphone, Users, Clock, Calendar, BarChart3, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { Separator } from '@/components/ui/separator';
 import { getEmployees, getPunches } from '@/services/databaseService';
 import { Employee, Punch } from '@/types';
 import { getSyncStatus } from '@/services/offlineStorage';
@@ -71,19 +73,22 @@ const Dashboard = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        {/* Top Bar */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-black uppercase tracking-tight">Dashboard</h1>
+            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+              <LayoutDashboard className="w-6 h-6" />Dashboard
+            </h1>
             <p className="text-muted-foreground">Bem-vindo ao PontoWeb Pro</p>
           </div>
           <Link to="/kiosk">
-            <Button size="lg" className="gap-2 bg-foreground text-background hover:bg-foreground/90">
+            <Button size="lg" className="gap-2">
               <MonitorSmartphone className="h-5 w-5" />
               Abrir Quiosque
             </Button>
           </Link>
         </div>
+
+        <Separator />
 
         <DashboardIndicators
           employeeCount={employees.filter((e) => e.ativo).length}
@@ -103,7 +108,7 @@ const Dashboard = () => {
           <AlertasCriticos alertas={alertas} />
           
           {/* Sync Status Card */}
-          <Card>
+          <Card className="shadow-sm hover:shadow-md transition-shadow">
             <CardContent className="pt-6 space-y-3">
               <div className="flex items-center gap-2">
                 <RefreshCw className="w-5 h-5 text-muted-foreground" />
@@ -133,7 +138,7 @@ const Dashboard = () => {
             { title: 'Relatórios', desc: 'Análises e exportações', icon: BarChart3, href: '/relatorios/espelho' },
           ].map((item) => (
             <Link key={item.href} to={item.href}>
-              <Card className="hover:border-primary/50 transition-colors cursor-pointer h-full">
+              <Card className="hover:border-primary/50 transition-all cursor-pointer h-full shadow-sm hover:shadow-md">
                 <CardContent className="pt-6">
                   <item.icon className="h-8 w-8 text-primary mb-3" />
                   <h3 className="font-semibold">{item.title}</h3>

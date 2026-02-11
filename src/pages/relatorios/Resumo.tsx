@@ -10,6 +10,7 @@ import { generateTimecard, TimecardResult } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
 import { Employee, Company } from '@/types';
 import { cn } from '@/lib/utils';
+import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 
 interface EmployeeSummary {
@@ -87,9 +88,14 @@ export default function Resumo() {
     <AppLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <div><h1 className="text-2xl font-bold text-foreground">Resumo Mensal</h1><p className="text-muted-foreground">Totais consolidados por funcionário e departamento</p></div>
+          <div>
+            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><BarChart3 className="w-6 h-6" />Resumo Mensal</h1>
+            <p className="text-muted-foreground">Totais consolidados por funcionário e departamento</p>
+          </div>
           <Button variant="outline" onClick={handleExport}><Download className="w-4 h-4 mr-2" />Exportar Excel</Button>
         </div>
+        
+        <Separator />
         
         <Card>
           <CardContent className="pt-4">

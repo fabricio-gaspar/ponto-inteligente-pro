@@ -9,6 +9,9 @@ import {
 import {
   Collapsible, CollapsibleContent, CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import { useSystemConfig } from '@/hooks/useSystemConfig';
+import { useAuth } from '@/contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
 
 interface MenuItem {
   title: string;
@@ -72,7 +75,10 @@ interface AppSidebarProps {
 
 export function AppSidebar({ collapsed = false }: AppSidebarProps) {
   const location = useLocation();
+  const navigate = useNavigate();
   const [openMenus, setOpenMenus] = React.useState<string[]>(['Cadastros']);
+  const { config } = useSystemConfig();
+  const { signOut } = useAuth();
 
   const isActive = (href: string) => location.pathname === href;
   const isParentActive = (children?: { href: string }[]) =>
@@ -84,6 +90,11 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
     );
   };
 
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/auth', { replace: true });
+  };
+
   return (
     <aside className={cn(
       "flex flex-col h-screen bg-sidebar text-sidebar-foreground border-r border-sidebar-border transition-all duration-300",
@@ -92,12 +103,16 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       {/* Logo */}
       <div className="flex items-center h-16 px-4 border-b border-sidebar-border">
         <Link to="/" className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-sidebar-primary flex items-center justify-center">
-            <Clock className="w-5 h-5 text-sidebar-primary-foreground" />
-          </div>
+          {config.logo ? (
+            <img src={config.logo} alt="Logo" className="w-8 h-8 rounded-lg object-contain bg-white/10 p-0.5" />
+          ) : (
+            <div className="w-8 h-8 rounded-lg bg-sidebar-primary flex items-center justify-center">
+              <Clock className="w-5 h-5 text-sidebar-primary-foreground" />
+            </div>
+          )}
           {!collapsed && (
             <div className="flex flex-col">
-              <span className="font-semibold text-sidebar-primary-foreground text-sm">PontoWeb Pro</span>
+              <span className="font-semibold text-sidebar-primary-foreground text-sm">{config.systemTitle}</span>
               <span className="text-[10px] text-sidebar-foreground/60">REP-P Digital</span>
             </div>
           )}
@@ -154,15 +169,18 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       </nav>
 
       {/* Footer */}
-      <div className="border-t border-sidebar-border p-2">
+      <div className="border-t border-sidebar-border p-2 space-y-1">
         <Link to="/ajuda" className="flex items-center gap-3 px-3 py-2 rounded-md text-sm hover:bg-sidebar-accent transition-colors">
           <HelpCircle className="w-5 h-5" />
           {!collapsed && <span>Ajuda</span>}
         </Link>
-        <button className="flex items-center gap-3 px-3 py-2 rounded-md text-sm w-full hover:bg-sidebar-accent transition-colors text-destructive">
+        <button onClick={handleSignOut} className="flex items-center gap-3 px-3 py-2 rounded-md text-sm w-full hover:bg-sidebar-accent transition-colors text-destructive">
           <LogOut className="w-5 h-5" />
           {!collapsed && <span>Sair</span>}
         </button>
+        {!collapsed && (
+          <p className="text-[10px] text-sidebar-foreground/40 px-3 pt-1">v2.0 • Lovable Cloud</p>
+        )}
       </div>
     </aside>
   );

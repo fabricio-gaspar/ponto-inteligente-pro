@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { MonitorSmartphone, Save, MapPin, Camera, Clock } from 'lucide-react';
+import { Separator } from '@/components/ui/separator';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 
@@ -80,8 +81,10 @@ export default function RepConfig() {
           <Button onClick={handleSave}><Save className="w-4 h-4 mr-2" />Salvar</Button>
         </div>
 
+        <Separator />
+
         <div className="grid gap-6">
-          <Card>
+          <Card className="shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><MonitorSmartphone className="w-5 h-5" />Modo Quiosque</CardTitle>
               <CardDescription>Configurações do terminal de registro de ponto</CardDescription>
