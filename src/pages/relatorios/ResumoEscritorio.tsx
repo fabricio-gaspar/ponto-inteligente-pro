@@ -9,6 +9,7 @@ import { generateTimecard } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
 import { Employee, Company } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import { useSystemConfig } from '@/hooks/useSystemConfig';
 
 interface EmpresaGroup {
   empresa: Company;
@@ -33,6 +34,7 @@ export default function ResumoEscritorio() {
   const [groups, setGroups] = useState<EmpresaGroup[]>([]);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
+  const { config: systemConfig } = useSystemConfig();
 
   useEffect(() => {
     const load = async () => {
@@ -162,6 +164,29 @@ export default function ResumoEscritorio() {
   return (
     <AppLayout>
       <div className="space-y-6 resumo-escritorio">
+        {/* Print-only header with logo */}
+        <div className="hidden print:block border-b-2 border-black pb-3 mb-4">
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-4">
+              {systemConfig.logo ? (
+                <img src={systemConfig.logo} alt="Logo" className="w-16 h-16 object-contain rounded border" />
+              ) : (
+                <div className="w-16 h-16 bg-muted flex items-center justify-center rounded border">
+                  <span className="text-xs text-muted-foreground font-bold">LOGO</span>
+                </div>
+              )}
+              <div>
+                <h1 className="text-xl font-bold uppercase tracking-wide">RESUMO ESCRITÓRIO</h1>
+                <p className="text-sm text-muted-foreground">Relatório para escritório contábil</p>
+              </div>
+            </div>
+            <div className="text-right text-xs">
+              <p className="font-semibold">Período: {MESES[selectedMonth - 1]} / {selectedYear}</p>
+              <p className="text-muted-foreground">Sistema de Ponto Eletrônico</p>
+            </div>
+          </div>
+        </div>
+
         {/* Header - hidden on print */}
         <div className="flex items-center justify-between print:hidden">
           <div>

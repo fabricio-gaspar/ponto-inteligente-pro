@@ -12,6 +12,7 @@ import { Employee, Company } from '@/types';
 import { cn } from '@/lib/utils';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
+import { useSystemConfig } from '@/hooks/useSystemConfig';
 
 interface EmployeeSummary {
   id: string; nome: string; matricula: string; departamento: string;
@@ -29,6 +30,7 @@ export default function Resumo() {
   const [summaries, setSummaries] = useState<EmployeeSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const { config: systemConfig } = useSystemConfig();
   
   const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
@@ -87,7 +89,30 @@ export default function Resumo() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        {/* Print-only header with logo */}
+        <div className="hidden print:block border-b-2 border-black pb-3 mb-4">
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-4">
+              {systemConfig.logo ? (
+                <img src={systemConfig.logo} alt="Logo" className="w-16 h-16 object-contain rounded border" />
+              ) : (
+                <div className="w-16 h-16 bg-muted flex items-center justify-center rounded border">
+                  <span className="text-xs text-muted-foreground font-bold">LOGO</span>
+                </div>
+              )}
+              <div>
+                <h1 className="text-xl font-bold uppercase tracking-wide">RESUMO MENSAL</h1>
+                <p className="text-sm text-muted-foreground">Totais consolidados por funcionário</p>
+              </div>
+            </div>
+            <div className="text-right text-xs">
+              <p className="font-semibold">Período: {meses[selectedMonth - 1]} / {selectedYear}</p>
+              <p className="text-muted-foreground">Sistema de Ponto Eletrônico</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between print:hidden">
           <div>
             <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><BarChart3 className="w-6 h-6" />Resumo Mensal</h1>
             <p className="text-muted-foreground">Totais consolidados por funcionário e departamento</p>
@@ -95,7 +120,7 @@ export default function Resumo() {
           <Button variant="outline" onClick={handleExport}><Download className="w-4 h-4 mr-2" />Exportar Excel</Button>
         </div>
         
-        <Separator />
+        <Separator className="print:hidden" />
         
         <Card>
           <CardContent className="pt-4">
