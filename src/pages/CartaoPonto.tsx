@@ -27,11 +27,20 @@ import { Badge } from '@/components/ui/badge';
 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
+const isLightColor = (hex: string): boolean => {
+  const c = hex.replace('#', '');
+  const r = parseInt(c.substring(0, 2), 16);
+  const g = parseInt(c.substring(2, 4), 16);
+  const b = parseInt(c.substring(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 128;
+};
+
 interface TimeCardRow {
   dateObj: string; day: string; weekday: string; dayOfWeek: number; e1: string; s1: string; e2: string; s2: string; e3: string; s3: string;
   folga: boolean; isSpecialDay: boolean; specialDayName?: string; almocoLivre: boolean; compensado: boolean; neutro: boolean; isFolga: boolean; refeicao: boolean;
   e1Edited: boolean; s1Edited: boolean; e2Edited: boolean; s2Edited: boolean; e3Edited: boolean; s3Edited: boolean;
   normais: string; faltas: string; ex50: string; ex70: string; ex100: string; alertaIntervalo?: boolean;
+  tipoDiaSigla?: string; tipoDiaCor?: string;
 }
 
 interface ManualEdit { dateObj: string; field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3'; value: string; isManual: boolean; }
@@ -109,24 +118,20 @@ export default function CartaoPonto() {
         if (emp) {
           const sch = await getScheduleById(emp.horario_id);
           setSchedule(sch);
-          if (sch && isScheduleMonthlyConfig(sch.config)) {
-            const esc = await getEscalaMensal(emp.id, currentDate.getFullYear(), currentDate.getMonth() + 1);
-            setEscalaMensal(esc);
-            // Fallback: carregar tipos_dia de todos os schedules MENSAL da empresa
-            const allMonthlySchedules = await getMonthlySchedulesForCompany(emp.empresa_id);
-            const allTipos: TipoDia[] = [];
-            allMonthlySchedules.forEach(s => {
-              if (isScheduleMonthlyConfig(s.config)) {
-                (s.config.tipos_dia || []).forEach(t => {
-                  if (!allTipos.find(x => x.id === t.id)) allTipos.push(t);
-                });
-              }
-            });
-            setAllMonthlyTiposDia(allTipos);
-          } else {
-            setEscalaMensal(undefined);
-            setAllMonthlyTiposDia([]);
-          }
+          // Carregar escala mensal para QUALQUER tipo de schedule
+          const esc = await getEscalaMensal(emp.id, currentDate.getFullYear(), currentDate.getMonth() + 1);
+          setEscalaMensal(esc);
+          // Carregar tipos_dia de todos os schedules MENSAL da empresa (para resolver siglas)
+          const allMonthlySchedules = await getMonthlySchedulesForCompany(emp.empresa_id);
+          const allTipos: TipoDia[] = [];
+          allMonthlySchedules.forEach(s => {
+            if (isScheduleMonthlyConfig(s.config)) {
+              (s.config.tipos_dia || []).forEach(t => {
+                if (!allTipos.find(x => x.id === t.id)) allTipos.push(t);
+              });
+            }
+          });
+          setAllMonthlyTiposDia(allTipos);
         }
       }
     };
@@ -172,6 +177,7 @@ export default function CartaoPonto() {
           isFolga: tipoDia?.is_folga || !!holiday, refeicao: tipoDia?.somar_t ?? false,
           e1Edited: false, s1Edited: false, e2Edited: false, s2Edited: false, e3Edited: false, s3Edited: false,
           alertaIntervalo: calculated.alertaIntervalo,
+          tipoDiaSigla: tipoDia?.sigla, tipoDiaCor: tipoDia?.cor,
         };
       });
     }
@@ -198,22 +204,28 @@ export default function CartaoPonto() {
 
     const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
-    return days.map((day) => {
+    return days.map((day, index) => {
       const dateStr = format(day, 'yyyy-MM-dd');
       const weekday = getDay(day);
       const dayPunches = punches.filter((p) => p.timestamp.startsWith(dateStr)).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
       const holiday = holidays.find((h) => h.data === dateStr);
-      const isFolga = !diasTrabalho.includes(weekday);
       const isDomingo = weekday === 0;
       const isSabado = weekday === 6;
       const diaConfig = getWeekdayConfig(weekday);
-      const getTime = (index: number) => dayPunches[index] ? format(parseISO(dayPunches[index].timestamp), 'HH:mm') : '';
-      const almocoLivreFlag = diaConfig?.almoco_livre ?? false;
+      const getTime = (idx: number) => dayPunches[idx] ? format(parseISO(dayPunches[idx].timestamp), 'HH:mm') : '';
+
+      // Verificar se existe escala mensal para este funcionário (mesmo com horário semanal)
+      const escalaTipoId = escalaMensal?.dias?.[index];
+      const escalaTipoDia = escalaTipoId ? allMonthlyTiposDia.find(t => t.id === escalaTipoId) : undefined;
+
+      // Se tem escala mensal, usar folga da escala; senão, usar dias de trabalho do horário semanal
+      const isFolga = escalaTipoDia ? (escalaTipoDia.is_folga || !!holiday) : (!diasTrabalho.includes(weekday) || !!holiday);
+      const almocoLivreFlag = escalaTipoDia?.almoco_livre ?? diaConfig?.almoco_livre ?? false;
       
       const row = {
         dateObj: dateStr, day: format(day, 'dd'), weekday: DIAS_SEMANA[weekday],
         e1: getTime(0), s1: getTime(1), e2: getTime(2), s2: getTime(3), e3: getTime(4), s3: getTime(5),
-        folga: isFolga || !!holiday, isSpecialDay: isDomingo || !!holiday, specialDayName: holiday?.descricao,
+        folga: isFolga, isSpecialDay: isDomingo || !!holiday, specialDayName: holiday?.descricao,
         almocoLivre: almocoLivreFlag, intervaloMinimo: 60,
       };
 
@@ -222,10 +234,11 @@ export default function CartaoPonto() {
 
       return {
         ...calculated, dayOfWeek: weekday,
-        almocoLivre: almocoLivreFlag, compensado: diaConfig?.compensado ?? false, neutro: diaConfig?.neutro ?? false,
-        isFolga: diaConfig?.is_extra || isFolga || !!holiday, refeicao: diaConfig?.somar_t ?? false,
+        almocoLivre: almocoLivreFlag, compensado: escalaTipoDia?.compensado ?? diaConfig?.compensado ?? false, neutro: escalaTipoDia?.neutro ?? diaConfig?.neutro ?? false,
+        isFolga, refeicao: escalaTipoDia?.somar_t ?? diaConfig?.somar_t ?? false,
         e1Edited: false, s1Edited: false, e2Edited: false, s2Edited: false, e3Edited: false, s3Edited: false,
         alertaIntervalo: calculated.alertaIntervalo,
+        tipoDiaSigla: escalaTipoDia?.sigla, tipoDiaCor: escalaTipoDia?.cor,
       };
     });
   }, [selectedEmployee, punches, holidays, currentMonth, schedule, escalaMensal, allMonthlyTiposDia]);
@@ -467,8 +480,22 @@ export default function CartaoPonto() {
                         );
                       })}
 
-                      {/* Ajuste, Abono 2-4, Observações (empty placeholders) */}
-                      <td className="px-1 py-0.5 text-center border-r border-slate-200 text-slate-400">—</td>
+                      {/* Ajuste (mostra sigla do tipo de dia da escala) */}
+                      <td className="px-1 py-0.5 text-center border-r border-slate-200">
+                        {row.tipoDiaSigla ? (
+                          <span
+                            className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold"
+                            style={{
+                              backgroundColor: row.tipoDiaCor || '#e5e7eb',
+                              color: row.tipoDiaCor ? (isLightColor(row.tipoDiaCor) ? '#1e293b' : '#ffffff') : '#64748b',
+                            }}
+                          >
+                            {row.tipoDiaSigla}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
                       <td className="px-1 py-0.5 text-center border-r border-slate-200 text-slate-400">—</td>
                       <td className="px-1 py-0.5 text-center border-r border-slate-200 text-slate-400">—</td>
                       <td className="px-1 py-0.5 text-center border-r border-slate-200 text-slate-400">—</td>
