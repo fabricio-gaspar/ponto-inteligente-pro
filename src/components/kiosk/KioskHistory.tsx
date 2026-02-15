@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Clock, X, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
+import { getAllTodayPunches, getAllCachedEmployees } from '@/services/offlineStorage';
 
 const PUNCH_LABELS: Record<string, string> = {
   ENTRADA: 'Entrada',
@@ -30,25 +31,63 @@ export function KioskHistory({ open, onClose }: KioskHistoryProps) {
     const fetchAllPunches = async () => {
       setLoading(true);
       try {
-        const today = new Date().toISOString().split('T')[0];
-        const { data: punchData } = await supabase
-          .from('punches')
-          .select('timestamp, type, employee_id')
-          .gte('timestamp', `${today}T00:00:00`)
-          .lte('timestamp', `${today}T23:59:59`)
-          .order('timestamp', { ascending: true });
+        let punchData: { timestamp: string; type: string; employee_id: string }[] = [];
+        let nameMap: Record<string, string> = {};
 
-        if (!punchData || punchData.length === 0) { setGroups([]); setLoading(false); return; }
+        if (navigator.onLine) {
+          // Try online first
+          try {
+            const today = new Date().toISOString().split('T')[0];
+            const { data } = await supabase
+              .from('punches')
+              .select('timestamp, type, employee_id')
+              .gte('timestamp', `${today}T00:00:00`)
+              .lte('timestamp', `${today}T23:59:59`)
+              .order('timestamp', { ascending: true });
 
-        // Get unique employee IDs
-        const employeeIds = [...new Set(punchData.map(p => p.employee_id))];
-        const { data: employees } = await supabase
-          .from('employees')
-          .select('id, nome')
-          .in('id', employeeIds);
+            if (data && data.length > 0) {
+              punchData = data;
+              const employeeIds = [...new Set(data.map(p => p.employee_id))];
+              const { data: employees } = await supabase
+                .from('employees')
+                .select('id, nome')
+                .in('id', employeeIds);
+              (employees || []).forEach(e => { nameMap[e.id] = e.nome; });
+            }
+          } catch {
+            // Fall through to offline
+          }
+        }
 
-        const nameMap: Record<string, string> = {};
-        (employees || []).forEach(e => { nameMap[e.id] = e.nome; });
+        // Offline fallback or merge with local unsynced
+        if (punchData.length === 0 || !navigator.onLine) {
+          try {
+            const localPunches = await getAllTodayPunches();
+            const localEmployees = await getAllCachedEmployees();
+            localEmployees.forEach(e => { nameMap[e.id] = e.nome; });
+
+            if (punchData.length === 0) {
+              punchData = localPunches.map(p => ({
+                timestamp: p.timestamp,
+                type: p.type,
+                employee_id: p.employee_id,
+              }));
+            } else {
+              // Merge unsynced local punches
+              const hashSet = new Set(punchData.map(p => `${p.employee_id}|${p.timestamp}`));
+              for (const lp of localPunches) {
+                const key = `${lp.employee_id}|${lp.timestamp}`;
+                if (!hashSet.has(key)) {
+                  punchData.push({ timestamp: lp.timestamp, type: lp.type, employee_id: lp.employee_id });
+                }
+              }
+            }
+          } catch (err) {
+            console.error('[KioskHistory] Offline fallback failed:', err);
+          }
+        }
+
+        if (punchData.length === 0) { setGroups([]); setLoading(false); return; }
 
         // Group by employee
         const grouped: Record<string, { time: string; type: string }[]> = {};

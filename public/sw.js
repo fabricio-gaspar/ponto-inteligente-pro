@@ -1,8 +1,9 @@
-const CACHE_NAME = 'pontowebpro-v1';
+const CACHE_NAME = 'pontowebpro-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/favicon.ico',
+  '/manifest.json',
 ];
 
 self.addEventListener('install', (event) => {
@@ -23,26 +24,34 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  
-  // Only cache GET requests for static assets
+
+  // Only handle GET requests
   if (request.method !== 'GET') return;
-  
-  // Don't cache API calls
+
   const url = new URL(request.url);
+
+  // Skip API / Supabase calls — let the app handle offline logic
   if (url.pathname.startsWith('/rest/') || url.hostname.includes('supabase')) return;
 
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      // Network first, fallback to cache
-      return fetch(request)
-        .then((response) => {
-          if (response.ok && (request.url.endsWith('.js') || request.url.endsWith('.css') || request.url.endsWith('.html'))) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return response;
+  // Same-origin static assets: stale-while-revalidate
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(request).then((cached) => {
+          const fetchPromise = fetch(request)
+            .then((response) => {
+              if (response.ok) {
+                cache.put(request, response.clone());
+              }
+              return response;
+            })
+            .catch(() => cached || new Response('Offline', { status: 503 }));
+
+          // Return cached immediately if available, update in background
+          return cached || fetchPromise;
         })
-        .catch(() => cached || new Response('Offline', { status: 503 }));
-    })
-  );
+      )
+    );
+    return;
+  }
 });
