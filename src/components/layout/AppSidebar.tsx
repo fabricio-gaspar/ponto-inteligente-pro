@@ -151,8 +151,8 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
                             "flex items-center gap-2 pl-10 pr-4 py-[6px] text-[13px] transition-colors",
                             "hover:bg-sidebar-accent",
                             isActive(child.href)
-                              ? "text-primary font-semibold"
-                              : "text-primary/80"
+                              ? "text-foreground font-semibold"
+                              : "text-sidebar-foreground"
                           )}
                         >
                           <ChevronRight className="w-3 h-3 flex-shrink-0" />

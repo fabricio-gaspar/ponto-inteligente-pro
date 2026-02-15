@@ -15,6 +15,8 @@ export default function Auth() {
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [signupNome, setSignupNome] = useState('');
+  const [resetEmail, setResetEmail] = useState('');
+  const [showReset, setShowReset] = useState(false);
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -143,7 +145,64 @@ export default function Auth() {
                 <Button type="submit" className="w-full h-9 text-[13px] font-medium" disabled={loading}>
                   {loading ? 'Entrando...' : 'Entrar'}
                 </Button>
+                <button
+                  type="button"
+                  onClick={() => setShowReset(true)}
+                  className="w-full text-[12px] text-primary hover:underline text-center"
+                >
+                  Esqueci minha senha
+                </button>
               </form>
+
+              {/* Reset password modal */}
+              {showReset && (
+                <div className="px-6 pb-6 -mt-2">
+                  <div className="border border-border rounded p-4 space-y-3 bg-muted/30">
+                    <p className="text-[12px] font-medium text-foreground">Recuperar senha</p>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
+                      <Input
+                        type="email"
+                        placeholder="Digite seu email"
+                        value={resetEmail}
+                        onChange={e => setResetEmail(e.target.value)}
+                        className="pl-10 h-9 text-sm"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        className="flex-1 h-8 text-[12px]"
+                        disabled={loading || !resetEmail}
+                        onClick={async () => {
+                          setLoading(true);
+                          const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
+                            redirectTo: window.location.origin,
+                          });
+                          setLoading(false);
+                          if (error) {
+                            toast({ title: 'Erro', description: error.message, variant: 'destructive' });
+                          } else {
+                            toast({ title: 'Email enviado', description: 'Verifique sua caixa de entrada para redefinir a senha.' });
+                            setShowReset(false);
+                            setResetEmail('');
+                          }
+                        }}
+                      >
+                        {loading ? 'Enviando...' : 'Enviar'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-[12px]"
+                        onClick={() => { setShowReset(false); setResetEmail(''); }}
+                      >
+                        Cancelar
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </TabsContent>
 
             {/* Signup */}
