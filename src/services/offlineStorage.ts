@@ -226,6 +226,48 @@ export const getConfig = async <T>(key: string): Promise<T | null> => {
 };
 
 /**
+ * Retorna todos os funcionários cacheados no IndexedDB
+ */
+export const getAllCachedEmployees = async (): Promise<Employee[]> => {
+  const database = await initDB();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(['employees'], 'readonly');
+    const store = transaction.objectStore('employees');
+    const request = store.getAll();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+};
+
+/**
+ * Retorna funcionários com biometria facial habilitada do cache local
+ */
+export const getCachedFacialEmployees = async (): Promise<Employee[]> => {
+  const all = await getAllCachedEmployees();
+  return all.filter(e => e.facial_enabled && e.ativo && e.foto_base64);
+};
+
+/**
+ * Retorna todas as batidas de hoje do IndexedDB (todos os funcionários)
+ */
+export const getAllTodayPunches = async (): Promise<Punch[]> => {
+  const database = await initDB();
+  const today = new Date().toISOString().split('T')[0];
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(['punches'], 'readonly');
+    const store = transaction.objectStore('punches');
+    const request = store.getAll();
+    request.onsuccess = () => {
+      const punches = (request.result || []).filter((p: Punch) =>
+        p.timestamp.startsWith(today)
+      );
+      resolve(punches.sort((a: Punch, b: Punch) => a.timestamp.localeCompare(b.timestamp)));
+    };
+    request.onerror = () => reject(request.error);
+  });
+};
+
+/**
  * Limpa dados antigos (mais de 90 dias)
  */
 export const cleanupOldData = async (): Promise<number> => {

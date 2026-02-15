@@ -93,16 +93,31 @@ export const startSyncLoop = (onSyncComplete?: (count: number) => void): void =>
   // Run immediately, then every 30s
   runSync();
   syncInterval = setInterval(runSync, 30000);
+
+  // Auto-sync when connection is restored
+  window.addEventListener('online', handleOnlineEvent);
 };
 
 /**
- * Stops the background sync loop.
+ * Stops the background sync loop and removes the online listener.
  */
 export const stopSyncLoop = (): void => {
   if (syncInterval) {
     clearInterval(syncInterval);
     syncInterval = null;
   }
+  window.removeEventListener('online', handleOnlineEvent);
+};
+
+/** Handler for the 'online' event — syncs immediately when connection returns */
+const handleOnlineEvent = () => {
+  console.log('[Sync] Connection restored, syncing immediately...');
+  syncPendingPunches().then((count) => {
+    if (count > 0) console.log(`[Sync] Synced ${count} punches on reconnect`);
+  });
+  cacheAllEmployees().then((count) => {
+    if (count > 0) console.log(`[Sync] Refreshed ${count} employees on reconnect`);
+  });
 };
 
 /**

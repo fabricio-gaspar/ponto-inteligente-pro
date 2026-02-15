@@ -7,7 +7,7 @@ import { Employee, KioskState, Punch } from '@/types';
 import { supabase } from '@/integrations/supabase/client';
 import { captureFrame, requestCameraPermission } from '@/services/geminiService';
 import { compareImagesLocally } from '@/services/localFacialCompare';
-import { getSyncStatus, savePunch as saveOfflinePunch, cacheEmployee } from '@/services/offlineStorage';
+import { getSyncStatus, savePunch as saveOfflinePunch, cacheEmployee, getCachedFacialEmployees, getTodayPunches as getOfflineTodayPunches, getEmployeeByMatricula as getOfflineEmployeeByMatricula } from '@/services/offlineStorage';
 import { generatePunchHash } from '@/services/calculationEngine';
 import { startSyncLoop, stopSyncLoop, cacheAllEmployees } from '@/services/syncService';
 import { KioskHistory } from './KioskHistory';
@@ -52,6 +52,23 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
   if (facialEmployeesCache && (now - facialCacheTimestamp) < CACHE_TTL) {
     return facialEmployeesCache;
   }
+
+  // If offline, go straight to IndexedDB
+  if (!navigator.onLine) {
+    try {
+      const cached = await getCachedFacialEmployees();
+      if (cached.length > 0) {
+        facialEmployeesCache = cached;
+        facialCacheTimestamp = now;
+        console.log(`[Offline] Loaded ${cached.length} facial employees from IndexedDB`);
+        return cached;
+      }
+    } catch (err) {
+      console.error('[Offline] Failed to get cached facial employees:', err);
+    }
+    return facialEmployeesCache || [];
+  }
+
   try {
     const { data, error } = await supabase
       .from('employees')
@@ -64,7 +81,15 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
     facialCacheTimestamp = now;
     return facialEmployeesCache;
   } catch (err) {
-    console.error('Failed to fetch facial employees:', err);
+    console.error('Supabase failed, falling back to IndexedDB:', err);
+    try {
+      const cached = await getCachedFacialEmployees();
+      if (cached.length > 0) {
+        facialEmployeesCache = cached;
+        facialCacheTimestamp = now;
+        return cached;
+      }
+    } catch {}
     return facialEmployeesCache || [];
   }
 }
@@ -100,6 +125,11 @@ async function identifyByFace(
 }
 
 async function fetchEmployeeByMatricula(matricula: string): Promise<Employee | null> {
+  // If offline, skip Supabase to avoid timeout
+  if (!navigator.onLine) {
+    console.log('[Offline] Fetching employee by matricula from IndexedDB');
+    return getOfflineEmployeeByMatricula(matricula);
+  }
   try {
     const { data, error } = await supabase
       .from('employees').select('*').eq('matricula', matricula).eq('ativo', true).maybeSingle();
@@ -112,21 +142,47 @@ async function fetchEmployeeByMatricula(matricula: string): Promise<Employee | n
     return null;
   } catch (err) {
     console.error('Supabase fetch failed, trying offline cache:', err);
-    const { getEmployeeByMatricula } = await import('@/services/offlineStorage');
-    return getEmployeeByMatricula(matricula);
+    return getOfflineEmployeeByMatricula(matricula);
   }
 }
 
 async function fetchTodayPunches(employeeId: string): Promise<Punch[]> {
   const today = new Date().toISOString().split('T')[0];
+
+  let serverPunches: Punch[] = [];
+  let offlinePunches: Punch[] = [];
+
+  // Try server if online
+  if (navigator.onLine) {
+    try {
+      const { data, error } = await supabase
+        .from('punches').select('*').eq('employee_id', employeeId)
+        .gte('timestamp', `${today}T00:00:00`).lte('timestamp', `${today}T23:59:59`)
+        .order('timestamp', { ascending: true });
+      if (!error) serverPunches = (data || []) as unknown as Punch[];
+    } catch {}
+  }
+
+  // Always check IndexedDB for unsynced punches
   try {
-    const { data, error } = await supabase
-      .from('punches').select('*').eq('employee_id', employeeId)
-      .gte('timestamp', `${today}T00:00:00`).lte('timestamp', `${today}T23:59:59`)
-      .order('timestamp', { ascending: true });
-    if (error) throw error;
-    return (data || []) as unknown as Punch[];
-  } catch { return []; }
+    offlinePunches = await getOfflineTodayPunches(employeeId);
+  } catch {}
+
+  // If no server data (offline), use only local
+  if (serverPunches.length === 0 && !navigator.onLine) {
+    return offlinePunches;
+  }
+
+  // Merge & deduplicate by hash
+  const hashSet = new Set(serverPunches.map(p => p.hash));
+  const merged = [...serverPunches];
+  for (const p of offlinePunches) {
+    if (!hashSet.has(p.hash)) {
+      merged.push(p);
+      hashSet.add(p.hash);
+    }
+  }
+  return merged.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 }
 
 async function createPunchRecord(data: {
