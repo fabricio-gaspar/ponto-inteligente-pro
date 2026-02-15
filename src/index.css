@@ -219,6 +219,33 @@
       top: 10%;
     }
   }
+
+  /* Countdown ring */
+  .kiosk-countdown-ring {
+    position: relative;
+    width: 56px;
+    height: 56px;
+  }
+
+  /* Success check animation */
+  .kiosk-success-check {
+    animation: kiosk-check-pop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+  }
+
+  @keyframes kiosk-check-pop {
+    0% { transform: scale(0); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  /* Photo validated pulse */
+  .kiosk-photo-validated {
+    animation: kiosk-photo-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes kiosk-photo-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 hsl(var(--success) / 0.4); }
+    50% { box-shadow: 0 0 0 8px hsl(var(--success) / 0); }
+  }
 }
 
 /* ============= Enterprise Form Styles (High-Density) ============= */
