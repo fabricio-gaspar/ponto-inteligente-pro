@@ -6,6 +6,7 @@ import { HashRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import Auth from "./pages/Auth";
+import ResetPassword from "./pages/ResetPassword";
 import Dashboard from "./pages/Dashboard";
 import Kiosk from "./pages/Kiosk";
 import NotFound from "./pages/NotFound";
@@ -56,6 +57,7 @@ const App = () => (
         <AuthProvider>
           <Routes>
             <Route path="/auth" element={<Auth />} />
+            <Route path="/auth/reset-password" element={<ResetPassword />} />
             <Route path="/kiosk" element={<P><Kiosk /></P>} />
             <Route path="/" element={<P><Dashboard /></P>} />
             <Route path="/dashboard" element={<P><Dashboard /></P>} />

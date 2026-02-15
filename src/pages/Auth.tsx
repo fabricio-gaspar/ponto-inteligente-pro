@@ -177,7 +177,7 @@ export default function Auth() {
                         onClick={async () => {
                           setLoading(true);
                           const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
-                            redirectTo: window.location.origin,
+                            redirectTo: window.location.origin + '/#/auth/reset-password',
                           });
                           setLoading(false);
                           if (error) {
