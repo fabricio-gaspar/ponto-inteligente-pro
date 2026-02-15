@@ -1,123 +1,122 @@
 
-# Quiosque - Sistema de Biometria Facial Profissional
+# Kiosk 100% Offline - Plano de Implementacao
 
 ## Problemas Identificados
 
-### 1. Camera pode nao mostrar imagem
-O countdown de auto-captura (3s) inicia imediatamente ao entrar no step CAMERA, mas o video pode nao estar pronto ainda. A funcao `captureFrame` verifica `video.videoWidth` e retorna string vazia se o video nao carregou, resultando em erro silencioso.
+### 1. `fetchFacialEmployees()` nao funciona offline
+A funcao busca funcionarios SOMENTE do Supabase. Quando o cache em memoria expira (60s), se estiver offline, retorna array vazio e a biometria falha completamente.
 
-### 2. Tempo de captura muito curto
-3 segundos e insuficiente para posicionar o rosto corretamente, especialmente em ambientes com iluminacao ruim.
+### 2. `fetchTodayPunches()` nao funciona offline
+Busca batidas do dia SOMENTE do Supabase. Offline, retorna array vazio, fazendo o sistema calcular o tipo errado da batida (sempre ENTRADA).
 
-### 3. Imagem do funcionario nao aparece na tela de sucesso
-Ao validar a biometria, a tela SUCCESS mostra apenas texto (nome, CPF, horario). Nao exibe a foto do funcionario cadastrada nem a foto capturada.
+### 3. `KioskHistory` nao funciona offline
+O historico do dia busca SOMENTE do Supabase. Offline, mostra "Nenhum registro hoje" mesmo com batidas registradas localmente.
 
-### 4. Falta feedback visual profissional
-Nao ha indicacao de qualidade da imagem, progresso da comparacao, ou animacoes de transicao entre estados.
+### 4. Service Worker nao cacheia assets do Vite
+O SW so cacheia arquivos que terminam em `.js`, `.css`, `.html`, mas o Vite gera nomes com hash (ex: `index-a3f2b1.js`). Alem disso, nao cacheia fontes, imagens ou o manifest.
 
----
+### 5. Sem funcao para buscar funcionarios faciais do IndexedDB
+O `offlineStorage.ts` nao tem funcao para listar todos os funcionarios com `facial_enabled` e `foto_base64` do cache local.
 
-## Solucao Proposta
+## Solucao
 
-### Mudancas no `src/types/index.ts`
-- Adicionar campo `capturedImage?: string` ao `KioskState` para armazenar a foto capturada
+### Arquivo: `src/services/offlineStorage.ts`
+Adicionar duas funcoes novas:
 
-### Mudancas no `src/components/kiosk/KioskMode.tsx`
+- **`getAllCachedEmployees()`**: Retorna todos os funcionarios do IndexedDB. Usada como fallback quando offline.
+- **`getCachedFacialEmployees()`**: Filtra funcionarios com `facial_enabled=true`, `ativo=true` e `foto_base64` preenchido. Usada pela identificacao facial offline.
 
-**A. Corrigir camera nao pronta:**
-- Aguardar o evento `loadeddata` do video ANTES de iniciar o countdown
-- Adicionar estado `cameraReady` que so ativa quando `video.videoWidth > 0`
-- O countdown so inicia apos camera pronta
+### Arquivo: `src/components/kiosk/KioskMode.tsx`
+Modificar tres funcoes para funcionar offline:
 
-**B. Aumentar tempo de captura:**
-- Mudar countdown de 3 para 5 segundos
-- Mostrar barra de progresso circular ao inves de apenas numero
+**A. `fetchFacialEmployees()`**
+- Tentar Supabase primeiro
+- Se falhar (offline), buscar do IndexedDB via `getCachedFacialEmployees()`
+- Manter cache em memoria para performance
 
-**C. Melhorar tela CAMERA:**
-- Adicionar indicadores de qualidade em tempo real (iluminacao, posicao)
-- Manter botao "Cancelar" visivel e acessivel
-- Adicionar botao "Capturar Agora" para captura manual antes do countdown
-- Exibir guia visual mais profissional com moldura de rosto animada
+**B. `fetchTodayPunches()`**
+- Tentar Supabase primeiro
+- Se falhar (offline), buscar do IndexedDB via `getTodayPunches()` que ja existe
+- Combinar batidas do servidor + batidas locais nao sincronizadas para ter a contagem correta
 
-**D. Tela de PROCESSING melhorada:**
-- Mostrar a imagem capturada ao lado de um spinner
-- Exibir progresso "Comparando 3/15 funcionarios..."
-- Animacao de scanning sobre a foto capturada
+**C. `fetchEmployeeByMatricula()`**
+- Ja tem fallback offline (ok), mas melhorar para tentar IndexedDB primeiro quando `navigator.onLine === false` para evitar timeout
 
-**E. Tela de SUCCESS com foto do funcionario:**
-- Exibir lado a lado: foto capturada + foto cadastrada do funcionario
-- Mostrar score de confianca (ex: "Confianca: 87%")
-- Badge com tipo de batida (ENTRADA, SAIDA, etc.)
-- Animacao de check verde sobre as fotos
-- Aumentar tempo de exibicao de 5s para 7s
+### Arquivo: `src/components/kiosk/KioskHistory.tsx`
+Adicionar fallback offline:
+- Se Supabase falhar, buscar batidas de hoje do IndexedDB
+- Buscar nomes dos funcionarios do cache de employees
+- Agrupar da mesma forma que faz online
 
-**F. Tela de ERROR melhorada:**
-- Mostrar a foto capturada que falhou
-- Mensagem mais clara sobre o motivo da falha
-- Botoes: "Tentar Novamente" (reabre camera) e "Digitar Matricula" (fallback)
+### Arquivo: `src/services/syncService.ts`
+Melhorar o `cacheAllEmployees`:
+- Garantir que `foto_base64` seja incluido no cache (ja faz `select('*')`, ok)
+- Adicionar listener de `online` event para sincronizar imediatamente quando voltar
 
-### Mudancas no `src/index.css`
-- Adicionar animacao de progresso circular para countdown
-- Animacao de pulse para foto validada
-- Transicoes suaves entre estados
-
----
+### Arquivo: `public/sw.js`
+Melhorar o Service Worker:
+- Cachear TODOS os assets retornados pelo Vite (qualquer request do mesmo origin)
+- Usar estrategia "stale-while-revalidate" para assets estaticos
+- Manter "network-first" para chamadas API
 
 ## Detalhes Tecnicos
 
-### Novo fluxo da camera:
+### Fluxo offline completo:
 
 ```text
-IDENTIFY -> clica "Identificar"
+[App carrega online]
+  |-- cacheAllEmployees() -> IndexedDB (com foto_base64)
+  |-- SW cacheia assets estaticos
   |
-  v
-CAMERA (camera abrindo... aguardando stream)
-  |-- video.onloadeddata -> cameraReady = true
-  |-- Inicia countdown de 5 segundos
-  |-- Usuario pode clicar "Capturar Agora" ou "Cancelar"
+[Internet cai]
   |
-  v
-PROCESSING (mostra foto capturada + progresso)
-  |-- "Analisando imagem..."
-  |-- "Comparando com funcionarios (3/15)..."
+[Usuario bate ponto no Kiosk]
+  |-- fetchFacialEmployees() -> FALHA Supabase -> IndexedDB (ok)
+  |-- compareImagesLocally() -> 100% local (ok)
+  |-- fetchTodayPunches() -> FALHA Supabase -> IndexedDB (ok)
+  |-- createPunchRecord() -> FALHA insert -> saveOfflinePunch IndexedDB (ok)
+  |-- Badge "X pendente(s)" aparece
   |
-  v
-SUCCESS (fotos lado a lado + comprovante)
-  |-- Foto capturada | Foto cadastrada
-  |-- Nome, CPF, Horario, Score
-  |-- Auto-retorna em 7s
+[Internet volta]
+  |-- syncPendingPunches() automatico (30s loop)
+  |-- Badge desaparece
 ```
 
-### Estado `capturedImage`:
-- Armazenado no KioskState para persistir entre steps
-- Exibido em PROCESSING, SUCCESS e ERROR
-- Limpo ao voltar para IDENTIFY
+### Funcoes novas em offlineStorage.ts:
 
-### Progresso da comparacao facial:
-- `identifyByFace` recebe callback `onProgress(current, total)`
-- UI atualiza em tempo real: "Comparando 5/12 funcionarios..."
+```text
+getAllCachedEmployees(): Promise<Employee[]>
+  -> Abre transaction readonly em 'employees'
+  -> getAll()
+  -> Retorna todos
+
+getCachedFacialEmployees(): Promise<Employee[]>
+  -> getAllCachedEmployees()
+  -> Filtra: facial_enabled && ativo && foto_base64
+```
+
+### Modificacao em fetchTodayPunches (KioskMode):
+
+```text
+1. Se online: query Supabase
+2. Se falha: query IndexedDB (getTodayPunches do offlineStorage)
+3. SEMPRE: buscar tambem batidas locais nao sincronizadas do mesmo employee/dia
+4. Merge: combinar e deduplicar por hash
+5. Ordenar por timestamp
+```
+
+### Service Worker melhorado:
+
+```text
+- Install: pre-cachear /, /index.html, /favicon.ico, /manifest.json
+- Fetch (same-origin, GET, nao-API): 
+    stale-while-revalidate (retorna cache + atualiza em background)
+- Fetch (API/supabase): network-only (deixar app lidar com offline)
+```
 
 ### Arquivos modificados:
-1. `src/types/index.ts` - Adicionar `capturedImage` e `matchScore` ao KioskState
-2. `src/components/kiosk/KioskMode.tsx` - Refatorar fluxo completo
-3. `src/index.css` - Novas animacoes e estilos
-
-### Resumo visual da tela SUCCESS:
-
-```text
-+------------------------------------------+
-|        Ponto Registrado!                 |
-|                                          |
-|  [Foto Capturada]  [Foto Cadastrada]     |
-|      Captura          Cadastro           |
-|                                          |
-|  Joao Silva da Costa                     |
-|  ENTRADA - 08:02:15                      |
-|  Confianca: 87%                          |
-|                                          |
-|  --- Comprovante ---                     |
-|  NSR: 1234 | CPF: ***.***.***-**         |
-|  Hash: a3f2b1...                         |
-|  Localizacao registrada                  |
-+------------------------------------------+
-```
+1. `src/services/offlineStorage.ts` - 2 funcoes novas
+2. `src/components/kiosk/KioskMode.tsx` - Fallbacks offline em 3 funcoes
+3. `src/components/kiosk/KioskHistory.tsx` - Fallback offline completo
+4. `public/sw.js` - Estrategia melhorada de cache
+5. `src/services/syncService.ts` - Auto-sync no evento 'online'
