@@ -1,36 +1,49 @@
 
 
-# Recuperacao de Senha - Fluxo Completo
+# Menu Lateral - Elegante e Moderno
 
-## Problema Atual
+## Conceito
 
-O botao "Esqueci minha senha" envia o email, mas quando o usuario clica no link recebido, nada acontece porque:
+Trocar o visual cinza/flat atual por um sidebar escuro e sofisticado, com fundo em tom dark navy, texto branco, e acentos na cor primaria (laranja/teal). Isso cria contraste elegante com o conteudo claro da pagina.
 
-1. Nao existe uma pagina para digitar a nova senha
-2. O `redirectTo` aponta para `window.location.origin` sem considerar o HashRouter (`#`)
-3. O evento `PASSWORD_RECOVERY` do sistema de autenticacao nao e detectado
+## Mudancas
 
-## O Que Sera Feito
+### 1. `src/index.css` - Variaveis do sidebar (light mode)
 
-### 1. Criar pagina de redefinicao de senha (`src/pages/ResetPassword.tsx`)
-- Formulario com "Nova senha" e "Confirmar senha"
-- Validacao de tamanho minimo (6 caracteres) e confirmacao
-- Mesmo estilo visual da tela de login (fundo escuro + card branco centralizado)
-- Apos redefinir com sucesso, redireciona para o Dashboard
+Substituir as variaveis do sidebar para um visual dark elegante:
 
-### 2. Adicionar rota no `src/App.tsx`
-- Nova rota publica: `/auth/reset-password` (sem protecao, pois o usuario ainda esta no fluxo de recuperacao)
+```text
+--sidebar-background: 220 20% 16%    (dark navy, quase preto azulado)
+--sidebar-foreground: 220 10% 85%    (cinza claro/branco suave)
+--sidebar-primary: 20 90% 48%        (manter laranja primario)
+--sidebar-primary-foreground: 0 0% 100%
+--sidebar-accent: 220 20% 22%        (navy levemente mais claro para hover)
+--sidebar-accent-foreground: 0 0% 98%
+--sidebar-border: 220 15% 24%        (borda sutil, quase invisivel)
+```
 
-### 3. Detectar evento de recuperacao no `src/contexts/AuthContext.tsx`
-- Quando o sistema de autenticacao emitir o evento `PASSWORD_RECOVERY`, redirecionar automaticamente o usuario para a pagina de redefinicao de senha
+### 2. `src/components/layout/AppSidebar.tsx` - Reestilizar
 
-### 4. Corrigir o link de redirecionamento no `src/pages/Auth.tsx`
-- Alterar o `redirectTo` de `window.location.origin` para `window.location.origin + '/#/auth/reset-password'`
-- Isso garante que o link do email leve o usuario direto para o formulario de nova senha
+**Header/Logo:**
+- Texto do titulo em branco (`text-white`)
+- Subtitulo em tom claro com opacidade (`text-white/50`)
 
-## Arquivos Modificados
-- `src/pages/ResetPassword.tsx` -- novo arquivo
-- `src/App.tsx` -- adicionar rota
-- `src/contexts/AuthContext.tsx` -- detectar evento PASSWORD_RECOVERY
-- `src/pages/Auth.tsx` -- corrigir redirectTo
+**Itens de menu:**
+- Icones e texto em branco/cinza claro (`text-white/70`)
+- Hover: fundo levemente mais claro (`bg-white/5`) com transicao suave
+- Item ativo: fundo com acento primario sutil (`bg-primary/15`) + texto primario + barra lateral colorida
+- Remover `border-b` dos itens para visual mais limpo
+
+**Sub-itens:**
+- Fundo levemente mais escuro na area expandida (`bg-black/10`)
+- ChevronRight em cor primaria para o item ativo
+- Hover suave com `bg-white/5`
+
+**Rodape:**
+- "Ajuda" e "Sair" em tons claros
+- Versao em branco com opacidade baixa
+
+### Arquivos modificados:
+1. `src/index.css` - Variaveis de cor do sidebar
+2. `src/components/layout/AppSidebar.tsx` - Classes de estilo dos itens
 
