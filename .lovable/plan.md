@@ -1,122 +1,97 @@
 
-# Kiosk 100% Offline - Plano de Implementacao
 
-## Problemas Identificados
+# Sidebar - Estilo Secullum PontoWeb
 
-### 1. `fetchFacialEmployees()` nao funciona offline
-A funcao busca funcionarios SOMENTE do Supabase. Quando o cache em memoria expira (60s), se estiver offline, retorna array vazio e a biometria falha completamente.
+## Analise da Imagem de Referencia
 
-### 2. `fetchTodayPunches()` nao funciona offline
-Busca batidas do dia SOMENTE do Supabase. Offline, retorna array vazio, fazendo o sistema calcular o tipo errado da batida (sempre ENTRADA).
+O menu do Secullum possui as seguintes caracteristicas visuais:
 
-### 3. `KioskHistory` nao funciona offline
-O historico do dia busca SOMENTE do Supabase. Offline, mostra "Nenhum registro hoje" mesmo com batidas registradas localmente.
+1. **Fundo branco/claro** (nao escuro como o atual)
+2. **Itens de nivel superior**: icone cinza + texto escuro + seta chevron a direita
+3. **Sub-itens**: indentados, com seta ">" como prefixo, texto em cor teal/link
+4. **Sem bordas arredondadas** nos hovers - estilo flat e limpo
+5. **Separacao visual** entre grupos de menu (linhas sutis)
+6. **Fonte**: peso normal (~13-14px), Open Sans
+7. **Item ativo**: indicador sutil (ponto colorido ou destaque de texto)
+8. **Rodape**: "Ajuda" com chevron expansivel
 
-### 4. Service Worker nao cacheia assets do Vite
-O SW so cacheia arquivos que terminam em `.js`, `.css`, `.html`, mas o Vite gera nomes com hash (ex: `index-a3f2b1.js`). Alem disso, nao cacheia fontes, imagens ou o manifest.
+## Mudancas Necessarias
 
-### 5. Sem funcao para buscar funcionarios faciais do IndexedDB
-O `offlineStorage.ts` nao tem funcao para listar todos os funcionarios com `facial_enabled` e `foto_base64` do cache local.
+### 1. `src/index.css` - Trocar sidebar para fundo claro
+- `--sidebar-background`: branco (`0 0% 100%`)
+- `--sidebar-foreground`: cinza escuro (`220 15% 40%`)
+- `--sidebar-primary`: turquesa Secullum (manter)
+- `--sidebar-accent`: cinza muito claro para hover (`210 14% 96%`)
+- `--sidebar-border`: cinza claro (`220 13% 90%`)
+- Manter dark mode com sidebar escuro
 
-## Solucao
+### 2. `src/components/layout/AppSidebar.tsx` - Reestilizar completamente
 
-### Arquivo: `src/services/offlineStorage.ts`
-Adicionar duas funcoes novas:
+**Header/Logo:**
+- Fundo branco, borda inferior cinza clara
+- Logo + titulo em cor escura (nao branco)
 
-- **`getAllCachedEmployees()`**: Retorna todos os funcionarios do IndexedDB. Usada como fallback quando offline.
-- **`getCachedFacialEmployees()`**: Filtra funcionarios com `facial_enabled=true`, `ativo=true` e `foto_base64` preenchido. Usada pela identificacao facial offline.
+**Itens de nivel superior (com filhos):**
+- Icone cinza (`text-gray-500`) + texto escuro (`text-gray-700`) + chevron a direita
+- Hover: fundo cinza muito sutil, sem border-radius
+- Sem font-bold, usar font-normal ou font-medium
 
-### Arquivo: `src/components/kiosk/KioskMode.tsx`
-Modificar tres funcoes para funcionar offline:
+**Sub-itens:**
+- Prefixo visual ">" (ChevronRight pequeno) antes do texto
+- Texto em cor teal/link (`text-primary`)
+- Hover: underline ou cor mais escura
+- Item ativo: texto em negrito ou com indicador lateral
 
-**A. `fetchFacialEmployees()`**
-- Tentar Supabase primeiro
-- Se falhar (offline), buscar do IndexedDB via `getCachedFacialEmployees()`
-- Manter cache em memoria para performance
+**Itens simples (Dashboard, Quiosque, Cartao Ponto):**
+- Mesmo estilo dos itens de nivel superior
+- Item ativo: indicador colorido (bolinha ou barra lateral)
 
-**B. `fetchTodayPunches()`**
-- Tentar Supabase primeiro
-- Se falhar (offline), buscar do IndexedDB via `getTodayPunches()` que ja existe
-- Combinar batidas do servidor + batidas locais nao sincronizadas para ter a contagem correta
+**Rodape:**
+- "Ajuda" com chevron expansivel (mesmo estilo dos grupos)
+- "Sair" discreto
+- Versao em texto pequeno
 
-**C. `fetchEmployeeByMatricula()`**
-- Ja tem fallback offline (ok), mas melhorar para tentar IndexedDB primeiro quando `navigator.onLine === false` para evitar timeout
+### 3. Espacamento e densidade
+- Padding vertical reduzido nos itens (~6-8px)
+- Sub-itens com padding-left maior para indentacao clara
+- Sem `space-y-1` entre itens - usar border-bottom sutil entre grupos
 
-### Arquivo: `src/components/kiosk/KioskHistory.tsx`
-Adicionar fallback offline:
-- Se Supabase falhar, buscar batidas de hoje do IndexedDB
-- Buscar nomes dos funcionarios do cache de employees
-- Agrupar da mesma forma que faz online
-
-### Arquivo: `src/services/syncService.ts`
-Melhorar o `cacheAllEmployees`:
-- Garantir que `foto_base64` seja incluido no cache (ja faz `select('*')`, ok)
-- Adicionar listener de `online` event para sincronizar imediatamente quando voltar
-
-### Arquivo: `public/sw.js`
-Melhorar o Service Worker:
-- Cachear TODOS os assets retornados pelo Vite (qualquer request do mesmo origin)
-- Usar estrategia "stale-while-revalidate" para assets estaticos
-- Manter "network-first" para chamadas API
-
-## Detalhes Tecnicos
-
-### Fluxo offline completo:
+## Resumo Visual
 
 ```text
-[App carrega online]
-  |-- cacheAllEmployees() -> IndexedDB (com foto_base64)
-  |-- SW cacheia assets estaticos
-  |
-[Internet cai]
-  |
-[Usuario bate ponto no Kiosk]
-  |-- fetchFacialEmployees() -> FALHA Supabase -> IndexedDB (ok)
-  |-- compareImagesLocally() -> 100% local (ok)
-  |-- fetchTodayPunches() -> FALHA Supabase -> IndexedDB (ok)
-  |-- createPunchRecord() -> FALHA insert -> saveOfflinePunch IndexedDB (ok)
-  |-- Badge "X pendente(s)" aparece
-  |
-[Internet volta]
-  |-- syncPendingPunches() automatico (30s loop)
-  |-- Badge desaparece
-```
-
-### Funcoes novas em offlineStorage.ts:
-
-```text
-getAllCachedEmployees(): Promise<Employee[]>
-  -> Abre transaction readonly em 'employees'
-  -> getAll()
-  -> Retorna todos
-
-getCachedFacialEmployees(): Promise<Employee[]>
-  -> getAllCachedEmployees()
-  -> Filtra: facial_enabled && ativo && foto_base64
-```
-
-### Modificacao em fetchTodayPunches (KioskMode):
-
-```text
-1. Se online: query Supabase
-2. Se falha: query IndexedDB (getTodayPunches do offlineStorage)
-3. SEMPRE: buscar tambem batidas locais nao sincronizadas do mesmo employee/dia
-4. Merge: combinar e deduplicar por hash
-5. Ordenar por timestamp
-```
-
-### Service Worker melhorado:
-
-```text
-- Install: pre-cachear /, /index.html, /favicon.ico, /manifest.json
-- Fetch (same-origin, GET, nao-API): 
-    stale-while-revalidate (retorna cache + atualiza em background)
-- Fetch (API/supabase): network-only (deixar app lidar com offline)
++---------------------------+
+| [Logo] PontoWeb Pro       |
+|   REP-P Digital           |
++---------------------------+
+| 🏠 Página Inicial     ●  |
+|                           |
+| 📋 Cadastros           ▼ |
+|   › Empresas              |
+|   › Funcionários          |
+|   › Func. Demitidos       |
+|   › Horários              |
+|   › Departamentos         |
+|   › Funções               |
+|   › Feriados              |
+|                           |
+| ⏰ Movimentações        ▼ |
+|   › Justificativas        |
+|   › Abonos                |
+|   › Escala Mensal         |
+|                           |
+| 📅 Cartão Ponto           |
+|                           |
+| 📊 Relatórios           ▼ |
+| ⚙ Configurações         ▼ |
+|                           |
++---------------------------+
+| ❓ Ajuda                ▼ |
+|                           |
+| v2.0                      |
++---------------------------+
 ```
 
 ### Arquivos modificados:
-1. `src/services/offlineStorage.ts` - 2 funcoes novas
-2. `src/components/kiosk/KioskMode.tsx` - Fallbacks offline em 3 funcoes
-3. `src/components/kiosk/KioskHistory.tsx` - Fallback offline completo
-4. `public/sw.js` - Estrategia melhorada de cache
-5. `src/services/syncService.ts` - Auto-sync no evento 'online'
+1. `src/index.css` - Variaveis de cor do sidebar (light mode)
+2. `src/components/layout/AppSidebar.tsx` - Layout, cores, espacamento, prefixos nos sub-itens
+
