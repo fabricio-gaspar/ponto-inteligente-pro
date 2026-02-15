@@ -227,6 +227,8 @@ export interface KioskState {
   employee?: Employee;
   errorMessage?: string;
   lastPunch?: Punch;
+  capturedImage?: string;
+  matchScore?: number;
 }
 
 export interface SyncStatus {

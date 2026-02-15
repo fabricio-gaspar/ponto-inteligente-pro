@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Camera, CheckCircle2, XCircle, Loader2, Clock, User, MapPin, Fingerprint, Wifi, WifiOff, CloudOff, Lock, FileText, History, Keyboard } from 'lucide-react';
+import { Camera, CheckCircle2, XCircle, Loader2, Clock, User, MapPin, Fingerprint, Wifi, WifiOff, CloudOff, Lock, FileText, History, Keyboard, ShieldCheck, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -45,7 +45,7 @@ const BEEP_ERROR = () => {
 // Cache of employees with facial enabled
 let facialEmployeesCache: Employee[] | null = null;
 let facialCacheTimestamp = 0;
-const CACHE_TTL = 60000; // 1 minute
+const CACHE_TTL = 60000;
 
 async function fetchFacialEmployees(): Promise<Employee[]> {
   const now = Date.now();
@@ -69,14 +69,21 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
   }
 }
 
-async function identifyByFace(imageBase64: string): Promise<{ employee: Employee; score: number } | null> {
+async function identifyByFace(
+  imageBase64: string,
+  onProgress?: (current: number, total: number) => void
+): Promise<{ employee: Employee; score: number } | null> {
   const employees = await fetchFacialEmployees();
   if (employees.length === 0) return null;
 
   let bestMatch: { employee: Employee; score: number } | null = null;
+  const total = employees.filter(e => e.foto_base64).length;
+  let current = 0;
 
   for (const emp of employees) {
     if (!emp.foto_base64) continue;
+    current++;
+    onProgress?.(current, total);
     try {
       const result = await compareImagesLocally(imageBase64, emp.foto_base64);
       if (result.success && result.match_score !== undefined) {
@@ -150,6 +157,16 @@ async function createPunchRecord(data: {
   }
 }
 
+const COUNTDOWN_SECONDS = 5;
+const SUCCESS_DISPLAY_SECONDS = 7;
+
+const PUNCH_TYPE_LABELS: Record<string, string> = {
+  'ENTRADA': 'Entrada',
+  'SAIDA': 'Saída',
+  'INICIO_INTERVALO': 'Início Intervalo',
+  'FIM_INTERVALO': 'Fim Intervalo',
+};
+
 export function KioskMode() {
   const [state, setState] = useState<KioskState>({ step: 'IDENTIFY' });
   const [fallbackMatricula, setFallbackMatricula] = useState('');
@@ -164,6 +181,8 @@ export function KioskMode() {
   const [showHistory, setShowHistory] = useState(false);
   const [autoCapCountdown, setAutoCapCountdown] = useState<number | null>(null);
   const [identifyingStatus, setIdentifyingStatus] = useState('');
+  const [cameraReady, setCameraReady] = useState(false);
+  const [comparisonProgress, setComparisonProgress] = useState<{ current: number; total: number } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const autoCapTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -176,7 +195,7 @@ export function KioskMode() {
   // Sync loop + cache employees on mount
   useEffect(() => {
     cacheAllEmployees();
-    fetchFacialEmployees(); // pre-cache facial employees
+    fetchFacialEmployees();
     startSyncLoop((count) => { console.log(`Synced ${count} punches`); });
     return () => stopSyncLoop();
   }, []);
@@ -227,11 +246,11 @@ export function KioskMode() {
     return () => { if (stream) stream.getTracks().forEach(t => t.stop()); };
   }, [stream]);
 
-  // Auto-capture countdown
+  // Auto-capture countdown - only starts when cameraReady
   useEffect(() => {
-    if (state.step === 'CAMERA') {
-      setAutoCapCountdown(3);
-      let count = 3;
+    if (state.step === 'CAMERA' && cameraReady) {
+      setAutoCapCountdown(COUNTDOWN_SECONDS);
+      let count = COUNTDOWN_SECONDS;
       autoCapTimerRef.current = setInterval(() => {
         count--;
         if (count <= 0) {
@@ -243,7 +262,7 @@ export function KioskMode() {
           setAutoCapCountdown(count);
         }
       }, 1000);
-    } else {
+    } else if (state.step !== 'CAMERA') {
       if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
       setAutoCapCountdown(null);
     }
@@ -251,24 +270,33 @@ export function KioskMode() {
       if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.step]);
+  }, [state.step, cameraReady]);
 
   const startCamera = useCallback(async () => {
+    setCameraReady(false);
     const mediaStream = await requestCameraPermission();
-    if (mediaStream && videoRef.current) { videoRef.current.srcObject = mediaStream; setStream(mediaStream); }
+    if (mediaStream && videoRef.current) {
+      videoRef.current.srcObject = mediaStream;
+      setStream(mediaStream);
+      // Wait for video to actually be ready
+      videoRef.current.onloadeddata = () => {
+        if (videoRef.current && videoRef.current.videoWidth > 0) {
+          setCameraReady(true);
+        }
+      };
+    }
   }, []);
 
   const stopCamera = useCallback(() => {
     if (stream) { stream.getTracks().forEach(t => t.stop()); setStream(null); }
+    setCameraReady(false);
   }, [stream]);
 
-  // New: "Identificar" opens camera directly (no matricula)
   const handleIdentify = async () => {
     setState({ step: 'CAMERA' });
     await startCamera();
   };
 
-  // After capture, compare with ALL facial employees
   const handleCapture = async () => {
     if (!videoRef.current) return;
     if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
@@ -276,30 +304,34 @@ export function KioskMode() {
 
     const imageBase64 = captureFrame(videoRef.current);
     if (!imageBase64) {
-      setState({ step: 'ERROR', errorMessage: 'Câmera não está pronta.' });
+      setState({ step: 'ERROR', errorMessage: 'Câmera não está pronta. Tente novamente.' });
       BEEP_ERROR();
-      setTimeout(() => { setState({ step: 'CAMERA' }); }, 2000);
+      stopCamera();
       return;
     }
 
-    setState({ step: 'PROCESSING' });
-    setIdentifyingStatus('Comparando biometria facial...');
+    setState({ step: 'PROCESSING', capturedImage: imageBase64 });
+    setIdentifyingStatus('Analisando imagem...');
+    setComparisonProgress(null);
+    stopCamera();
 
-    const match = await identifyByFace(imageBase64);
+    const match = await identifyByFace(imageBase64, (current, total) => {
+      setComparisonProgress({ current, total });
+      setIdentifyingStatus(`Comparando ${current}/${total} funcionários...`);
+    });
 
     if (match) {
       const punches = await fetchTodayPunches(match.employee.id);
       setTodayPunches(punches);
-      await registerPunch(match.employee, imageBase64, punches.length);
+      await registerPunch(match.employee, imageBase64, punches.length, match.score);
     } else {
       BEEP_ERROR();
-      stopCamera();
-      setState({ step: 'ERROR', errorMessage: 'Não foi possível identificar o funcionário pela biometria facial.' });
+      setState({ step: 'ERROR', errorMessage: 'Não foi possível identificar o funcionário pela biometria facial.', capturedImage: imageBase64 });
       setFallbackMatricula('');
     }
   };
 
-  const registerPunch = async (employee: Employee, foto_base64?: string, punchesCount?: number) => {
+  const registerPunch = async (employee: Employee, foto_base64?: string, punchesCount?: number, score?: number) => {
     const punchTypes: Punch['type'][] = ['ENTRADA', 'INICIO_INTERVALO', 'FIM_INTERVALO', 'SAIDA'];
     const count = punchesCount !== undefined ? punchesCount : todayPunches.length;
     const nextType = punchTypes[count % 4];
@@ -311,12 +343,21 @@ export function KioskMode() {
     const punch = await createPunchRecord({ employee_id: employee.id, type: nextType, lat, lng, foto_base64 });
     setLastNsr((punch as any).nsr || null);
     BEEP_SUCCESS();
-    setState({ step: 'SUCCESS', employee, lastPunch: punch });
-    stopCamera();
-    setTimeout(() => { setState({ step: 'IDENTIFY' }); setTodayPunches([]); setLastNsr(null); }, 5000);
+    setState({
+      step: 'SUCCESS',
+      employee,
+      lastPunch: punch,
+      capturedImage: foto_base64,
+      matchScore: score,
+    });
+    setTimeout(() => {
+      setState({ step: 'IDENTIFY' });
+      setTodayPunches([]);
+      setLastNsr(null);
+      setComparisonProgress(null);
+    }, SUCCESS_DISPLAY_SECONDS * 1000);
   };
 
-  // Fallback: register by matricula (no photo)
   const handleFallbackByMatricula = async () => {
     if (!fallbackMatricula.trim()) return;
     setState({ step: 'PROCESSING' });
@@ -342,6 +383,11 @@ export function KioskMode() {
     stopCamera(); setState({ step: 'IDENTIFY' }); setTodayPunches([]);
   };
 
+  const handleRetryCamera = () => {
+    setState({ step: 'CAMERA' });
+    startCamera();
+  };
+
   const handlePinExit = () => {
     const savedPin = localStorage.getItem('pontowebpro_kiosk_pin') || '1234';
     if (pin === savedPin) {
@@ -355,6 +401,7 @@ export function KioskMode() {
   const formatDate = (date: Date) => date.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
 
   const isCamera = state.step === 'CAMERA';
+  const countdownProgress = autoCapCountdown !== null ? ((COUNTDOWN_SECONDS - autoCapCountdown) / COUNTDOWN_SECONDS) * 100 : 0;
 
   return (
     <div className="kiosk-mode flex flex-col items-center justify-center p-8">
@@ -396,7 +443,7 @@ export function KioskMode() {
       </div>
 
       {/* Main Card */}
-      <div className={cn("kiosk-card p-8 w-full", isCamera ? "max-w-2xl" : "max-w-md")}>
+      <div className={cn("kiosk-card p-8 w-full transition-all duration-500", isCamera ? "max-w-2xl" : state.step === 'SUCCESS' ? "max-w-lg" : "max-w-md")}>
         {state.step === 'IDENTIFY' && (
           <div className="space-y-6">
             <div className="text-center">
@@ -411,51 +458,154 @@ export function KioskMode() {
         )}
 
         {state.step === 'CAMERA' && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             <div className="text-center">
               <h2 className="text-xl font-semibold text-white">Identificação Facial</h2>
-              <p className="text-white/60">
-                {autoCapCountdown !== null 
-                  ? <span className="text-primary font-bold">Capturando em {autoCapCountdown}...</span>
-                  : 'Posicione seu rosto no centro'}
+              <p className="text-white/60 text-sm">
+                {!cameraReady
+                  ? 'Iniciando câmera...'
+                  : autoCapCountdown !== null
+                    ? <span className="text-primary font-bold">Capturando em {autoCapCountdown}s</span>
+                    : 'Posicione seu rosto no centro'}
               </p>
             </div>
             <div className="relative aspect-[16/10] bg-black rounded-xl overflow-hidden">
               <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+              {/* Face guide overlay */}
               <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <ellipse cx="50" cy="45" rx="25" ry="35" fill="none" stroke="currentColor" strokeWidth="0.5" className="text-primary face-overlay" strokeDasharray="5,3" />
               </svg>
-              <div className="absolute inset-0 overflow-hidden pointer-events-none">
-                <div className="scan-line absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent opacity-80" />
-              </div>
+              {/* Scan line */}
+              {cameraReady && (
+                <div className="absolute inset-0 overflow-hidden pointer-events-none">
+                  <div className="scan-line absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent opacity-80" />
+                </div>
+              )}
+              {/* Loading overlay when camera not ready */}
+              {!cameraReady && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/60">
+                  <Loader2 className="w-12 h-12 text-primary animate-spin" />
+                </div>
+              )}
+              {/* Circular countdown */}
               {autoCapCountdown !== null && (
-                <div className="absolute top-4 right-4 w-12 h-12 rounded-full bg-primary/80 flex items-center justify-center">
-                  <span className="text-2xl font-bold text-primary-foreground">{autoCapCountdown}</span>
+                <div className="absolute top-4 right-4">
+                  <div className="kiosk-countdown-ring">
+                    <svg width="56" height="56" viewBox="0 0 56 56">
+                      <circle cx="28" cy="28" r="24" fill="none" stroke="hsl(var(--primary) / 0.2)" strokeWidth="3" />
+                      <circle
+                        cx="28" cy="28" r="24" fill="none" stroke="hsl(var(--primary))" strokeWidth="3"
+                        strokeDasharray={`${2 * Math.PI * 24}`}
+                        strokeDashoffset={`${2 * Math.PI * 24 * (1 - countdownProgress / 100)}`}
+                        strokeLinecap="round"
+                        transform="rotate(-90 28 28)"
+                        className="transition-all duration-1000 ease-linear"
+                      />
+                    </svg>
+                    <span className="absolute inset-0 flex items-center justify-center text-xl font-bold text-primary">
+                      {autoCapCountdown}
+                    </span>
+                  </div>
                 </div>
               )}
             </div>
             <div className="flex gap-3">
-              <Button variant="outline" onClick={handleCancel} className="flex-1 h-12 border-white/20 text-white hover:bg-white/10">Cancelar</Button>
-              <Button onClick={handleCapture} className="flex-1 h-12"><Camera className="mr-2 h-5 w-5" /> Capturar</Button>
+              <Button variant="outline" onClick={handleCancel} className="flex-1 h-12 border-white/20 text-white hover:bg-white/10">
+                <X className="mr-2 h-4 w-4" /> Cancelar
+              </Button>
+              <Button onClick={handleCapture} disabled={!cameraReady} className="flex-1 h-12">
+                <Camera className="mr-2 h-5 w-5" /> Capturar Agora
+              </Button>
             </div>
           </div>
         )}
 
         {state.step === 'PROCESSING' && (
-          <div className="text-center space-y-4 py-8">
-            <Loader2 className="w-16 h-16 mx-auto text-primary animate-spin" />
-            <h2 className="text-xl font-semibold text-white">Processando...</h2>
-            <p className="text-white/60">{identifyingStatus || 'Validando biometria facial'}</p>
+          <div className="text-center space-y-6 py-6">
+            {/* Show captured image with scanning effect */}
+            {state.capturedImage && (
+              <div className="relative w-32 h-32 mx-auto rounded-full overflow-hidden border-2 border-primary/50">
+                <img src={state.capturedImage} alt="Captura" className="w-full h-full object-cover" />
+                <div className="absolute inset-0 overflow-hidden">
+                  <div className="scan-line absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent opacity-80" />
+                </div>
+              </div>
+            )}
+            <Loader2 className="w-10 h-10 mx-auto text-primary animate-spin" />
+            <div>
+              <h2 className="text-xl font-semibold text-white">Processando...</h2>
+              <p className="text-white/60 mt-1">{identifyingStatus || 'Validando biometria facial'}</p>
+            </div>
+            {comparisonProgress && (
+              <div className="w-full max-w-xs mx-auto">
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full bg-primary rounded-full transition-all duration-300"
+                    style={{ width: `${(comparisonProgress.current / comparisonProgress.total) * 100}%` }}
+                  />
+                </div>
+                <p className="text-xs text-white/40 mt-1">
+                  {comparisonProgress.current} de {comparisonProgress.total} funcionários
+                </p>
+              </div>
+            )}
           </div>
         )}
 
         {state.step === 'SUCCESS' && (
-          <div className="text-center space-y-4 py-4">
-            <CheckCircle2 className="w-20 h-20 mx-auto text-success" />
+          <div className="text-center space-y-5 py-4">
+            <div className="kiosk-success-check">
+              <CheckCircle2 className="w-14 h-14 mx-auto text-success" />
+            </div>
             <h2 className="text-2xl font-bold text-white">Ponto Registrado!</h2>
-            <p className="text-white/80">{state.employee?.nome}</p>
-            <div className="text-4xl font-mono text-primary">{state.lastPunch?.timestamp.split('T')[1].substring(0, 8)}</div>
-            <div className="mt-4 p-3 rounded-lg bg-white/5 border border-white/10 text-left space-y-1">
+
+            {/* Photos side by side */}
+            <div className="flex items-center justify-center gap-6">
+              {state.capturedImage && (
+                <div className="text-center">
+                  <div className="relative w-24 h-24 rounded-full overflow-hidden border-2 border-success/50 kiosk-photo-validated">
+                    <img src={state.capturedImage} alt="Captura" className="w-full h-full object-cover" />
+                    <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-success flex items-center justify-center">
+                      <CheckCircle2 className="w-4 h-4 text-success-foreground" />
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-white/40 mt-1">Captura</p>
+                </div>
+              )}
+              {state.employee?.foto_base64 && (
+                <div className="text-center">
+                  <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-white/20">
+                    <img src={state.employee.foto_base64} alt="Cadastro" className="w-full h-full object-cover" />
+                  </div>
+                  <p className="text-[10px] text-white/40 mt-1">Cadastro</p>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <p className="text-lg text-white font-medium">{state.employee?.nome}</p>
+              {/* Punch type badge */}
+              {state.lastPunch && (
+                <span className="inline-block mt-1 px-3 py-1 rounded-full text-xs font-semibold bg-primary/20 text-primary border border-primary/30">
+                  {PUNCH_TYPE_LABELS[state.lastPunch.type] || state.lastPunch.type}
+                </span>
+              )}
+            </div>
+
+            <div className="text-4xl font-mono text-primary">
+              {state.lastPunch?.timestamp.split('T')[1].substring(0, 8)}
+            </div>
+
+            {/* Match score */}
+            {state.matchScore !== undefined && (
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-success/10 text-success border border-success/20">
+                <ShieldCheck className="w-4 h-4" />
+                <span className="text-sm font-medium">Confiança: {(state.matchScore * 100).toFixed(0)}%</span>
+              </div>
+            )}
+
+            {/* Receipt */}
+            <div className="p-3 rounded-lg bg-white/5 border border-white/10 text-left space-y-1">
               <div className="flex items-center gap-2 mb-2">
                 <FileText className="w-4 h-4 text-primary" />
                 <span className="text-xs font-semibold text-white/80 uppercase tracking-wider">Comprovante de Registro</span>
@@ -475,13 +625,29 @@ export function KioskMode() {
 
         {state.step === 'ERROR' && (
           <div className="text-center space-y-4 py-4">
-            <XCircle className="w-20 h-20 mx-auto text-destructive" />
+            <XCircle className="w-16 h-16 mx-auto text-destructive" />
             <h2 className="text-2xl font-bold text-white">Erro na Identificação</h2>
             <p className="text-white/80">{state.errorMessage}</p>
 
+            {/* Show captured image that failed */}
+            {state.capturedImage && (
+              <div className="w-24 h-24 mx-auto rounded-full overflow-hidden border-2 border-destructive/40 opacity-70">
+                <img src={state.capturedImage} alt="Captura com falha" className="w-full h-full object-cover" />
+              </div>
+            )}
+
+            {/* Action buttons */}
+            <div className="flex gap-3 mt-4">
+              <Button variant="outline" onClick={handleRetryCamera} className="flex-1 h-12 border-white/20 text-white hover:bg-white/10">
+                <Camera className="mr-2 h-4 w-4" /> Tentar Novamente
+              </Button>
+            </div>
+
             {/* Fallback: matricula input */}
-            <div className="mt-6 space-y-3 pt-4 border-t border-white/10">
-              <p className="text-sm text-white/50">Registrar por matrícula:</p>
+            <div className="mt-4 space-y-3 pt-4 border-t border-white/10">
+              <p className="text-sm text-white/50 flex items-center justify-center gap-2">
+                <Keyboard className="w-4 h-4" /> Registrar por matrícula
+              </p>
               <div className="flex gap-2">
                 <Input
                   type="text"
@@ -497,10 +663,6 @@ export function KioskMode() {
                 </Button>
               </div>
             </div>
-
-            <Button variant="outline" onClick={() => setState({ step: 'IDENTIFY' })} className="w-full mt-2 border-white/20 text-white hover:bg-white/10">
-              Tentar Novamente
-            </Button>
           </div>
         )}
       </div>
