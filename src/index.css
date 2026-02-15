@@ -55,14 +55,14 @@
 
     --radius: 0.75rem;
 
-    /* Sidebar - Secullum style light */
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 0 0% 9%;
+    /* Sidebar - Dark Navy Elegante */
+    --sidebar-background: 220 20% 16%;
+    --sidebar-foreground: 220 10% 85%;
     --sidebar-primary: 20 90% 48%;
-    --sidebar-primary-foreground: 33 100% 96%;
-    --sidebar-accent: 0 0% 32%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 20% 22%;
     --sidebar-accent-foreground: 0 0% 98%;
-    --sidebar-border: 0 0% 83%;
+    --sidebar-border: 220 15% 24%;
     --sidebar-ring: 20 90% 48%;
 
     /* Kiosk mode */
