@@ -6,72 +6,72 @@
 
 @layer base {
   :root {
-    /* Cores principais - Estilo Secullum */
-    --background: 210 20% 98%;
-    --foreground: 215 25% 15%;
+    /* Cores principais - Estilo Secullum PontoWeb */
+    --background: 210 14% 97%;
+    --foreground: 220 20% 20%;
 
     --card: 0 0% 100%;
-    --card-foreground: 215 25% 15%;
+    --card-foreground: 220 20% 20%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 215 25% 15%;
+    --popover-foreground: 220 20% 20%;
 
-    /* Primary - Azul Secullum */
-    --primary: 199 98% 46%;
+    /* Primary - Turquesa Secullum (mais suave, mais teal) */
+    --primary: 187 52% 55%;
     --primary-foreground: 0 0% 100%;
 
-    /* Secondary - Cinza azulado */
-    --secondary: 210 20% 96%;
-    --secondary-foreground: 215 25% 25%;
+    /* Secondary - Cinza neutro */
+    --secondary: 210 14% 95%;
+    --secondary-foreground: 220 15% 30%;
 
-    --muted: 210 15% 93%;
-    --muted-foreground: 215 15% 50%;
+    --muted: 210 12% 93%;
+    --muted-foreground: 220 10% 50%;
 
-    /* Accent - Azul claro */
-    --accent: 199 90% 94%;
-    --accent-foreground: 199 98% 30%;
+    /* Accent - Turquesa claro */
+    --accent: 187 45% 92%;
+    --accent-foreground: 187 52% 35%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 100%;
 
     /* Success - Verde */
-    --success: 142 76% 36%;
+    --success: 152 60% 40%;
     --success-foreground: 0 0% 100%;
 
     /* Warning - Amarelo */
-    --warning: 38 92% 50%;
+    --warning: 38 90% 50%;
     --warning-foreground: 0 0% 100%;
 
     /* Info */
-    --info: 199 98% 46%;
+    --info: 187 52% 55%;
     --info-foreground: 0 0% 100%;
 
-    --border: 214 20% 88%;
-    --input: 214 20% 88%;
-    --ring: 199 98% 46%;
+    --border: 220 13% 90%;
+    --input: 220 13% 90%;
+    --ring: 187 52% 55%;
 
-    --radius: 0.375rem;
+    --radius: 0.25rem;
 
-    /* Sidebar - Secullum style */
-    --sidebar-background: 215 28% 17%;
-    --sidebar-foreground: 210 20% 85%;
-    --sidebar-primary: 199 98% 46%;
+    /* Sidebar - Secullum style dark charcoal */
+    --sidebar-background: 220 18% 20%;
+    --sidebar-foreground: 220 10% 78%;
+    --sidebar-primary: 187 52% 55%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 215 25% 23%;
-    --sidebar-accent-foreground: 210 20% 90%;
-    --sidebar-border: 215 20% 25%;
-    --sidebar-ring: 199 98% 46%;
+    --sidebar-accent: 220 15% 26%;
+    --sidebar-accent-foreground: 220 10% 90%;
+    --sidebar-border: 220 14% 28%;
+    --sidebar-ring: 187 52% 55%;
 
     /* Kiosk mode */
-    --kiosk-background: 215 28% 12%;
+    --kiosk-background: 220 18% 14%;
     --kiosk-foreground: 0 0% 100%;
 
     /* Cartão ponto cores */
-    --day-sunday: 0 84% 95%;
-    --day-saturday: 38 92% 95%;
-    --day-holiday: 0 84% 92%;
-    --day-absence: 0 84% 60%;
-    --day-extra: 142 76% 90%;
+    --day-sunday: 0 72% 95%;
+    --day-saturday: 38 80% 95%;
+    --day-holiday: 0 72% 92%;
+    --day-absence: 0 72% 58%;
+    --day-extra: 152 60% 90%;
     
     /* Folga (olive) */
     --olive-50: 80 60% 94%;
@@ -81,45 +81,45 @@
   }
 
   .dark {
-    --background: 215 28% 10%;
-    --foreground: 210 20% 95%;
+    --background: 220 18% 11%;
+    --foreground: 220 10% 93%;
 
-    --card: 215 28% 14%;
-    --card-foreground: 210 20% 95%;
+    --card: 220 18% 15%;
+    --card-foreground: 220 10% 93%;
 
-    --popover: 215 28% 14%;
-    --popover-foreground: 210 20% 95%;
+    --popover: 220 18% 15%;
+    --popover-foreground: 220 10% 93%;
 
-    --primary: 199 98% 50%;
+    --primary: 187 52% 52%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 215 25% 20%;
-    --secondary-foreground: 210 20% 90%;
+    --secondary: 220 15% 20%;
+    --secondary-foreground: 220 10% 88%;
 
-    --muted: 215 25% 18%;
-    --muted-foreground: 215 15% 55%;
+    --muted: 220 15% 18%;
+    --muted-foreground: 220 10% 55%;
 
-    --accent: 199 60% 20%;
-    --accent-foreground: 199 98% 70%;
+    --accent: 187 40% 20%;
+    --accent-foreground: 187 52% 68%;
 
-    --destructive: 0 62% 50%;
+    --destructive: 0 60% 48%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 142 70% 40%;
+    --success: 152 55% 42%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 38 92% 55%;
+    --warning: 38 88% 52%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 215 20% 22%;
-    --input: 215 20% 22%;
-    --ring: 199 98% 50%;
+    --border: 220 14% 22%;
+    --input: 220 14% 22%;
+    --ring: 187 52% 52%;
 
-    --sidebar-background: 215 28% 8%;
-    --sidebar-foreground: 210 20% 80%;
-    --sidebar-accent: 215 25% 15%;
-    --sidebar-accent-foreground: 210 20% 90%;
-    --sidebar-border: 215 20% 18%;
+    --sidebar-background: 220 18% 9%;
+    --sidebar-foreground: 220 10% 75%;
+    --sidebar-accent: 220 15% 16%;
+    --sidebar-accent-foreground: 220 10% 88%;
+    --sidebar-border: 220 14% 18%;
   }
 }
 
@@ -130,7 +130,7 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
 }
 

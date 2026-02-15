@@ -50,7 +50,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
   };
 
   return (
-    <header className="h-14 bg-card border-b border-border flex items-center justify-between px-4 sticky top-0 z-40">
+    <header className="h-12 bg-card border-b border-border flex items-center justify-between px-4 sticky top-0 z-40">
       <div className="flex items-center gap-4">
         {showMenuButton && (
           <Button variant="ghost" size="icon" onClick={onMenuToggle} className="lg:hidden">
@@ -66,7 +66,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
         {config.logo && (
           <img src={config.logo} alt="Logo" className="h-7 w-7 rounded object-contain" />
         )}
-        <div className="font-mono text-2xl font-semibold text-primary tracking-wider">
+        <div className="font-mono text-xl font-semibold text-primary tracking-wider">
           {formatTime(currentTime)}
         </div>
       </div>
