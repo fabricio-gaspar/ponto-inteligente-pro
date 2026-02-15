@@ -2,9 +2,8 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
-  Building2, Users, Clock, LayoutDashboard, Settings, ChevronDown,
+  Building2, Users, Clock, LayoutDashboard, Settings, ChevronDown, ChevronRight,
   MonitorSmartphone, Calendar, BarChart3, HelpCircle, LogOut, UserX,
-  Palette, Shield, Database, Wrench, Globe
 } from 'lucide-react';
 import {
   Collapsible, CollapsibleContent, CollapsibleTrigger,
@@ -21,7 +20,7 @@ interface MenuItem {
 }
 
 const menuItems: MenuItem[] = [
-  { title: 'Dashboard', icon: LayoutDashboard, href: '/dashboard' },
+  { title: 'Página Inicial', icon: LayoutDashboard, href: '/dashboard' },
   { title: 'Quiosque', icon: MonitorSmartphone, href: '/kiosk' },
   {
     title: 'Cadastros', icon: Building2,
@@ -104,63 +103,81 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       <div className="flex items-center h-12 px-4 border-b border-sidebar-border">
         <Link to="/" className="flex items-center gap-3">
           {config.logo ? (
-            <img src={config.logo} alt="Logo" className="w-8 h-8 rounded-lg object-contain bg-white/10 p-0.5" />
+            <img src={config.logo} alt="Logo" className="w-8 h-8 rounded object-contain" />
           ) : (
-            <div className="w-8 h-8 rounded-lg bg-sidebar-primary flex items-center justify-center">
-              <Clock className="w-5 h-5 text-sidebar-primary-foreground" />
+            <div className="w-8 h-8 rounded bg-primary flex items-center justify-center">
+              <Clock className="w-5 h-5 text-primary-foreground" />
             </div>
           )}
           {!collapsed && (
             <div className="flex flex-col">
-              <span className="font-semibold text-sidebar-primary-foreground text-[13px]">{config.systemTitle}</span>
-              <span className="text-[9px] text-sidebar-foreground/50 uppercase tracking-wider">REP-P Digital</span>
+              <span className="font-semibold text-foreground text-[13px]">{config.systemTitle}</span>
+              <span className="text-[9px] text-muted-foreground uppercase tracking-wider">REP-P Digital</span>
             </div>
           )}
         </Link>
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto py-4 px-2 scrollbar-thin">
-        <ul className="space-y-1">
+      <nav className="flex-1 overflow-y-auto py-2 scrollbar-thin">
+        <ul>
           {menuItems.map((item) => (
             <li key={item.title}>
               {item.children ? (
                 <Collapsible open={openMenus.includes(item.title)} onOpenChange={() => toggleMenu(item.title)}>
                   <CollapsibleTrigger className={cn(
-                    "flex items-center w-full gap-3 px-3 py-2 rounded text-[13px] font-medium transition-colors",
-                    "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                    isParentActive(item.children) && "bg-sidebar-accent text-sidebar-accent-foreground"
+                    "flex items-center w-full gap-3 px-4 py-[7px] text-[13px] font-normal transition-colors border-b border-sidebar-border",
+                    "hover:bg-sidebar-accent",
+                    isParentActive(item.children) && "text-primary font-medium"
                   )}>
-                    <item.icon className="w-4 h-4 flex-shrink-0" />
+                    <item.icon className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
                     {!collapsed && (
                       <>
-                        <span className="flex-1 text-left">{item.title}</span>
-                        <ChevronDown className={cn("w-4 h-4 transition-transform", openMenus.includes(item.title) && "rotate-180")} />
+                        <span className="flex-1 text-left text-sidebar-foreground">{item.title}</span>
+                        <ChevronDown className={cn(
+                          "w-4 h-4 text-muted-foreground transition-transform",
+                          openMenus.includes(item.title) && "rotate-180"
+                        )} />
                       </>
                     )}
                   </CollapsibleTrigger>
                   {!collapsed && (
-                    <CollapsibleContent className="pl-8 mt-1 space-y-1">
+                    <CollapsibleContent className="border-b border-sidebar-border bg-sidebar-accent/40">
                       {item.children.map((child) => (
-                         <Link key={child.href} to={child.href} className={cn(
-                          "block px-3 py-1.5 rounded text-[13px] transition-colors",
-                          "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                          isActive(child.href) && "bg-sidebar-primary text-sidebar-primary-foreground"
-                        )}>
-                          {child.title}
+                        <Link
+                          key={child.href}
+                          to={child.href}
+                          className={cn(
+                            "flex items-center gap-2 pl-10 pr-4 py-[6px] text-[13px] transition-colors",
+                            "hover:bg-sidebar-accent",
+                            isActive(child.href)
+                              ? "text-primary font-semibold"
+                              : "text-primary/80"
+                          )}
+                        >
+                          <ChevronRight className="w-3 h-3 flex-shrink-0" />
+                          <span>{child.title}</span>
                         </Link>
                       ))}
                     </CollapsibleContent>
                   )}
                 </Collapsible>
               ) : (
-                <Link to={item.href || '/'} className={cn(
-                  "flex items-center gap-3 px-3 py-2 rounded text-[13px] font-medium transition-colors",
-                  "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                  isActive(item.href || '') && "bg-sidebar-primary text-sidebar-primary-foreground"
-                )}>
-                  <item.icon className="w-4 h-4 flex-shrink-0" />
+                <Link
+                  to={item.href || '/'}
+                  className={cn(
+                    "flex items-center gap-3 px-4 py-[7px] text-[13px] font-normal transition-colors border-b border-sidebar-border",
+                    "hover:bg-sidebar-accent",
+                    isActive(item.href || '')
+                      ? "text-primary font-medium bg-sidebar-accent"
+                      : "text-sidebar-foreground"
+                  )}
+                >
+                  <item.icon className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
                   {!collapsed && <span>{item.title}</span>}
+                  {!collapsed && isActive(item.href || '') && (
+                    <span className="ml-auto w-2 h-2 rounded-full bg-primary" />
+                  )}
                 </Link>
               )}
             </li>
@@ -169,17 +186,17 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       </nav>
 
       {/* Footer */}
-      <div className="border-t border-sidebar-border p-2 space-y-1">
-        <Link to="/ajuda" className="flex items-center gap-3 px-3 py-2 rounded-md text-sm hover:bg-sidebar-accent transition-colors">
-          <HelpCircle className="w-5 h-5" />
+      <div className="border-t border-sidebar-border p-2">
+        <Link to="/ajuda" className="flex items-center gap-3 px-4 py-[7px] text-[13px] text-sidebar-foreground hover:bg-sidebar-accent transition-colors">
+          <HelpCircle className="w-4 h-4 text-muted-foreground" />
           {!collapsed && <span>Ajuda</span>}
         </Link>
-        <button onClick={handleSignOut} className="flex items-center gap-3 px-3 py-2 rounded-md text-sm w-full hover:bg-sidebar-accent transition-colors text-destructive">
-          <LogOut className="w-5 h-5" />
+        <button onClick={handleSignOut} className="flex items-center gap-3 px-4 py-[7px] text-[13px] w-full hover:bg-sidebar-accent transition-colors text-destructive">
+          <LogOut className="w-4 h-4" />
           {!collapsed && <span>Sair</span>}
         </button>
         {!collapsed && (
-          <p className="text-[10px] text-sidebar-foreground/40 px-3 pt-1">v2.0 • Lovable Cloud</p>
+          <p className="text-[10px] text-muted-foreground/60 px-4 pt-1">v2.0 • Lovable Cloud</p>
         )}
       </div>
     </aside>
