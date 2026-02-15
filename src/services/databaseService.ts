@@ -51,9 +51,19 @@ export const getEmployeeByMatricula = async (matricula: string): Promise<Employe
 
 export const getEmployeeByCPF = async (cpf: string): Promise<Employee | undefined> => {
   const cleanCPF = cpf.replace(/\D/g, '');
-  const { data, error } = await supabase.from('employees').select('*');
-  if (error) throw error;
-  return (data || []).find((e: any) => e.cpf.replace(/\D/g, '') === cleanCPF) as any || undefined;
+  // Try exact match first, then normalized match
+  const { data, error } = await supabase.from('employees').select('*').eq('cpf', cleanCPF).maybeSingle();
+  if (error) {
+    // Fallback: CPF may be stored with mask, search with ilike
+    const { data: allData, error: err2 } = await supabase.from('employees').select('*').ilike('cpf', `%${cleanCPF.slice(-6)}%`);
+    if (err2) throw err2;
+    return (allData || []).find((e: any) => e.cpf.replace(/\D/g, '') === cleanCPF) as any || undefined;
+  }
+  if (data) return data as any;
+  // Fallback: search by last digits if stored with mask
+  const { data: fallback, error: err3 } = await supabase.from('employees').select('*').ilike('cpf', `%${cleanCPF.slice(-6)}%`);
+  if (err3) throw err3;
+  return (fallback || []).find((e: any) => e.cpf.replace(/\D/g, '') === cleanCPF) as any || undefined;
 };
 
 export const createEmployee = async (data: Omit<Employee, 'id' | 'created_at' | 'updated_at'>): Promise<Employee> => {
@@ -417,17 +427,22 @@ export const lockPunch = async (id: string): Promise<boolean> => {
 export const lockPunchesForPeriod = async (employeeId: string, startDate: string, endDate: string): Promise<number> => {
   const { data, error } = await supabase
     .from('punches')
-    .select('id')
+    .update({ locked: true, locked_at: new Date().toISOString() })
     .eq('employee_id', employeeId)
     .gte('timestamp', startDate)
     .lte('timestamp', endDate + 'T23:59:59')
-    .eq('locked', false);
+    .eq('locked', false)
+    .select('id');
   if (error) throw error;
   
-  let locked = 0;
-  for (const p of (data || [])) {
-    await lockPunch(p.id);
-    locked++;
+  const locked = (data || []).length;
+  if (locked > 0) {
+    await createAuditLog({
+      action: 'LOCK_PUNCHES_BATCH',
+      entity_type: 'punch',
+      entity_id: employeeId,
+      details: { reason: 'Período fechado', count: locked, startDate, endDate },
+    });
   }
   return locked;
 };

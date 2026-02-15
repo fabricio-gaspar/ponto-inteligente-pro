@@ -56,7 +56,7 @@ const App = () => (
         <AuthProvider>
           <Routes>
             <Route path="/auth" element={<Auth />} />
-            <Route path="/kiosk" element={<Kiosk />} />
+            <Route path="/kiosk" element={<P><Kiosk /></P>} />
             <Route path="/" element={<P><Dashboard /></P>} />
             <Route path="/dashboard" element={<P><Dashboard /></P>} />
             <Route path="/cadastros/empresas" element={<P><Empresas /></P>} />

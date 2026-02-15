@@ -12,8 +12,20 @@ import { generatePunchHash } from '@/services/calculationEngine';
 import { startSyncLoop, stopSyncLoop, cacheAllEmployees } from '@/services/syncService';
 import { KioskHistory } from './KioskHistory';
 
+// Reuse a single AudioContext to avoid autoplay policy issues on mobile
+let sharedAudioCtx: AudioContext | null = null;
+function getAudioContext(): AudioContext {
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+    sharedAudioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    sharedAudioCtx.resume();
+  }
+  return sharedAudioCtx;
+}
+
 const BEEP_SUCCESS = () => {
-  const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+  const ctx = getAudioContext();
   const osc = ctx.createOscillator();
   osc.frequency.value = 880;
   osc.connect(ctx.destination);
@@ -22,7 +34,7 @@ const BEEP_SUCCESS = () => {
 };
 
 const BEEP_ERROR = () => {
-  const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+  const ctx = getAudioContext();
   const osc = ctx.createOscillator();
   osc.frequency.value = 220;
   osc.connect(ctx.destination);
@@ -278,7 +290,7 @@ export function KioskMode() {
     if (match) {
       const punches = await fetchTodayPunches(match.employee.id);
       setTodayPunches(punches);
-      await registerPunch(match.employee, imageBase64);
+      await registerPunch(match.employee, imageBase64, punches.length);
     } else {
       BEEP_ERROR();
       stopCamera();
@@ -287,9 +299,10 @@ export function KioskMode() {
     }
   };
 
-  const registerPunch = async (employee: Employee, foto_base64?: string) => {
+  const registerPunch = async (employee: Employee, foto_base64?: string, punchesCount?: number) => {
     const punchTypes: Punch['type'][] = ['ENTRADA', 'INICIO_INTERVALO', 'FIM_INTERVALO', 'SAIDA'];
-    const nextType = punchTypes[todayPunches.length % 4];
+    const count = punchesCount !== undefined ? punchesCount : todayPunches.length;
+    const nextType = punchTypes[count % 4];
     let lat: number | undefined, lng: number | undefined;
     try {
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 }));
@@ -321,7 +334,7 @@ export function KioskMode() {
     }
     const punches = await fetchTodayPunches(employee.id);
     setTodayPunches(punches);
-    await registerPunch(employee);
+    await registerPunch(employee, undefined, punches.length);
   };
 
   const handleCancel = () => {
