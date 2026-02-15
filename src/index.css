@@ -52,14 +52,14 @@
 
     --radius: 0.25rem;
 
-    /* Sidebar - Secullum style dark charcoal */
-    --sidebar-background: 220 18% 20%;
-    --sidebar-foreground: 220 10% 78%;
+    /* Sidebar - Secullum style light */
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 220 15% 40%;
     --sidebar-primary: 187 52% 55%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 15% 26%;
-    --sidebar-accent-foreground: 220 10% 90%;
-    --sidebar-border: 220 14% 28%;
+    --sidebar-accent: 210 14% 96%;
+    --sidebar-accent-foreground: 220 15% 30%;
+    --sidebar-border: 220 13% 90%;
     --sidebar-ring: 187 52% 55%;
 
     /* Kiosk mode */
