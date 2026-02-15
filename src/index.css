@@ -1,3 +1,6 @@
+@import url("https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -7,32 +10,32 @@
 @layer base {
   :root {
     /* Cores principais - Estilo Secullum PontoWeb */
-    --background: 210 14% 97%;
-    --foreground: 220 20% 20%;
+    --background: 0 0% 96%;
+    --foreground: 0 0% 9%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 220 20% 20%;
+    --card: 0 0% 98%;
+    --card-foreground: 0 0% 9%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 220 20% 20%;
+    --popover: 0 0% 89%;
+    --popover-foreground: 0 0% 9%;
 
     /* Primary - Turquesa Secullum (mais suave, mais teal) */
-    --primary: 187 52% 55%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 20 90% 48%;
+    --primary-foreground: 33 100% 96%;
 
     /* Secondary - Cinza neutro */
-    --secondary: 210 14% 95%;
-    --secondary-foreground: 220 15% 30%;
+    --secondary: 0 0% 32%;
+    --secondary-foreground: 0 0% 98%;
 
-    --muted: 210 12% 93%;
-    --muted-foreground: 220 10% 50%;
+    --muted: 0 0% 63%;
+    --muted-foreground: 0 0% 9%;
 
     /* Accent - Turquesa claro */
-    --accent: 187 45% 92%;
-    --accent-foreground: 187 52% 35%;
+    --accent: 47 100% 96%;
+    --accent-foreground: 37 92% 50%;
 
-    --destructive: 0 72% 55%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 0 72% 50%;
+    --destructive-foreground: 0 85% 97%;
 
     /* Success - Verde */
     --success: 152 60% 40%;
@@ -46,21 +49,21 @@
     --info: 187 52% 55%;
     --info-foreground: 0 0% 100%;
 
-    --border: 220 13% 90%;
-    --input: 220 13% 90%;
-    --ring: 187 52% 55%;
+    --border: 0 0% 83%;
+    --input: 0 0% 83%;
+    --ring: 20 90% 48%;
 
-    --radius: 0.25rem;
+    --radius: 0.75rem;
 
     /* Sidebar - Secullum style light */
     --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 220 15% 40%;
-    --sidebar-primary: 187 52% 55%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 210 14% 96%;
-    --sidebar-accent-foreground: 220 15% 30%;
-    --sidebar-border: 220 13% 90%;
-    --sidebar-ring: 187 52% 55%;
+    --sidebar-foreground: 0 0% 9%;
+    --sidebar-primary: 20 90% 48%;
+    --sidebar-primary-foreground: 33 100% 96%;
+    --sidebar-accent: 0 0% 32%;
+    --sidebar-accent-foreground: 0 0% 98%;
+    --sidebar-border: 0 0% 83%;
+    --sidebar-ring: 20 90% 48%;
 
     /* Kiosk mode */
     --kiosk-background: 220 18% 14%;
@@ -72,38 +75,57 @@
     --day-holiday: 0 72% 92%;
     --day-absence: 0 72% 58%;
     --day-extra: 152 60% 90%;
-    
+
     /* Folga (olive) */
     --olive-50: 80 60% 94%;
     --olive-400: 80 45% 45%;
     --olive-700: 80 45% 30%;
     --olive-900: 80 50% 15%;
+    --chart-1: 27 95% 60%;
+    --chart-2: 43 96% 56%;
+    --chart-3: 47 95% 53%;
+    --chart-4: 24 94% 53%;
+    --chart-5: 0 0% 45%;
+    --sidebar: 0 0% 98%;
+    --font-sans: 'Roboto', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+    --font-serif: 'Libre Caslon Text', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
+    --font-mono: 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+    --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
+    --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
+    --shadow-sm: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
+    --shadow: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
+    --shadow-md: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 2px 4px -1px hsl(0 0% 0% / 0.1);
+    --shadow-lg: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 4px 6px -1px hsl(0 0% 0% / 0.1);
+    --shadow-xl: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 8px 10px -1px hsl(0 0% 0% / 0.1);
+    --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
+    --tracking-normal: 0em;
+    --spacing: 0.25rem;
   }
 
   .dark {
-    --background: 220 18% 11%;
-    --foreground: 220 10% 93%;
+    --background: 0 0% 9%;
+    --foreground: 0 0% 98%;
 
-    --card: 220 18% 15%;
-    --card-foreground: 220 10% 93%;
+    --card: 0 0% 14%;
+    --card-foreground: 0 0% 98%;
 
-    --popover: 220 18% 15%;
-    --popover-foreground: 220 10% 93%;
+    --popover: 0 0% 25%;
+    --popover-foreground: 0 0% 98%;
 
-    --primary: 187 52% 52%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 27 95% 60%;
+    --primary-foreground: 12 81% 14%;
 
-    --secondary: 220 15% 20%;
-    --secondary-foreground: 220 10% 88%;
+    --secondary: 0 0% 45%;
+    --secondary-foreground: 0 0% 98%;
 
-    --muted: 220 15% 18%;
-    --muted-foreground: 220 10% 55%;
+    --muted: 0 0% 45%;
+    --muted-foreground: 0 0% 98%;
 
-    --accent: 187 40% 20%;
-    --accent-foreground: 187 52% 68%;
+    --accent: 20 91% 14%;
+    --accent-foreground: 43 96% 56%;
 
-    --destructive: 0 60% 48%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 85% 97%;
 
     --success: 152 55% 42%;
     --success-foreground: 0 0% 100%;
@@ -111,15 +133,32 @@
     --warning: 38 88% 52%;
     --warning-foreground: 0 0% 100%;
 
-    --border: 220 14% 22%;
-    --input: 220 14% 22%;
-    --ring: 187 52% 52%;
+    --border: 0 0% 32%;
+    --input: 0 0% 32%;
+    --ring: 27 95% 60%;
 
     --sidebar-background: 220 18% 9%;
-    --sidebar-foreground: 220 10% 75%;
-    --sidebar-accent: 220 15% 16%;
-    --sidebar-accent-foreground: 220 10% 88%;
-    --sidebar-border: 220 14% 18%;
+    --sidebar-foreground: 0 0% 98%;
+    --sidebar-accent: 43 96% 56%;
+    --sidebar-accent-foreground: 20 91% 14%;
+    --sidebar-border: 0 0% 32%;
+    --chart-1: 30 97% 72%;
+    --chart-2: 45 96% 64%;
+    --chart-3: 48 96% 76%;
+    --chart-4: 27 95% 60%;
+    --chart-5: 0 0% 45%;
+    --sidebar: 0 0% 14%;
+    --sidebar-primary: 27 95% 60%;
+    --sidebar-primary-foreground: 12 81% 14%;
+    --sidebar-ring: 27 95% 60%;
+    --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
+    --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
+    --shadow-sm: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
+    --shadow: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
+    --shadow-md: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 2px 4px -1px hsl(0 0% 0% / 0.1);
+    --shadow-lg: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 4px 6px -1px hsl(0 0% 0% / 0.1);
+    --shadow-xl: 0 1px 3px 0px hsl(0 0% 0% / 0.1), 0 8px 10px -1px hsl(0 0% 0% / 0.1);
+    --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
   }
 }
 
@@ -254,20 +293,20 @@
   .form-label-sm {
     @apply text-[10px] font-bold uppercase text-slate-500 tracking-wide;
   }
-  
+
   .form-label-md {
     @apply text-[11px] font-bold uppercase text-slate-500 tracking-wide;
   }
-  
+
   .form-label-lg {
     @apply text-[12px] font-bold uppercase text-slate-500 tracking-wide;
   }
-  
+
   /* High-density table cells */
   .table-cell-dense {
     @apply text-[11px] py-1 px-1.5;
   }
-  
+
   /* Compact form inputs */
   .input-compact {
     @apply h-8 text-sm;
@@ -314,23 +353,23 @@
   .timecard-table tr td.extra {
     @apply text-[hsl(var(--success))] font-medium;
   }
-  
+
   .timecard-col-time {
     @apply min-w-[60px];
   }
-  
+
   .timecard-col-hours {
     @apply min-w-[70px];
   }
-  
+
   .timecard-extra-50 {
     @apply bg-green-50 dark:bg-green-950/30;
   }
-  
+
   .timecard-extra-70 {
     @apply bg-yellow-50 dark:bg-yellow-950/30;
   }
-  
+
   .timecard-extra-100 {
     @apply bg-orange-50 dark:bg-orange-950/30;
   }
