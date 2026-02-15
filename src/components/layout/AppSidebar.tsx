@@ -96,7 +96,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
 
   return (
     <aside className={cn(
-      "flex flex-col h-screen bg-sidebar text-sidebar-foreground border-r border-sidebar-border transition-all duration-300",
+      "flex flex-col h-screen bg-sidebar border-r border-sidebar-border transition-all duration-300",
       collapsed ? "w-16" : "w-64"
     )}>
       {/* Logo */}
@@ -111,55 +111,55 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           )}
           {!collapsed && (
             <div className="flex flex-col">
-              <span className="font-semibold text-white text-[13px]">{config.systemTitle}</span>
-              <span className="text-[9px] text-white/50 uppercase tracking-wider">REP-P Digital</span>
+              <span className="font-semibold text-foreground text-[13px]">{config.systemTitle}</span>
+              <span className="text-[9px] text-muted-foreground uppercase tracking-wider">REP-P Digital</span>
             </div>
           )}
         </Link>
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto py-3 scrollbar-thin">
-        <ul className="space-y-0.5 px-2">
+      <nav className="flex-1 overflow-y-auto py-2 scrollbar-thin">
+        <ul className="space-y-px px-2">
           {menuItems.map((item) => (
             <li key={item.title}>
               {item.children ? (
                 <Collapsible open={openMenus.includes(item.title)} onOpenChange={() => toggleMenu(item.title)}>
                   <CollapsibleTrigger className={cn(
-                    "flex items-center w-full gap-3 px-3 py-2 text-[13px] font-normal rounded-md transition-colors",
-                    "hover:bg-white/5",
+                    "flex items-center w-full gap-3 px-3 py-2.5 text-[13px] font-normal rounded-md transition-colors",
+                    "hover:bg-sidebar-accent",
                     isParentActive(item.children)
                       ? "text-primary font-medium"
-                      : "text-white/70"
+                      : "text-foreground/70"
                   )}>
-                    <item.icon className="w-4 h-4 flex-shrink-0" />
+                    <item.icon className="w-[18px] h-[18px] flex-shrink-0 text-foreground/50" />
                     {!collapsed && (
                       <>
                         <span className="flex-1 text-left">{item.title}</span>
                         <ChevronDown className={cn(
-                          "w-4 h-4 text-white/40 transition-transform duration-200",
+                          "w-4 h-4 text-foreground/40 transition-transform duration-200",
                           openMenus.includes(item.title) && "rotate-180"
                         )} />
                       </>
                     )}
                   </CollapsibleTrigger>
                   {!collapsed && (
-                    <CollapsibleContent className="mt-0.5 ml-3 pl-3 border-l border-white/10">
+                    <CollapsibleContent className="mt-0.5">
                       {item.children.map((child) => (
                         <Link
                           key={child.href}
                           to={child.href}
                           className={cn(
-                            "flex items-center gap-2 px-3 py-1.5 text-[13px] rounded-md transition-colors",
-                            "hover:bg-white/5",
+                            "flex items-center gap-2 pl-10 pr-3 py-2 text-[13px] rounded-md transition-colors",
+                            "hover:bg-sidebar-accent",
                             isActive(child.href)
-                              ? "text-primary font-medium bg-primary/10"
-                              : "text-white/60"
+                              ? "text-primary font-medium bg-sidebar-accent"
+                              : "text-foreground/60"
                           )}
                         >
                           <ChevronRight className={cn(
                             "w-3 h-3 flex-shrink-0",
-                            isActive(child.href) ? "text-primary" : "text-white/30"
+                            isActive(child.href) ? "text-primary" : "text-foreground/30"
                           )} />
                           <span>{child.title}</span>
                         </Link>
@@ -171,17 +171,17 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
                 <Link
                   to={item.href || '/'}
                   className={cn(
-                    "relative flex items-center gap-3 px-3 py-2 text-[13px] font-normal rounded-md transition-colors",
-                    "hover:bg-white/5",
+                    "relative flex items-center gap-3 px-3 py-2.5 text-[13px] font-normal rounded-md transition-colors",
+                    "hover:bg-sidebar-accent",
                     isActive(item.href || '')
-                      ? "text-primary font-medium bg-primary/10"
-                      : "text-white/70"
+                      ? "text-primary font-medium bg-sidebar-accent"
+                      : "text-foreground/70"
                   )}
                 >
-                  {isActive(item.href || '') && (
-                    <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-primary" />
-                  )}
-                  <item.icon className="w-4 h-4 flex-shrink-0" />
+                  <item.icon className={cn(
+                    "w-[18px] h-[18px] flex-shrink-0",
+                    isActive(item.href || '') ? "text-primary" : "text-foreground/50"
+                  )} />
                   {!collapsed && <span>{item.title}</span>}
                 </Link>
               )}
@@ -192,16 +192,16 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
 
       {/* Footer */}
       <div className="border-t border-sidebar-border p-2">
-        <Link to="/ajuda" className="flex items-center gap-3 px-3 py-2 text-[13px] text-white/60 hover:bg-white/5 rounded-md transition-colors">
-          <HelpCircle className="w-4 h-4" />
+        <Link to="/ajuda" className="flex items-center gap-3 px-3 py-2 text-[13px] text-foreground/60 hover:bg-sidebar-accent rounded-md transition-colors">
+          <HelpCircle className="w-[18px] h-[18px]" />
           {!collapsed && <span>Ajuda</span>}
         </Link>
-        <button onClick={handleSignOut} className="flex items-center gap-3 px-3 py-2 text-[13px] w-full hover:bg-white/5 rounded-md transition-colors text-red-400">
-          <LogOut className="w-4 h-4" />
+        <button onClick={handleSignOut} className="flex items-center gap-3 px-3 py-2 text-[13px] w-full hover:bg-sidebar-accent rounded-md transition-colors text-destructive/70">
+          <LogOut className="w-[18px] h-[18px]" />
           {!collapsed && <span>Sair</span>}
         </button>
         {!collapsed && (
-          <p className="text-[10px] text-white/30 px-3 pt-1">v2.0 • Lovable Cloud</p>
+          <p className="text-[10px] text-muted-foreground px-3 pt-1">v2.0 • Lovable Cloud</p>
         )}
       </div>
     </aside>
