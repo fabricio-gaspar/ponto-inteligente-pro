@@ -101,7 +101,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       collapsed ? "w-16" : "w-64"
     )}>
       {/* Logo */}
-      <div className="flex items-center h-16 px-4 border-b border-sidebar-border">
+      <div className="flex items-center h-12 px-4 border-b border-sidebar-border">
         <Link to="/" className="flex items-center gap-3">
           {config.logo ? (
             <img src={config.logo} alt="Logo" className="w-8 h-8 rounded-lg object-contain bg-white/10 p-0.5" />
@@ -112,8 +112,8 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           )}
           {!collapsed && (
             <div className="flex flex-col">
-              <span className="font-semibold text-sidebar-primary-foreground text-sm">{config.systemTitle}</span>
-              <span className="text-[10px] text-sidebar-foreground/60">REP-P Digital</span>
+              <span className="font-semibold text-sidebar-primary-foreground text-[13px]">{config.systemTitle}</span>
+              <span className="text-[9px] text-sidebar-foreground/50 uppercase tracking-wider">REP-P Digital</span>
             </div>
           )}
         </Link>
@@ -127,11 +127,11 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
               {item.children ? (
                 <Collapsible open={openMenus.includes(item.title)} onOpenChange={() => toggleMenu(item.title)}>
                   <CollapsibleTrigger className={cn(
-                    "flex items-center w-full gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
+                    "flex items-center w-full gap-3 px-3 py-2 rounded text-[13px] font-medium transition-colors",
                     "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                     isParentActive(item.children) && "bg-sidebar-accent text-sidebar-accent-foreground"
                   )}>
-                    <item.icon className="w-5 h-5 flex-shrink-0" />
+                    <item.icon className="w-4 h-4 flex-shrink-0" />
                     {!collapsed && (
                       <>
                         <span className="flex-1 text-left">{item.title}</span>
@@ -142,8 +142,8 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
                   {!collapsed && (
                     <CollapsibleContent className="pl-8 mt-1 space-y-1">
                       {item.children.map((child) => (
-                        <Link key={child.href} to={child.href} className={cn(
-                          "block px-3 py-2 rounded-md text-sm transition-colors",
+                         <Link key={child.href} to={child.href} className={cn(
+                          "block px-3 py-1.5 rounded text-[13px] transition-colors",
                           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                           isActive(child.href) && "bg-sidebar-primary text-sidebar-primary-foreground"
                         )}>
@@ -155,11 +155,11 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
                 </Collapsible>
               ) : (
                 <Link to={item.href || '/'} className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
+                  "flex items-center gap-3 px-3 py-2 rounded text-[13px] font-medium transition-colors",
                   "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                   isActive(item.href || '') && "bg-sidebar-primary text-sidebar-primary-foreground"
                 )}>
-                  <item.icon className="w-5 h-5 flex-shrink-0" />
+                  <item.icon className="w-4 h-4 flex-shrink-0" />
                   {!collapsed && <span>{item.title}</span>}
                 </Link>
               )}
