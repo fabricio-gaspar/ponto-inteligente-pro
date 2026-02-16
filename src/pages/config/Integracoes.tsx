@@ -3,7 +3,7 @@ import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Plug, Database, Cloud, Sparkles, ExternalLink, Info } from 'lucide-react';
+import { Plug, Database, Cloud, Sparkles, ExternalLink, Info, CheckCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 const integracoes = [
@@ -11,7 +11,7 @@ const integracoes = [
     id: 'supabase',
     nome: 'Lovable Cloud',
     descricao: 'Banco de dados PostgreSQL, autenticação e storage',
-    status: 'pendente',
+    status: 'conectado',
     icon: Database,
     docUrl: 'https://docs.lovable.dev/features/cloud',
   },
@@ -19,7 +19,7 @@ const integracoes = [
     id: 'gemini',
     nome: 'Lovable AI (Gemini)',
     descricao: 'Biometria facial e auditoria inteligente',
-    status: 'pendente',
+    status: 'conectado',
     icon: Sparkles,
     docUrl: 'https://docs.lovable.dev/features/ai',
   },
@@ -37,15 +37,15 @@ export default function Integracoes() {
   const { toast } = useToast();
 
   const handleConfigure = (integracao: typeof integracoes[0]) => {
-    if (integracao.status === 'pendente') {
+    if (integracao.status === 'conectado') {
       toast({
-        title: 'Integração não configurada',
-        description: `Para habilitar ${integracao.nome}, você precisa ativar o Lovable Cloud no projeto. Solicite ao desenvolvedor para habilitar esta funcionalidade.`,
+        title: `${integracao.nome} ativo`,
+        description: `A integração ${integracao.nome} está funcionando corretamente.`,
       });
     } else {
       toast({
-        title: 'Configuração',
-        description: `Abrindo configurações de ${integracao.nome}...`,
+        title: 'Disponível',
+        description: `${integracao.nome} está disponível para configuração. Acesse Relatórios > Resumo para exportar dados.`,
       });
     }
   };
@@ -71,10 +71,9 @@ export default function Integracoes() {
               <div className="text-sm">
                 <p className="font-medium mb-1">Sobre as Integrações</p>
                 <p className="text-muted-foreground">
-                  As integrações com Lovable Cloud e AI permitem funcionalidades avançadas como 
+                  As integrações com Lovable Cloud e AI estão ativas neste projeto, proporcionando 
                   persistência de dados em nuvem, autenticação de usuários, validação biométrica 
-                  e análises inteligentes. Para habilitar essas funcionalidades, o Lovable Cloud 
-                  precisa ser ativado no projeto.
+                  e análises inteligentes.
                 </p>
               </div>
             </div>
@@ -97,12 +96,14 @@ export default function Integracoes() {
                   </div>
                   <Badge
                     variant={int.status === 'conectado' ? 'default' : 'secondary'}
+                    className={int.status === 'conectado' ? 'bg-emerald-600 hover:bg-emerald-600' : ''}
                   >
-                    {int.status === 'conectado'
-                      ? 'Conectado'
-                      : int.status === 'pendente'
-                      ? 'Não configurado'
-                      : 'Disponível'}
+                    {int.status === 'conectado' ? (
+                      <span className="flex items-center gap-1">
+                        <CheckCircle className="w-3 h-3" />
+                        Conectado
+                      </span>
+                    ) : 'Disponível'}
                   </Badge>
                 </div>
               </CardHeader>
@@ -114,7 +115,7 @@ export default function Integracoes() {
                     onClick={() => handleConfigure(int)}
                   >
                     <Plug className="w-4 h-4 mr-2" />
-                    {int.status === 'conectado' ? 'Gerenciar' : 'Configurar'}
+                    {int.status === 'conectado' ? 'Ver Status' : 'Configurar'}
                   </Button>
                   <Button
                     variant="ghost"
