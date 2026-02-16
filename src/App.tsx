@@ -4,11 +4,20 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { PortalProvider } from "@/contexts/PortalContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import Auth from "./pages/Auth";
 import ResetPassword from "./pages/ResetPassword";
 import Dashboard from "./pages/Dashboard";
 import Kiosk from "./pages/Kiosk";
+import PortalLogin from "./pages/portal/PortalLogin";
+import Portal from "./pages/Portal";
+import PortalDashboard from "./pages/portal/PortalDashboard";
+import PortalDados from "./pages/portal/PortalDados";
+import PortalCartaoPonto from "./pages/portal/PortalCartaoPonto";
+import PortalDocumentos from "./pages/portal/PortalDocumentos";
+import PortalFerias from "./pages/portal/PortalFerias";
+import PortalAfastamentos from "./pages/portal/PortalAfastamentos";
 import NotFound from "./pages/NotFound";
 import Empresas from "./pages/cadastros/Empresas";
 import EmpresaForm from "./pages/cadastros/EmpresaForm";
@@ -92,6 +101,18 @@ const App = () => (
             <Route path="/config/usuarios" element={<Admin><UsuariosConfig /></Admin>} />
             <Route path="/config/backup" element={<Admin><BackupConfig /></Admin>} />
             <Route path="/ajuda" element={<P><Ajuda /></P>} />
+
+            {/* Portal do Funcionário */}
+            <Route path="/portal" element={<PortalProvider><PortalLogin /></PortalProvider>} />
+            <Route path="/portal" element={<PortalProvider><Portal /></PortalProvider>}>
+              <Route path="dashboard" element={<PortalDashboard />} />
+              <Route path="dados" element={<PortalDados />} />
+              <Route path="cartao-ponto" element={<PortalCartaoPonto />} />
+              <Route path="documentos" element={<PortalDocumentos />} />
+              <Route path="ferias" element={<PortalFerias />} />
+              <Route path="afastamentos" element={<PortalAfastamentos />} />
+            </Route>
+
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>

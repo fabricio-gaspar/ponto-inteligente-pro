@@ -389,6 +389,8 @@ export type Database = {
           observacoes: string | null
           pis_pasep: string | null
           pix: string | null
+          portal_nivel: string
+          portal_senha: string | null
           reservista: string | null
           rg: string | null
           rg_orgao: string | null
@@ -437,6 +439,8 @@ export type Database = {
           observacoes?: string | null
           pis_pasep?: string | null
           pix?: string | null
+          portal_nivel?: string
+          portal_senha?: string | null
           reservista?: string | null
           rg?: string | null
           rg_orgao?: string | null
@@ -485,6 +489,8 @@ export type Database = {
           observacoes?: string | null
           pis_pasep?: string | null
           pix?: string | null
+          portal_nivel?: string
+          portal_senha?: string | null
           reservista?: string | null
           rg?: string | null
           rg_orgao?: string | null

@@ -2,3 +2,6 @@ project_id = "hkpsjvxldyohgmxtdaey"
 
 [functions.facial-compare]
 verify_jwt = false
+
+[functions.employee-portal]
+verify_jwt = false

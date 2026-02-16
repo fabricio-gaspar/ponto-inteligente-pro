@@ -19,7 +19,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { Settings, Plus, CalendarIcon, User, Table2, ShieldCheck, ShieldOff, Camera, Loader2 } from 'lucide-react';
+import { Settings, Plus, CalendarIcon, User, Table2, ShieldCheck, ShieldOff, Camera, Loader2, Globe } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { supabase } from '@/integrations/supabase/client';
 import { TabDadosAdicionais } from '@/components/funcionario/TabDadosAdicionais';
@@ -102,6 +102,7 @@ export default function FuncionarioForm() {
     agencia: '',
     conta: '',
     pix: '',
+    portal_nivel: 'leitura',
   });
 
   useEffect(() => {
@@ -185,6 +186,7 @@ export default function FuncionarioForm() {
       agencia: (employee as any).agencia || '',
       conta: (employee as any).conta || '',
       pix: (employee as any).pix || '',
+      portal_nivel: (employee as any).portal_nivel || 'leitura',
     });
     if (employee.data_admissao) {
       const d = new Date(employee.data_admissao + 'T00:00:00');
@@ -299,6 +301,7 @@ export default function FuncionarioForm() {
         agencia: formData.agencia || null,
         conta: formData.conta || null,
         pix: formData.pix || null,
+        portal_nivel: formData.portal_nivel || 'leitura',
       };
 
       if (isEditing && id) {
@@ -796,6 +799,26 @@ export default function FuncionarioForm() {
                     className="min-h-[80px]"
                     placeholder="Observações adicionais..."
                   />
+
+                  <Label className="text-right text-sm flex items-center justify-end gap-1">
+                    <Globe className="w-3.5 h-3.5" />
+                    Nível Portal
+                  </Label>
+                  <Select
+                    value={formData.portal_nivel}
+                    onValueChange={(value) =>
+                      setFormData({ ...formData, portal_nivel: value })
+                    }
+                  >
+                    <SelectTrigger className="h-9 max-w-xs">
+                      <SelectValue placeholder="Selecione..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="nenhum">Sem Acesso</SelectItem>
+                      <SelectItem value="leitura">Somente Leitura</SelectItem>
+                      <SelectItem value="completo">Acesso Completo</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </TabsContent>
 
