@@ -49,6 +49,8 @@ export default function FuncionarioForm() {
   const [departamentos, setDepartamentos] = useState<string[]>([]);
   const [funcoes, setFuncoes] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState('dados-genericos');
+  const [admissaoText, setAdmissaoText] = useState('');
+  const [demissaoText, setDemissaoText] = useState('');
 
   const [formData, setFormData] = useState({
     nome: '',
@@ -118,10 +120,10 @@ export default function FuncionarioForm() {
       departamento: employee.departamento || '',
       estrutura: employee.estrutura || '',
       data_admissao: employee.data_admissao
-        ? new Date(employee.data_admissao)
+        ? new Date(employee.data_admissao + 'T00:00:00')
         : undefined,
       data_demissao: employee.data_demissao
-        ? new Date(employee.data_demissao)
+        ? new Date(employee.data_demissao + 'T00:00:00')
         : undefined,
       motivo_demissao: employee.motivo_demissao || '',
       ctps: employee.ctps || '',
@@ -130,6 +132,14 @@ export default function FuncionarioForm() {
       facial_enabled: employee.facial_enabled,
       ativo: employee.ativo,
     });
+    if (employee.data_admissao) {
+      const d = new Date(employee.data_admissao + 'T00:00:00');
+      setAdmissaoText(format(d, 'dd/MM/yyyy'));
+    }
+    if (employee.data_demissao) {
+      const d = new Date(employee.data_demissao + 'T00:00:00');
+      setDemissaoText(format(d, 'dd/MM/yyyy'));
+    }
   };
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -566,62 +576,88 @@ export default function FuncionarioForm() {
                   <Label className="text-right text-sm">
                     Admissão <span className="text-destructive">*</span>
                   </Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        className={cn(
-                          'h-9 max-w-[180px] justify-start text-left font-normal',
-                          !formData.data_admissao && 'text-muted-foreground'
-                        )}
-                      >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {formData.data_admissao
-                          ? format(formData.data_admissao, 'dd/MM/yyyy')
-                          : 'Selecione...'}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={formData.data_admissao}
-                        onSelect={(date) =>
-                          setFormData({ ...formData, data_admissao: date })
+                  <div className="flex items-center gap-1 max-w-[200px]">
+                    <Input
+                      value={admissaoText}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/\D/g, '').slice(0, 8);
+                        const masked = v.replace(/(\d{2})(\d)/, '$1/$2').replace(/(\d{2})(\d)/, '$1/$2');
+                        setAdmissaoText(masked);
+                        if (v.length === 8) {
+                          const [dd, mm, yyyy] = masked.split('/');
+                          const d = new Date(+yyyy, +mm - 1, +dd);
+                          if (!isNaN(d.getTime()) && +dd >= 1 && +dd <= 31 && +mm >= 1 && +mm <= 12) {
+                            setFormData({ ...formData, data_admissao: d });
+                          }
+                        } else {
+                          setFormData({ ...formData, data_admissao: undefined });
                         }
-                        locale={ptBR}
-                        className="pointer-events-auto"
-                      />
-                    </PopoverContent>
-                  </Popover>
+                      }}
+                      className="h-9 flex-1"
+                      placeholder="dd/mm/aaaa"
+                    />
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="outline" size="icon" className="h-9 w-9 shrink-0">
+                          <CalendarIcon className="h-4 w-4" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={formData.data_admissao}
+                          onSelect={(date) => {
+                            setFormData({ ...formData, data_admissao: date });
+                            if (date) setAdmissaoText(format(date, 'dd/MM/yyyy'));
+                          }}
+                          locale={ptBR}
+                          className="pointer-events-auto"
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </div>
 
                   <Label className="text-right text-sm">Demissão</Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        className={cn(
-                          'h-9 max-w-[180px] justify-start text-left font-normal',
-                          !formData.data_demissao && 'text-muted-foreground'
-                        )}
-                      >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {formData.data_demissao
-                          ? format(formData.data_demissao, 'dd/MM/yyyy')
-                          : 'Selecione...'}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={formData.data_demissao}
-                        onSelect={(date) =>
-                          setFormData({ ...formData, data_demissao: date })
+                  <div className="flex items-center gap-1 max-w-[200px]">
+                    <Input
+                      value={demissaoText}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/\D/g, '').slice(0, 8);
+                        const masked = v.replace(/(\d{2})(\d)/, '$1/$2').replace(/(\d{2})(\d)/, '$1/$2');
+                        setDemissaoText(masked);
+                        if (v.length === 8) {
+                          const [dd, mm, yyyy] = masked.split('/');
+                          const d = new Date(+yyyy, +mm - 1, +dd);
+                          if (!isNaN(d.getTime()) && +dd >= 1 && +dd <= 31 && +mm >= 1 && +mm <= 12) {
+                            setFormData({ ...formData, data_demissao: d });
+                          }
+                        } else {
+                          setFormData({ ...formData, data_demissao: undefined });
                         }
-                        locale={ptBR}
-                        className="pointer-events-auto"
-                      />
-                    </PopoverContent>
-                  </Popover>
+                      }}
+                      className="h-9 flex-1"
+                      placeholder="dd/mm/aaaa"
+                    />
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="outline" size="icon" className="h-9 w-9 shrink-0">
+                          <CalendarIcon className="h-4 w-4" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={formData.data_demissao}
+                          onSelect={(date) => {
+                            setFormData({ ...formData, data_demissao: date });
+                            if (date) setDemissaoText(format(date, 'dd/MM/yyyy'));
+                          }}
+                          locale={ptBR}
+                          className="pointer-events-auto"
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </div>
 
                   <Label className="text-right text-sm">Motivo de Demissão</Label>
                   <div className="flex items-center gap-2">
