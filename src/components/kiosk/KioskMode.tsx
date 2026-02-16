@@ -94,6 +94,8 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
   }
 }
 
+const MIN_MARGIN = 0.03; // margem mínima entre 1º e 2º lugar
+
 async function identifyByFace(
   imageBase64: string,
   onProgress?: (current: number, total: number) => void
@@ -102,6 +104,7 @@ async function identifyByFace(
   if (employees.length === 0) return null;
 
   let bestMatch: { employee: Employee; score: number } | null = null;
+  let secondBestScore = 0;
   const total = employees.filter(e => e.foto_base64).length;
   let current = 0;
 
@@ -113,11 +116,23 @@ async function identifyByFace(
       const result = await compareImagesLocally(imageBase64, emp.foto_base64);
       if (result.success && result.match_score !== undefined) {
         if (!bestMatch || result.match_score > bestMatch.score) {
+          secondBestScore = bestMatch?.score ?? 0;
           bestMatch = { employee: emp, score: result.match_score };
+        } else if (result.match_score > secondBestScore) {
+          secondBestScore = result.match_score;
         }
       }
     } catch (err) {
       console.error(`[IdentifyByFace] Error comparing with ${emp.nome}:`, err);
+    }
+  }
+
+  if (bestMatch) {
+    const margin = bestMatch.score - secondBestScore;
+    console.log(`[IdentifyByFace] Best: ${bestMatch.employee.nome} (${bestMatch.score.toFixed(3)}), 2nd: ${secondBestScore.toFixed(3)}, margin: ${margin.toFixed(3)}`);
+    if (margin < MIN_MARGIN && secondBestScore > 0) {
+      console.warn(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${MIN_MARGIN}). Rejeitando match ambíguo.`);
+      return null;
     }
   }
 
