@@ -6,7 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Calendar, Printer, FileSpreadsheet, Copy, RefreshCw, Save, AlertTriangle, Plus, Paintbrush } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Calendar, Printer, FileSpreadsheet, Copy, RefreshCw, Save, AlertTriangle, Plus, Paintbrush, Users } from 'lucide-react';
 import { format, getDaysInMonth, getDay, startOfMonth, addDays } from 'date-fns';
 import { getEmployees, getSchedules, getCompanies, getEscalaMensal, createEscalaMensal, updateEscalaMensal, updateSchedule, getOrCreateMonthlyScheduleForCompany, getMonthlySchedulesForCompany, createMonthlyScheduleForCompany } from '@/services/databaseService';
 import { Employee, Schedule, Company, EscalaMensal as EscalaMensalType, TipoDia, isScheduleMonthlyConfig, ScheduleMonthlyConfig } from '@/types';
@@ -53,6 +54,8 @@ export default function EscalaMensal() {
   const [isDragging, setIsDragging] = useState(false);
   const [selectedCells, setSelectedCells] = useState<Map<string, number[]>>(new Map());
   const [popoverCell, setPopoverCell] = useState<{ empId: string; dayIndex: number } | null>(null);
+  const [applyDeptDialogOpen, setApplyDeptDialogOpen] = useState(false);
+  const [applyDeptScheduleId, setApplyDeptScheduleId] = useState<string>('');
   const { toast } = useToast();
 
   const parsedStart = useMemo(() => new Date(startDate + 'T00:00:00'), [startDate]);
@@ -133,7 +136,9 @@ export default function EscalaMensal() {
 
     let filteredEmps = allEmployees.filter(e => e.ativo);
     if (selectedCompany !== 'all') filteredEmps = filteredEmps.filter(e => e.empresa_id === selectedCompany);
-    // No longer filter by MENSAL schedule - show all employees for monthly scale planning
+    // Filtrar apenas funcionários vinculados a horários MENSAIS
+    const monthlyScheduleIds = new Set(monthlySchedules.map(s => s.id));
+    filteredEmps = filteredEmps.filter(e => monthlyScheduleIds.has(e.horario_id));
     setEmployees(filteredEmps);
 
     const escalaMap = new Map<string, EscalaMensalType>();
@@ -399,6 +404,20 @@ export default function EscalaMensal() {
                 ))}
               </SelectContent>
             </Select>
+            {selectedDepartment !== 'all' && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => {
+                  setApplyDeptScheduleId(selectedScheduleId || '');
+                  setApplyDeptDialogOpen(true);
+                }}
+              >
+                <Users className="w-3 h-3 mr-1" />
+                Aplicar Escala ao Depto
+              </Button>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <Label htmlFor="scale" className="text-sm font-medium">Escala</Label>
@@ -431,8 +450,8 @@ export default function EscalaMensal() {
             ) : filteredEmployees.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border rounded-lg bg-muted/10">
                 <AlertTriangle className="w-12 h-12 mb-4 opacity-30" />
-                <p className="text-lg font-medium">Nenhum funcionário encontrado</p>
-                <p className="text-sm mt-1">Não há funcionários ativos para a empresa selecionada.</p>
+                <p className="text-lg font-medium">Nenhum funcionário com horário mensal</p>
+                <p className="text-sm mt-1">Vincule funcionários a um horário do tipo <strong>Mensal</strong> no cadastro de Horários para que apareçam aqui.</p>
               </div>
             ) : (
             <table className={cn("w-full border-collapse text-[11px] select-none", pincelAtivo && "cursor-crosshair")}>
@@ -591,6 +610,67 @@ export default function EscalaMensal() {
         }}
         onClear={() => setSelectedCells(new Map())}
       />
+
+      {/* Dialog Aplicar Escala ao Departamento */}
+      <Dialog open={applyDeptDialogOpen} onOpenChange={setApplyDeptDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Aplicar Escala ao Departamento</DialogTitle>
+            <DialogDescription>
+              Aplique a escala padrão de um horário mensal a todos os funcionários do departamento <strong>{selectedDepartment}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label className="text-sm font-medium">Departamento</Label>
+              <Input value={selectedDepartment === 'all' ? 'Todos' : selectedDepartment} disabled className="mt-1" />
+            </div>
+            <div>
+              <Label className="text-sm font-medium">Escala (horário) a copiar</Label>
+              <Select value={applyDeptScheduleId} onValueChange={setApplyDeptScheduleId}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue placeholder="Selecione um horário mensal" />
+                </SelectTrigger>
+                <SelectContent>
+                  {monthlySchedulesForCompany.map(s => (
+                    <SelectItem key={s.id} value={s.id}>{s.descricao}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setApplyDeptDialogOpen(false)}>Cancelar</Button>
+            <Button onClick={async () => {
+              if (!applyDeptScheduleId) {
+                toast({ title: 'Selecione uma escala', variant: 'destructive' });
+                return;
+              }
+              const schedule = schedules.find(s => s.id === applyDeptScheduleId);
+              if (!schedule) return;
+              const padrao = getEscalaPadrao(schedule);
+              const deptEmps = filteredEmployees.filter(e => e.departamento === selectedDepartment);
+              let count = 0;
+              for (const emp of deptEmps) {
+                let escala = escalas.get(emp.id);
+                if (!escala) {
+                  escala = await createEscalaMensal({ employee_id: emp.id, horario_id: schedule.id, ano, mes, dias: [...padrao] });
+                  setEscalas(prev => new Map(prev.set(emp.id, escala!)));
+                } else {
+                  const updated = await updateEscalaMensal(escala.id, { dias: [...padrao] });
+                  if (updated) setEscalas(prev => new Map(prev.set(emp.id, updated)));
+                }
+                count++;
+              }
+              setHasUnsavedChanges(true);
+              setApplyDeptDialogOpen(false);
+              toast({ title: 'Escala aplicada', description: `Escala padrão aplicada a ${count} funcionário(s) do departamento "${selectedDepartment}".` });
+            }}>
+              Aplicar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }
