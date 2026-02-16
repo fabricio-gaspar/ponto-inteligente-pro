@@ -94,7 +94,7 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
   }
 }
 
-const MIN_MARGIN = 0.03; // margem mínima entre 1º e 2º lugar
+const MIN_MARGIN = 0.01; // margem mínima entre 1º e 2º lugar
 
 async function identifyByFace(
   imageBase64: string,

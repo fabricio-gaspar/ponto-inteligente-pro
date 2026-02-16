@@ -204,7 +204,7 @@ function compareProportions(grayA: Uint8ClampedArray, grayB: Uint8ClampedArray, 
 
 const PHASH_SIZE = 32;
 const ANALYSIS_SIZE = 64;
-const THRESHOLD = 0.72;
+const THRESHOLD = 0.68;
 
 export async function compareImagesLocally(
   capturedBase64: string,
@@ -257,11 +257,11 @@ export async function compareImagesLocally(
 
     // Score ponderado
     const finalScore =
-      histScore * 0.15 +
-      pHashScore * 0.35 +
-      zoneScore * 0.25 +
-      edgeScore * 0.20 +
-      propScore * 0.05;
+      histScore * 0.10 +
+      pHashScore * 0.45 +
+      zoneScore * 0.20 +
+      edgeScore * 0.15 +
+      propScore * 0.10;
 
     const approved = finalScore >= THRESHOLD;
 
