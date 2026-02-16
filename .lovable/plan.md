@@ -1,82 +1,49 @@
 
 
-# Aviso de Ferias no Dashboard
+# Menu Lateral - Elegante e Moderno
 
-## Situacao Atual
+## Conceito
 
-O sistema permite registrar ferias como justificativa no Cartao Ponto (tipo `FERIAS` na tabela `timecard_edits.justificativas`), mas **nao existe nenhum aviso ou notificacao** sobre ferias no dashboard ou em qualquer outro lugar do sistema.
+Trocar o visual cinza/flat atual por um sidebar escuro e sofisticado, com fundo em tom dark navy, texto branco, e acentos na cor primaria (laranja/teal). Isso cria contraste elegante com o conteudo claro da pagina.
 
-## O Que Sera Implementado
+## Mudancas
 
-### 1. Novo componente: `src/components/dashboard/FeriasCard.tsx`
+### 1. `src/index.css` - Variaveis do sidebar (light mode)
 
-Um card dedicado no dashboard que mostra:
-
-- **Funcionarios em ferias hoje** - lista com nome e periodo
-- **Ferias proximas (proximos 30 dias)** - quem vai entrar de ferias em breve
-- **Ferias terminando em breve (proximos 7 dias)** - quem esta voltando
-
-O card tera:
-- Icone de aviao/palmeira (Palmtree ou Plane do lucide-react)
-- Badge com contagem de funcionarios em ferias
-- Lista compacta com nome do funcionario, datas e status (Em ferias / Inicia em X dias / Retorna em X dias)
-- Visual com fundo azul/roxo suave para ferias
-
-### 2. Logica de busca de ferias
-
-A busca sera feita consultando a tabela `timecard_edits` para encontrar justificativas do tipo `FERIAS`, cruzando com os dados de `employees` para exibir o nome do funcionario. A logica:
+Substituir as variaveis do sidebar para um visual dark elegante:
 
 ```text
-1. Buscar todos os timecard_edits que contenham justificativas do tipo FERIAS
-2. Para cada justificativa, verificar se o periodo inclui hoje ou os proximos 30 dias
-3. Cruzar com employees para obter nome/matricula
-4. Agrupar em: "em ferias agora", "iniciando em breve", "retornando em breve"
+--sidebar-background: 220 20% 16%    (dark navy, quase preto azulado)
+--sidebar-foreground: 220 10% 85%    (cinza claro/branco suave)
+--sidebar-primary: 20 90% 48%        (manter laranja primario)
+--sidebar-primary-foreground: 0 0% 100%
+--sidebar-accent: 220 20% 22%        (navy levemente mais claro para hover)
+--sidebar-accent-foreground: 0 0% 98%
+--sidebar-border: 220 15% 24%        (borda sutil, quase invisivel)
 ```
 
-### 3. Integracao no Dashboard (`src/pages/Dashboard.tsx`)
+### 2. `src/components/layout/AppSidebar.tsx` - Reestilizar
 
-- Importar o novo `FeriasCard`
-- Adicionar na grid de 3 colunas junto com os outros cards (Tendencia, Alertas, Sync)
-- Passar os dados de employees e timecard_edits como props
+**Header/Logo:**
+- Texto do titulo em branco (`text-white`)
+- Subtitulo em tom claro com opacidade (`text-white/50`)
 
-### 4. Exportar no barrel (`src/components/dashboard/index.ts`)
+**Itens de menu:**
+- Icones e texto em branco/cinza claro (`text-white/70`)
+- Hover: fundo levemente mais claro (`bg-white/5`) com transicao suave
+- Item ativo: fundo com acento primario sutil (`bg-primary/15`) + texto primario + barra lateral colorida
+- Remover `border-b` dos itens para visual mais limpo
 
-- Adicionar export do `FeriasCard`
+**Sub-itens:**
+- Fundo levemente mais escuro na area expandida (`bg-black/10`)
+- ChevronRight em cor primaria para o item ativo
+- Hover suave com `bg-white/5`
 
-## Arquivos Modificados
+**Rodape:**
+- "Ajuda" e "Sair" em tons claros
+- Versao em branco com opacidade baixa
 
-1. **`src/components/dashboard/FeriasCard.tsx`** (novo) - Card de avisos de ferias
-2. **`src/pages/Dashboard.tsx`** - Adicionar card e buscar dados de timecard_edits
-3. **`src/components/dashboard/index.ts`** - Exportar novo componente
-
-## Detalhes Tecnicos
-
-### FeriasCard.tsx - Estrutura
-
-```text
-Props:
-- employees: Employee[]
-- timecardEdits: TimecardEdits[] (buscados do Supabase)
-
-Logica interna:
-- Filtra justificativas tipo FERIAS
-- Calcula periodos (data inicio/fim baseado nos dateObj)
-- Classifica em: ativas, proximas, retornando
-- Exibe lista com badges coloridos
-
-Visual:
-- Header com icone Plane + "Ferias" + badge com contagem
-- Lista de funcionarios com status
-- Cores: azul para em ferias, amarelo para proximas, verde para retornando
-- Mensagem "Nenhum registro de ferias" quando vazio
-```
-
-### Dashboard.tsx - Mudancas
-
-```text
-- Importar supabase client para buscar timecard_edits
-- Novo state: timecardEdits
-- No useEffect, buscar timecard_edits do mes atual e proximo
-- Renderizar FeriasCard na grid de cards
-```
+### Arquivos modificados:
+1. `src/index.css` - Variaveis de cor do sidebar
+2. `src/components/layout/AppSidebar.tsx` - Classes de estilo dos itens
 

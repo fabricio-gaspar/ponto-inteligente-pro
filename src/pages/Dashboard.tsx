@@ -8,21 +8,18 @@ import { Badge } from '@/components/ui/badge';
 import { MonitorSmartphone, Users, Clock, Calendar, BarChart3, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { getEmployees, getPunches } from '@/services/databaseService';
-import { Employee, Punch, TimecardEdits, PersistedDayJustificativa } from '@/types';
+import { Employee, Punch } from '@/types';
 import { getSyncStatus } from '@/services/offlineStorage';
-import { supabase } from '@/integrations/supabase/client';
 import {
   DashboardIndicators,
   AuditoriaIACard,
   AlertasCriticos,
   TendenciaBatidas,
-  FeriasCard,
 } from '@/components/dashboard';
 
 const Dashboard = () => {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [punches, setPunches] = useState<Punch[]>([]);
-  const [timecardEdits, setTimecardEdits] = useState<TimecardEdits[]>([]);
   const [syncPending, setSyncPending] = useState(0);
   const [syncOnline, setSyncOnline] = useState(true);
   const [lastSync, setLastSync] = useState<string | null>(null);
@@ -32,35 +29,6 @@ const Dashboard = () => {
       const [emps, pnch] = await Promise.all([getEmployees(), getPunches()]);
       setEmployees(emps);
       setPunches(pnch);
-
-      // Fetch timecard_edits for vacation data
-      const now = new Date();
-      const currentMonth = now.getMonth() + 1;
-      const currentYear = now.getFullYear();
-      const nextMonth = currentMonth === 12 ? 1 : currentMonth + 1;
-      const nextYear = currentMonth === 12 ? currentYear + 1 : currentYear;
-
-      const { data: edits } = await supabase
-        .from('timecard_edits')
-        .select('*')
-        .or(
-          `and(year.eq.${currentYear},month.eq.${currentMonth}),and(year.eq.${nextYear},month.eq.${nextMonth})`
-        );
-
-      if (edits) {
-        setTimecardEdits(
-          edits.map((e) => ({
-            employee_id: e.employee_id,
-            year: e.year,
-            month: e.month,
-            manualEdits: e.manual_edits as any,
-            flagOverrides: e.flag_overrides as any,
-            justificativas: e.justificativas as any,
-            updatedAt: e.updated_at,
-          }))
-        );
-      }
-
       try {
         const status = await getSyncStatus();
         setSyncPending(status.pending);
@@ -135,10 +103,9 @@ const Dashboard = () => {
           anomalies={alertas.map((a) => `${a.funcionario}: ${a.descricao}`)}
         />
 
-        <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 lg:grid-cols-3">
           <TendenciaBatidas data={tendenciaData} />
           <AlertasCriticos alertas={alertas} />
-          <FeriasCard employees={employees} timecardEdits={timecardEdits} />
           
           {/* Sync Status Card */}
           <Card className="shadow-sm hover:shadow-md transition-shadow">
