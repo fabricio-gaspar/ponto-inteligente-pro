@@ -1,54 +1,46 @@
 
 
-# Escala Mensal - Filtro por Horario Mensal + Gestao por Departamento
+# Escala Mensal - Visao "Todas" e Filtro Completo
 
 ## Resumo
 
-Duas melhorias na pagina de Escala Mensal:
+Ajustar a pagina de Escala Mensal para que selecionar "Todas" no filtro de empresa mostre todos os funcionarios com horario MENSAL de todas as empresas, em vez de exibir a mensagem "Selecione uma empresa". O filtro por departamento continua funcionando normalmente em ambos os cenarios.
 
-1. **Filtrar apenas funcionarios com horario MENSAL** - Somente quem tem `horario_id` vinculado a um schedule do tipo `MENSAL` aparece na grade.
-2. **Criar e montar escala por departamento** - Permitir aplicar uma escala padrao a todos os funcionarios de um departamento de uma so vez.
+## Mudancas
 
-## Mudancas Tecnicas
+### 1. Carregar escalas de todas as empresas quando "Todas" selecionado
 
-### 1. Filtro de funcionarios (arquivo `src/pages/movimentacoes/EscalaMensal.tsx`)
+No `useEffect` do `loadMonthly` (linhas 92-110), quando `selectedCompany === 'all'`, carregar todos os schedules mensais de todas as empresas para popular a paleta consolidada e permitir o uso do dropdown de escalas.
 
-Na funcao `loadData`, na linha 134, onde atualmente temos:
+### 2. Remover bloqueio visual de "Selecione uma empresa"
 
-```text
-let filteredEmps = allEmployees.filter(e => e.ativo);
-// No longer filter by MENSAL schedule - show all employees
-```
+Na linha 444-449, remover o bloco que exibe a mensagem "Selecione uma empresa" quando `selectedCompany === 'all'`. Em vez disso, mostrar a grade normalmente com todos os funcionarios mensais.
 
-Mudar para:
+### 3. Ocultar dropdown de Escala quando "Todas" selecionado
 
-```text
-let filteredEmps = allEmployees.filter(e => e.ativo);
-// Filtrar apenas funcionarios vinculados a horarios MENSAIS
-const monthlyScheduleIds = new Set(monthlySchedules.map(s => s.id));
-filteredEmps = filteredEmps.filter(e => monthlyScheduleIds.has(e.horario_id));
-```
+O dropdown de selecao de escala especifica (linhas 422-438) sera ocultado quando `selectedCompany === 'all'`, pois nao faz sentido selecionar uma escala de empresa especifica neste modo. A paleta de tipos de dia sera consolidada de todos os schedules mensais.
 
-Isso garante que somente funcionarios cujo `horario_id` aponta para um schedule tipo `MENSAL` aparecem.
+### 4. Ajustar o dialog "Aplicar Escala ao Depto"
 
-### 2. Botao "Aplicar ao Departamento"
+O dropdown de escalas no dialog de aplicar ao departamento (linhas 634-638) usara `schedules` (todos os mensais) em vez de `monthlySchedulesForCompany` quando "Todas" estiver selecionado, para que todas as escalas estejam disponiveis.
 
-Adicionar um botao no header ou na sidebar que permite:
-- Selecionar um departamento no dropdown ja existente
-- Selecionar um tipo de dia da paleta
-- Clicar "Aplicar" para preencher a escala padrao em todos os funcionarios daquele departamento
+## Detalhes Tecnicos
 
-Implementacao:
-- Adicionar um botao "Aplicar Escala ao Depto" ao lado do filtro de departamento
-- Ao clicar, abre um dialog simples com:
-  - Departamento selecionado (ja preenchido pelo filtro)
-  - Dropdown para escolher a escala padrao a copiar
-  - Botao confirmar que aplica `getEscalaPadrao(schedule)` a todos os funcionarios do departamento filtrado
+### Arquivo: `src/pages/movimentacoes/EscalaMensal.tsx`
 
-### 3. Mensagem de estado vazio atualizada
+**useEffect loadMonthly (linhas 92-110):**
+- Bloco `else` (quando `selectedCompany === 'all'`): em vez de limpar tudo, manter `monthlySchedulesForCompany` vazio e `selectedScheduleId` nulo (a paleta ja e consolidada no `loadData`)
 
-Quando nenhum funcionario com horario mensal for encontrado, exibir mensagem orientando o usuario a vincular funcionarios a um horario do tipo Mensal no cadastro.
+**Renderizacao da grade (linha 444):**
+- Remover a condicional `selectedCompany === 'all'` que bloqueia a grade
+- A grade aparece para todos os cenarios, caindo no check de `filteredEmployees.length === 0` caso nao haja funcionarios mensais
 
-### Arquivos modificados:
-1. `src/pages/movimentacoes/EscalaMensal.tsx` - Filtro de funcionarios + botao de aplicacao por departamento
+**Dropdown de Escala (linhas 422-438):**
+- Envolver em `{selectedCompany !== 'all' && (...)}` para ocultar quando todas as empresas estiverem selecionadas
+
+**Dialog Aplicar Depto (linhas 634-638):**
+- Usar `selectedCompany === 'all' ? schedules : monthlySchedulesForCompany` para listar as escalas disponiveis
+
+### Nenhuma migracao necessaria
+Todas as informacoes ja existem no banco.
 
