@@ -1,49 +1,54 @@
 
 
-# Menu Lateral - Elegante e Moderno
+# Escala Mensal - Filtro por Horario Mensal + Gestao por Departamento
 
-## Conceito
+## Resumo
 
-Trocar o visual cinza/flat atual por um sidebar escuro e sofisticado, com fundo em tom dark navy, texto branco, e acentos na cor primaria (laranja/teal). Isso cria contraste elegante com o conteudo claro da pagina.
+Duas melhorias na pagina de Escala Mensal:
 
-## Mudancas
+1. **Filtrar apenas funcionarios com horario MENSAL** - Somente quem tem `horario_id` vinculado a um schedule do tipo `MENSAL` aparece na grade.
+2. **Criar e montar escala por departamento** - Permitir aplicar uma escala padrao a todos os funcionarios de um departamento de uma so vez.
 
-### 1. `src/index.css` - Variaveis do sidebar (light mode)
+## Mudancas Tecnicas
 
-Substituir as variaveis do sidebar para um visual dark elegante:
+### 1. Filtro de funcionarios (arquivo `src/pages/movimentacoes/EscalaMensal.tsx`)
+
+Na funcao `loadData`, na linha 134, onde atualmente temos:
 
 ```text
---sidebar-background: 220 20% 16%    (dark navy, quase preto azulado)
---sidebar-foreground: 220 10% 85%    (cinza claro/branco suave)
---sidebar-primary: 20 90% 48%        (manter laranja primario)
---sidebar-primary-foreground: 0 0% 100%
---sidebar-accent: 220 20% 22%        (navy levemente mais claro para hover)
---sidebar-accent-foreground: 0 0% 98%
---sidebar-border: 220 15% 24%        (borda sutil, quase invisivel)
+let filteredEmps = allEmployees.filter(e => e.ativo);
+// No longer filter by MENSAL schedule - show all employees
 ```
 
-### 2. `src/components/layout/AppSidebar.tsx` - Reestilizar
+Mudar para:
 
-**Header/Logo:**
-- Texto do titulo em branco (`text-white`)
-- Subtitulo em tom claro com opacidade (`text-white/50`)
+```text
+let filteredEmps = allEmployees.filter(e => e.ativo);
+// Filtrar apenas funcionarios vinculados a horarios MENSAIS
+const monthlyScheduleIds = new Set(monthlySchedules.map(s => s.id));
+filteredEmps = filteredEmps.filter(e => monthlyScheduleIds.has(e.horario_id));
+```
 
-**Itens de menu:**
-- Icones e texto em branco/cinza claro (`text-white/70`)
-- Hover: fundo levemente mais claro (`bg-white/5`) com transicao suave
-- Item ativo: fundo com acento primario sutil (`bg-primary/15`) + texto primario + barra lateral colorida
-- Remover `border-b` dos itens para visual mais limpo
+Isso garante que somente funcionarios cujo `horario_id` aponta para um schedule tipo `MENSAL` aparecem.
 
-**Sub-itens:**
-- Fundo levemente mais escuro na area expandida (`bg-black/10`)
-- ChevronRight em cor primaria para o item ativo
-- Hover suave com `bg-white/5`
+### 2. Botao "Aplicar ao Departamento"
 
-**Rodape:**
-- "Ajuda" e "Sair" em tons claros
-- Versao em branco com opacidade baixa
+Adicionar um botao no header ou na sidebar que permite:
+- Selecionar um departamento no dropdown ja existente
+- Selecionar um tipo de dia da paleta
+- Clicar "Aplicar" para preencher a escala padrao em todos os funcionarios daquele departamento
+
+Implementacao:
+- Adicionar um botao "Aplicar Escala ao Depto" ao lado do filtro de departamento
+- Ao clicar, abre um dialog simples com:
+  - Departamento selecionado (ja preenchido pelo filtro)
+  - Dropdown para escolher a escala padrao a copiar
+  - Botao confirmar que aplica `getEscalaPadrao(schedule)` a todos os funcionarios do departamento filtrado
+
+### 3. Mensagem de estado vazio atualizada
+
+Quando nenhum funcionario com horario mensal for encontrado, exibir mensagem orientando o usuario a vincular funcionarios a um horario do tipo Mensal no cadastro.
 
 ### Arquivos modificados:
-1. `src/index.css` - Variaveis de cor do sidebar
-2. `src/components/layout/AppSidebar.tsx` - Classes de estilo dos itens
+1. `src/pages/movimentacoes/EscalaMensal.tsx` - Filtro de funcionarios + botao de aplicacao por departamento
 
