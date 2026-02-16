@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { Slider } from '@/components/ui/slider';
 import { MonitorSmartphone, Save, MapPin, Camera, Clock } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { supabase } from '@/integrations/supabase/client';
@@ -23,6 +24,8 @@ interface RepConfigData {
   horarioInicio: string;
   horarioFim: string;
   kioskPin: string;
+  facialThreshold: number;
+  facialMinMargin: number;
 }
 
 const defaultConfig: RepConfigData = {
@@ -38,6 +41,8 @@ const defaultConfig: RepConfigData = {
   horarioInicio: '06:00',
   horarioFim: '22:00',
   kioskPin: '1234',
+  facialThreshold: 0.68,
+  facialMinMargin: 0.01,
 };
 
 export default function RepConfig() {
@@ -103,6 +108,48 @@ export default function RepConfig() {
             <CardContent className="space-y-6">
               <div className="flex items-center justify-between"><div><Label>Exigir Foto na Marcação</Label><p className="text-sm text-muted-foreground">Capturar foto do funcionário ao registrar</p></div><Switch checked={config.exigirFoto} onCheckedChange={(checked) => updateConfig('exigirFoto', checked)} /></div>
               <div className="flex items-center justify-between"><div><Label>Validação Biométrica</Label><p className="text-sm text-muted-foreground">Comparar com foto cadastrada (requer IA)</p></div><Switch checked={config.validacaoBiometrica} onCheckedChange={(checked) => updateConfig('validacaoBiometrica', checked)} /></div>
+              
+              <Separator />
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label>Sensibilidade da Validação</Label>
+                  <span className="text-sm font-mono font-semibold text-primary">{Math.round(config.facialThreshold * 100)}%</span>
+                </div>
+                <Slider
+                  value={[config.facialThreshold * 100]}
+                  onValueChange={(val) => updateConfig('facialThreshold', val[0] / 100)}
+                  min={50}
+                  max={90}
+                  step={1}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {config.facialThreshold >= 0.8
+                    ? '⚠️ Muito rigoroso — pode rejeitar funcionários legítimos com variação de iluminação.'
+                    : config.facialThreshold >= 0.7
+                    ? '🔒 Seguro — boa proteção contra fraudes, com margem razoável.'
+                    : config.facialThreshold >= 0.6
+                    ? '✅ Equilibrado — aceita variações normais de posição e iluminação.'
+                    : '⚡ Permissivo — aceita facilmente, menor segurança.'}
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label>Margem Mínima de Diferenciação</Label>
+                  <span className="text-sm font-mono font-semibold text-primary">{Math.round(config.facialMinMargin * 100)}%</span>
+                </div>
+                <Slider
+                  value={[config.facialMinMargin * 100]}
+                  onValueChange={(val) => updateConfig('facialMinMargin', val[0] / 100)}
+                  min={0}
+                  max={10}
+                  step={0.5}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Diferença mínima entre o 1º e 2º melhor resultado. Valores maiores evitam identificações ambíguas entre funcionários parecidos.
+                </p>
+              </div>
             </CardContent>
           </Card>
 

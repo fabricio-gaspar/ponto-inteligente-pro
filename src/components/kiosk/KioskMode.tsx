@@ -94,7 +94,22 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
   }
 }
 
-const MIN_MARGIN = 0.01; // margem mínima entre 1º e 2º lugar
+let facialConfigThreshold = 0.68;
+let facialConfigMinMargin = 0.01;
+
+async function loadFacialConfig() {
+  try {
+    const { data } = await supabase.from('companies').select('rep_config').limit(1).maybeSingle();
+    if (data?.rep_config) {
+      const cfg = data.rep_config as any;
+      if (typeof cfg.facialThreshold === 'number') facialConfigThreshold = cfg.facialThreshold;
+      if (typeof cfg.facialMinMargin === 'number') facialConfigMinMargin = cfg.facialMinMargin;
+      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, minMargin=${facialConfigMinMargin}`);
+    }
+  } catch (err) {
+    console.warn('[FacialConfig] Failed to load, using defaults:', err);
+  }
+}
 
 async function identifyByFace(
   imageBase64: string,
@@ -113,7 +128,7 @@ async function identifyByFace(
     current++;
     onProgress?.(current, total);
     try {
-      const result = await compareImagesLocally(imageBase64, emp.foto_base64);
+      const result = await compareImagesLocally(imageBase64, emp.foto_base64, facialConfigThreshold);
       if (result.success && result.match_score !== undefined) {
         if (!bestMatch || result.match_score > bestMatch.score) {
           secondBestScore = bestMatch?.score ?? 0;
@@ -129,9 +144,9 @@ async function identifyByFace(
 
   if (bestMatch) {
     const margin = bestMatch.score - secondBestScore;
-    console.log(`[IdentifyByFace] Best: ${bestMatch.employee.nome} (${bestMatch.score.toFixed(3)}), 2nd: ${secondBestScore.toFixed(3)}, margin: ${margin.toFixed(3)}`);
-    if (margin < MIN_MARGIN && secondBestScore > 0) {
-      console.warn(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${MIN_MARGIN}). Rejeitando match ambíguo.`);
+    console.log(`[IdentifyByFace] Best: ${bestMatch.employee.nome} (${bestMatch.score.toFixed(3)}), 2nd: ${secondBestScore.toFixed(3)}, margin: ${margin.toFixed(3)}, minMargin: ${facialConfigMinMargin}`);
+    if (margin < facialConfigMinMargin && secondBestScore > 0) {
+      console.warn(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${facialConfigMinMargin}). Rejeitando match ambíguo.`);
       return null;
     }
   }
@@ -267,6 +282,7 @@ export function KioskMode() {
   useEffect(() => {
     cacheAllEmployees();
     fetchFacialEmployees();
+    loadFacialConfig();
     startSyncLoop((count) => { console.log(`Synced ${count} punches`); });
     return () => stopSyncLoop();
   }, []);

@@ -208,7 +208,8 @@ const THRESHOLD = 0.68;
 
 export async function compareImagesLocally(
   capturedBase64: string,
-  registeredBase64: string
+  registeredBase64: string,
+  threshold: number = THRESHOLD
 ): Promise<FacialValidationResult> {
   try {
     const [imgCaptured, imgRegistered] = await Promise.all([
@@ -263,7 +264,7 @@ export async function compareImagesLocally(
       edgeScore * 0.15 +
       propScore * 0.10;
 
-    const approved = finalScore >= THRESHOLD;
+    const approved = finalScore >= threshold;
 
     console.log('[FacialLocal] Scores:', {
       hist: histScore.toFixed(3),
