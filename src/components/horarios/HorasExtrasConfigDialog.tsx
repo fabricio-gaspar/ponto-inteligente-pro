@@ -26,6 +26,8 @@ import {
   defaultHorasExtrasConfig,
   defaultTipoDiaExtrasConfig,
 } from '@/types';
+import { supabase } from '@/integrations/supabase/client';
+import { useToast } from '@/hooks/use-toast';
 
 interface HorasExtrasConfigDialogProps {
   open: boolean;
@@ -66,6 +68,23 @@ export default function HorasExtrasConfigDialog({
 }: HorasExtrasConfigDialogProps) {
   const [activeTab, setActiveTab] = useState('gerais');
   const [localConfig, setLocalConfig] = useState<HorasExtrasConfig>(config);
+  const { toast } = useToast();
+
+  const handleCopyFromSchedule = async (scheduleId: string) => {
+    const { data, error } = await supabase
+      .from('schedules')
+      .select('horas_extras_config')
+      .eq('id', scheduleId)
+      .single();
+
+    if (error || !data?.horas_extras_config) {
+      toast({ title: 'Erro', description: 'Não foi possível carregar a configuração do horário selecionado.', variant: 'destructive' });
+      return;
+    }
+
+    setLocalConfig(data.horas_extras_config as unknown as HorasExtrasConfig);
+    toast({ title: 'Configuração copiada', description: 'A configuração de horas extras foi aplicada com sucesso.' });
+  };
 
   const handleSave = () => {
     onSave(localConfig);
@@ -415,7 +434,7 @@ export default function HorasExtrasConfigDialog({
         <DialogFooter className="px-6 py-4 border-t flex-row justify-between">
           <div className="flex items-center gap-2">
             <Label className="text-xs">Copiar do horário:</Label>
-            <Select>
+            <Select onValueChange={handleCopyFromSchedule}>
               <SelectTrigger className="h-8 w-48 text-xs">
                 <SelectValue placeholder="Selecione..." />
               </SelectTrigger>

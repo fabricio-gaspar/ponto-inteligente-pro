@@ -29,6 +29,10 @@ const COLUNAS = [
 
 export default function ExtrasConfig() {
   const [config, setConfig] = useState<ExtraConfig>({});
+  const [toleranciaEntrada, setToleranciaEntrada] = useState(10);
+  const [toleranciaSaida, setToleranciaSaida] = useState(10);
+  const [adicionalNoturno, setAdicionalNoturno] = useState(20);
+  const [horaNoturnaReduzida, setHoraNoturnaReduzida] = useState('sim');
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
@@ -36,6 +40,15 @@ export default function ExtrasConfig() {
     const load = async () => {
       const cfg = await getExtraConfig();
       setConfig(cfg);
+      // Load advanced rules from special keys stored as [{coluna: "value"}]
+      const te = cfg['_tolerancia_entrada']?.[0]?.coluna;
+      const ts = cfg['_tolerancia_saida']?.[0]?.coluna;
+      const an = cfg['_adicional_noturno']?.[0]?.coluna;
+      const hnr = cfg['_hora_noturna_reduzida']?.[0]?.coluna;
+      if (te) setToleranciaEntrada(parseInt(te) || 10);
+      if (ts) setToleranciaSaida(parseInt(ts) || 10);
+      if (an) setAdicionalNoturno(parseInt(an) || 20);
+      if (hnr) setHoraNoturnaReduzida(hnr);
       setLoading(false);
     };
     load();
@@ -46,7 +59,14 @@ export default function ExtrasConfig() {
   };
 
   const handleSave = async () => {
-    await saveExtraConfig(config);
+    const fullConfig: ExtraConfig = {
+      ...config,
+      _tolerancia_entrada: [{ coluna: String(toleranciaEntrada) }],
+      _tolerancia_saida: [{ coluna: String(toleranciaSaida) }],
+      _adicional_noturno: [{ coluna: String(adicionalNoturno) }],
+      _hora_noturna_reduzida: [{ coluna: horaNoturnaReduzida }],
+    };
+    await saveExtraConfig(fullConfig);
     toast({ title: 'Configuração salva', description: 'As regras de cálculo de extras foram atualizadas.' });
   };
 
@@ -99,21 +119,21 @@ export default function ExtrasConfig() {
             <div className="grid grid-cols-2 gap-6">
               <div className="space-y-2">
                 <Label>Tolerância de Entrada (minutos)</Label>
-                <Input type="number" defaultValue={10} min={0} max={30} />
+                <Input type="number" value={toleranciaEntrada} onChange={(e) => setToleranciaEntrada(parseInt(e.target.value) || 0)} min={0} max={30} />
                 <p className="text-xs text-muted-foreground">Conforme Art. 58 da CLT</p>
               </div>
               <div className="space-y-2">
                 <Label>Tolerância de Saída (minutos)</Label>
-                <Input type="number" defaultValue={10} min={0} max={30} />
+                <Input type="number" value={toleranciaSaida} onChange={(e) => setToleranciaSaida(parseInt(e.target.value) || 0)} min={0} max={30} />
               </div>
               <div className="space-y-2">
                 <Label>Adicional Noturno (%)</Label>
-                <Input type="number" defaultValue={20} min={0} max={100} />
+                <Input type="number" value={adicionalNoturno} onChange={(e) => setAdicionalNoturno(parseInt(e.target.value) || 0)} min={0} max={100} />
                 <p className="text-xs text-muted-foreground">Horário: 22h às 05h</p>
               </div>
               <div className="space-y-2">
                 <Label>Hora Noturna Reduzida</Label>
-                <Select defaultValue="sim">
+                <Select value={horaNoturnaReduzida} onValueChange={setHoraNoturnaReduzida}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="sim">Sim (52min30s)</SelectItem>
