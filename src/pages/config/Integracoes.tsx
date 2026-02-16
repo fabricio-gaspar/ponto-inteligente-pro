@@ -1,53 +1,66 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Plug, Database, Cloud, Sparkles, ExternalLink, Info, CheckCircle } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { Plug, Database, Cloud, Sparkles, ExternalLink, Info, CheckCircle, XCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
-const integracoes = [
+interface Integracao {
+  id: string;
+  nome: string;
+  descricao: string;
+  icon: React.ComponentType<{ className?: string }>;
+  docUrl: string;
+  canToggle: boolean;
+}
+
+const integracoesList: Integracao[] = [
   {
     id: 'supabase',
     nome: 'Lovable Cloud',
     descricao: 'Banco de dados PostgreSQL, autenticação e storage',
-    status: 'conectado',
     icon: Database,
     docUrl: 'https://docs.lovable.dev/features/cloud',
+    canToggle: true,
   },
   {
     id: 'gemini',
     nome: 'Lovable AI (Gemini)',
     descricao: 'Biometria facial e auditoria inteligente',
-    status: 'conectado',
     icon: Sparkles,
     docUrl: 'https://docs.lovable.dev/features/ai',
+    canToggle: true,
   },
   {
     id: 'folha',
     nome: 'Sistema de Folha',
     descricao: 'Exportação para sistemas de folha de pagamento',
-    status: 'disponivel',
     icon: Cloud,
     docUrl: 'https://docs.lovable.dev',
+    canToggle: false,
   },
 ];
 
 export default function Integracoes() {
   const { toast } = useToast();
+  const [enabled, setEnabled] = useState<Record<string, boolean>>({
+    supabase: true,
+    gemini: true,
+    folha: false,
+  });
 
-  const handleConfigure = (integracao: typeof integracoes[0]) => {
-    if (integracao.status === 'conectado') {
-      toast({
-        title: `${integracao.nome} ativo`,
-        description: `A integração ${integracao.nome} está funcionando corretamente.`,
-      });
-    } else {
-      toast({
-        title: 'Disponível',
-        description: `${integracao.nome} está disponível para configuração. Acesse Relatórios > Resumo para exportar dados.`,
-      });
-    }
+  const handleToggle = (id: string, checked: boolean) => {
+    setEnabled(prev => ({ ...prev, [id]: checked }));
+    const integ = integracoesList.find(i => i.id === id);
+    toast({
+      title: checked ? `${integ?.nome} ativado` : `${integ?.nome} desativado`,
+      description: checked
+        ? `A integração ${integ?.nome} foi ativada com sucesso.`
+        : `A integração ${integ?.nome} foi desativada. Funcionalidades dependentes podem ser afetadas.`,
+      variant: checked ? 'default' : 'destructive',
+    });
   };
 
   const handleOpenDocs = (url: string) => {
@@ -71,9 +84,8 @@ export default function Integracoes() {
               <div className="text-sm">
                 <p className="font-medium mb-1">Sobre as Integrações</p>
                 <p className="text-muted-foreground">
-                  As integrações com Lovable Cloud e AI estão ativas neste projeto, proporcionando 
-                  persistência de dados em nuvem, autenticação de usuários, validação biométrica 
-                  e análises inteligentes.
+                  Use os botões para ativar ou desativar cada integração conforme necessário.
+                  Desativar uma integração pode afetar funcionalidades que dependem dela.
                 </p>
               </div>
             </div>
@@ -81,54 +93,62 @@ export default function Integracoes() {
         </Card>
 
         <div className="grid gap-4">
-          {integracoes.map((int) => (
-            <Card key={int.id}>
-              <CardHeader>
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-primary/10">
-                      <int.icon className="w-5 h-5 text-primary" />
+          {integracoesList.map((int) => {
+            const isOn = enabled[int.id] ?? false;
+            return (
+              <Card key={int.id} className={!isOn && int.canToggle ? 'opacity-60' : ''}>
+                <CardHeader>
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className={`p-2 rounded-lg ${isOn ? 'bg-primary/10' : 'bg-muted'}`}>
+                        <int.icon className={`w-5 h-5 ${isOn ? 'text-primary' : 'text-muted-foreground'}`} />
+                      </div>
+                      <div>
+                        <CardTitle className="text-lg">{int.nome}</CardTitle>
+                        <CardDescription>{int.descricao}</CardDescription>
+                      </div>
                     </div>
-                    <div>
-                      <CardTitle className="text-lg">{int.nome}</CardTitle>
-                      <CardDescription>{int.descricao}</CardDescription>
+                    <div className="flex items-center gap-3">
+                      <Badge
+                        variant={isOn ? 'default' : 'secondary'}
+                        className={isOn ? 'bg-emerald-600 hover:bg-emerald-600' : 'bg-destructive/15 text-destructive hover:bg-destructive/15'}
+                      >
+                        {isOn ? (
+                          <span className="flex items-center gap-1">
+                            <CheckCircle className="w-3 h-3" />
+                            Ativo
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1">
+                            <XCircle className="w-3 h-3" />
+                            Inativo
+                          </span>
+                        )}
+                      </Badge>
+                      {int.canToggle && (
+                        <Switch
+                          checked={isOn}
+                          onCheckedChange={(checked) => handleToggle(int.id, checked)}
+                        />
+                      )}
                     </div>
                   </div>
-                  <Badge
-                    variant={int.status === 'conectado' ? 'default' : 'secondary'}
-                    className={int.status === 'conectado' ? 'bg-emerald-600 hover:bg-emerald-600' : ''}
-                  >
-                    {int.status === 'conectado' ? (
-                      <span className="flex items-center gap-1">
-                        <CheckCircle className="w-3 h-3" />
-                        Conectado
-                      </span>
-                    ) : 'Disponível'}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleConfigure(int)}
-                  >
-                    <Plug className="w-4 h-4 mr-2" />
-                    {int.status === 'conectado' ? 'Ver Status' : 'Configurar'}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleOpenDocs(int.docUrl)}
-                  >
-                    <ExternalLink className="w-4 h-4 mr-2" />
-                    Documentação
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleOpenDocs(int.docUrl)}
+                    >
+                      <ExternalLink className="w-4 h-4 mr-2" />
+                      Documentação
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       </div>
     </AppLayout>
