@@ -102,6 +102,8 @@ export default function EscalaMensal() {
           setSelectedScheduleId(companySchedules[0].id);
         }
       } else {
+        // "Todas" selecionado - manter lista vazia e sem escala específica selecionada
+        // A paleta será consolidada no loadData
         setMonthlySchedulesForCompany([]);
         setSelectedScheduleId(null);
       }
@@ -419,35 +421,31 @@ export default function EscalaMensal() {
               </Button>
             )}
           </div>
-          <div className="flex items-center gap-2">
-            <Label htmlFor="scale" className="text-sm font-medium">Escala</Label>
-            <Select value={selectedScheduleId || ''} onValueChange={(v) => { if (v === '__new__') { setNewScaleDialogOpen(true); return; } setSelectedScheduleId(v === '' ? null : v); }}>
-              <SelectTrigger className="h-8 text-xs w-[200px]">
-                <SelectValue placeholder="Nenhuma" />
-              </SelectTrigger>
-              <SelectContent>
-                {monthlySchedulesForCompany.map(schedule => (
-                  <SelectItem key={schedule.id} value={schedule.id}>{schedule.descricao}</SelectItem>
-                ))}
-                <SelectItem value="__new__" className="text-primary hover:bg-primary/5 flex items-center gap-2">
-                  <Plus className="w-3 h-3" />
-                  Nova Escala...
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          {selectedCompany !== 'all' && (
+            <div className="flex items-center gap-2">
+              <Label htmlFor="scale" className="text-sm font-medium">Escala</Label>
+              <Select value={selectedScheduleId || ''} onValueChange={(v) => { if (v === '__new__') { setNewScaleDialogOpen(true); return; } setSelectedScheduleId(v === '' ? null : v); }}>
+                <SelectTrigger className="h-8 text-xs w-[200px]">
+                  <SelectValue placeholder="Nenhuma" />
+                </SelectTrigger>
+                <SelectContent>
+                  {monthlySchedulesForCompany.map(schedule => (
+                    <SelectItem key={schedule.id} value={schedule.id}>{schedule.descricao}</SelectItem>
+                  ))}
+                  <SelectItem value="__new__" className="text-primary hover:bg-primary/5 flex items-center gap-2">
+                    <Plus className="w-3 h-3" />
+                    Nova Escala...
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => loadData()}><RefreshCw className="w-4 h-4" /></Button>
         </div>
 
         <div className="flex items-start gap-4">
           <div className="flex-1 overflow-auto scrollbar-thin">
-            {selectedCompany === 'all' ? (
-              <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border rounded-lg bg-muted/10">
-                <Calendar className="w-12 h-12 mb-4 opacity-30" />
-                <p className="text-lg font-medium">Selecione uma empresa</p>
-                <p className="text-sm mt-1">Escolha uma empresa no filtro acima para gerenciar a escala mensal.</p>
-              </div>
-            ) : filteredEmployees.length === 0 ? (
+            {filteredEmployees.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-16 text-muted-foreground border rounded-lg bg-muted/10">
                 <AlertTriangle className="w-12 h-12 mb-4 opacity-30" />
                 <p className="text-lg font-medium">Nenhum funcionário com horário mensal</p>
@@ -632,7 +630,7 @@ export default function EscalaMensal() {
                   <SelectValue placeholder="Selecione um horário mensal" />
                 </SelectTrigger>
                 <SelectContent>
-                  {monthlySchedulesForCompany.map(s => (
+                  {(selectedCompany === 'all' ? schedules : monthlySchedulesForCompany).map(s => (
                     <SelectItem key={s.id} value={s.id}>{s.descricao}</SelectItem>
                   ))}
                 </SelectContent>
