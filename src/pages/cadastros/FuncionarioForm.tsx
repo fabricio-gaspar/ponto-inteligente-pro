@@ -26,6 +26,7 @@ import { TabDadosAdicionais } from '@/components/funcionario/TabDadosAdicionais'
 import { TabCentral } from '@/components/funcionario/TabCentral';
 import { TabAfastamentos } from '@/components/funcionario/TabAfastamentos';
 import { TabArquivos } from '@/components/funcionario/TabArquivos';
+import { TabEquipamentos } from '@/components/funcionario/TabEquipamentos';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -876,9 +877,7 @@ export default function FuncionarioForm() {
 
               {/* ABA EQUIPAMENTOS */}
               <TabsContent value="equipamentos" className="p-6 mt-0">
-                <div className="text-center py-12 text-muted-foreground">
-                  <p>Equipamentos - Em desenvolvimento</p>
-                </div>
+                <TabEquipamentos employeeId={id} />
               </TabsContent>
 
               {/* ABA AFASTAMENTOS */}
