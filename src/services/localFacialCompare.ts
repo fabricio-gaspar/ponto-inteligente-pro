@@ -204,7 +204,7 @@ function compareProportions(grayA: Uint8ClampedArray, grayB: Uint8ClampedArray, 
 
 const PHASH_SIZE = 32;
 const ANALYSIS_SIZE = 64;
-const THRESHOLD = 0.62;
+const THRESHOLD = 0.72;
 
 export async function compareImagesLocally(
   capturedBase64: string,
