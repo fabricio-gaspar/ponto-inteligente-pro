@@ -242,16 +242,135 @@ export type Database = {
           },
         ]
       }
+      employee_documents: {
+        Row: {
+          created_at: string
+          descricao: string | null
+          employee_id: string
+          file_name: string | null
+          file_url: string | null
+          id: string
+          recebimento_confirmado: boolean
+          recebimento_data: string | null
+          recebimento_ip: string | null
+          referencia: string | null
+          tipo: string
+          titulo: string
+        }
+        Insert: {
+          created_at?: string
+          descricao?: string | null
+          employee_id: string
+          file_name?: string | null
+          file_url?: string | null
+          id?: string
+          recebimento_confirmado?: boolean
+          recebimento_data?: string | null
+          recebimento_ip?: string | null
+          referencia?: string | null
+          tipo: string
+          titulo: string
+        }
+        Update: {
+          created_at?: string
+          descricao?: string | null
+          employee_id?: string
+          file_name?: string | null
+          file_url?: string | null
+          id?: string
+          recebimento_confirmado?: boolean
+          recebimento_data?: string | null
+          recebimento_ip?: string | null
+          referencia?: string | null
+          tipo?: string
+          titulo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_documents_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_leaves: {
+        Row: {
+          cid: string | null
+          created_at: string
+          crm: string | null
+          data_fim: string | null
+          data_inicio: string
+          documento_numero: string | null
+          employee_id: string
+          id: string
+          medico_nome: string | null
+          motivo: string | null
+          observacoes: string | null
+          tipo: string
+        }
+        Insert: {
+          cid?: string | null
+          created_at?: string
+          crm?: string | null
+          data_fim?: string | null
+          data_inicio: string
+          documento_numero?: string | null
+          employee_id: string
+          id?: string
+          medico_nome?: string | null
+          motivo?: string | null
+          observacoes?: string | null
+          tipo: string
+        }
+        Update: {
+          cid?: string | null
+          created_at?: string
+          crm?: string | null
+          data_fim?: string | null
+          data_inicio?: string
+          documento_numero?: string | null
+          employee_id?: string
+          id?: string
+          medico_nome?: string | null
+          motivo?: string | null
+          observacoes?: string | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_leaves_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       employees: {
         Row: {
+          agencia: string | null
           ativo: boolean
+          bairro: string | null
+          banco: string | null
+          celular: string | null
+          cep: string | null
+          cidade: string | null
+          conta: string | null
           cpf: string
           created_at: string
           ctps: string | null
           data_admissao: string | null
           data_demissao: string | null
+          data_nascimento: string | null
           departamento: string | null
+          email: string | null
           empresa_id: string
+          endereco: string | null
+          escolaridade: string | null
+          estado: string | null
+          estado_civil: string | null
           estrutura: string | null
           facial_enabled: boolean
           foto_base64: string | null
@@ -260,22 +379,46 @@ export type Database = {
           id: string
           matricula: string
           motivo_demissao: string | null
+          nacionalidade: string | null
+          naturalidade: string | null
           nome: string
+          nome_mae: string | null
+          nome_pai: string | null
           numero_folha: string | null
           numero_identificador: string | null
           observacoes: string | null
           pis_pasep: string | null
+          pix: string | null
+          reservista: string | null
+          rg: string | null
+          rg_orgao: string | null
+          sexo: string | null
+          telefone: string | null
+          titulo_eleitor: string | null
           updated_at: string
         }
         Insert: {
+          agencia?: string | null
           ativo?: boolean
+          bairro?: string | null
+          banco?: string | null
+          celular?: string | null
+          cep?: string | null
+          cidade?: string | null
+          conta?: string | null
           cpf: string
           created_at?: string
           ctps?: string | null
           data_admissao?: string | null
           data_demissao?: string | null
+          data_nascimento?: string | null
           departamento?: string | null
+          email?: string | null
           empresa_id: string
+          endereco?: string | null
+          escolaridade?: string | null
+          estado?: string | null
+          estado_civil?: string | null
           estrutura?: string | null
           facial_enabled?: boolean
           foto_base64?: string | null
@@ -284,22 +427,46 @@ export type Database = {
           id?: string
           matricula: string
           motivo_demissao?: string | null
+          nacionalidade?: string | null
+          naturalidade?: string | null
           nome: string
+          nome_mae?: string | null
+          nome_pai?: string | null
           numero_folha?: string | null
           numero_identificador?: string | null
           observacoes?: string | null
           pis_pasep?: string | null
+          pix?: string | null
+          reservista?: string | null
+          rg?: string | null
+          rg_orgao?: string | null
+          sexo?: string | null
+          telefone?: string | null
+          titulo_eleitor?: string | null
           updated_at?: string
         }
         Update: {
+          agencia?: string | null
           ativo?: boolean
+          bairro?: string | null
+          banco?: string | null
+          celular?: string | null
+          cep?: string | null
+          cidade?: string | null
+          conta?: string | null
           cpf?: string
           created_at?: string
           ctps?: string | null
           data_admissao?: string | null
           data_demissao?: string | null
+          data_nascimento?: string | null
           departamento?: string | null
+          email?: string | null
           empresa_id?: string
+          endereco?: string | null
+          escolaridade?: string | null
+          estado?: string | null
+          estado_civil?: string | null
           estrutura?: string | null
           facial_enabled?: boolean
           foto_base64?: string | null
@@ -308,11 +475,22 @@ export type Database = {
           id?: string
           matricula?: string
           motivo_demissao?: string | null
+          nacionalidade?: string | null
+          naturalidade?: string | null
           nome?: string
+          nome_mae?: string | null
+          nome_pai?: string | null
           numero_folha?: string | null
           numero_identificador?: string | null
           observacoes?: string | null
           pis_pasep?: string | null
+          pix?: string | null
+          reservista?: string | null
+          rg?: string | null
+          rg_orgao?: string | null
+          sexo?: string | null
+          telefone?: string | null
+          titulo_eleitor?: string | null
           updated_at?: string
         }
         Relationships: [

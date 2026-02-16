@@ -22,6 +22,10 @@ import { Calendar } from '@/components/ui/calendar';
 import { Settings, Plus, CalendarIcon, User, Table2, ShieldCheck, ShieldOff, Camera, Loader2 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { supabase } from '@/integrations/supabase/client';
+import { TabDadosAdicionais } from '@/components/funcionario/TabDadosAdicionais';
+import { TabCentral } from '@/components/funcionario/TabCentral';
+import { TabAfastamentos } from '@/components/funcionario/TabAfastamentos';
+import { TabArquivos } from '@/components/funcionario/TabArquivos';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -73,6 +77,31 @@ export default function FuncionarioForm() {
     matricula: '',
     facial_enabled: false,
     ativo: true,
+    // Dados Adicionais
+    endereco: '',
+    bairro: '',
+    cidade: '',
+    estado_uf: '',
+    cep: '',
+    telefone: '',
+    celular: '',
+    email_pessoal: '',
+    data_nascimento: '',
+    sexo: '',
+    estado_civil: '',
+    escolaridade: '',
+    nacionalidade: '',
+    naturalidade: '',
+    nome_mae: '',
+    nome_pai: '',
+    rg: '',
+    rg_orgao: '',
+    titulo_eleitor: '',
+    reservista: '',
+    banco: '',
+    agencia: '',
+    conta: '',
+    pix: '',
   });
 
   useEffect(() => {
@@ -131,6 +160,31 @@ export default function FuncionarioForm() {
       matricula: employee.matricula,
       facial_enabled: employee.facial_enabled,
       ativo: employee.ativo,
+      // Dados Adicionais
+      endereco: (employee as any).endereco || '',
+      bairro: (employee as any).bairro || '',
+      cidade: (employee as any).cidade || '',
+      estado_uf: (employee as any).estado || '',
+      cep: (employee as any).cep || '',
+      telefone: (employee as any).telefone || '',
+      celular: (employee as any).celular || '',
+      email_pessoal: (employee as any).email || '',
+      data_nascimento: (employee as any).data_nascimento || '',
+      sexo: (employee as any).sexo || '',
+      estado_civil: (employee as any).estado_civil || '',
+      escolaridade: (employee as any).escolaridade || '',
+      nacionalidade: (employee as any).nacionalidade || '',
+      naturalidade: (employee as any).naturalidade || '',
+      nome_mae: (employee as any).nome_mae || '',
+      nome_pai: (employee as any).nome_pai || '',
+      rg: (employee as any).rg || '',
+      rg_orgao: (employee as any).rg_orgao || '',
+      titulo_eleitor: (employee as any).titulo_eleitor || '',
+      reservista: (employee as any).reservista || '',
+      banco: (employee as any).banco || '',
+      agencia: (employee as any).agencia || '',
+      conta: (employee as any).conta || '',
+      pix: (employee as any).pix || '',
     });
     if (employee.data_admissao) {
       const d = new Date(employee.data_admissao + 'T00:00:00');
@@ -200,7 +254,7 @@ export default function FuncionarioForm() {
 
     setLoading(true);
     try {
-      const employeeData = {
+      const employeeData: Record<string, any> = {
         nome: formData.nome,
         cpf: formData.cpf,
         numero_folha: formData.numero_folha,
@@ -220,12 +274,37 @@ export default function FuncionarioForm() {
         matricula: formData.matricula || formData.numero_folha,
         facial_enabled: formData.foto_base64 ? formData.facial_enabled : false,
         ativo: formData.ativo,
+        // Dados Adicionais
+        endereco: formData.endereco || null,
+        bairro: formData.bairro || null,
+        cidade: formData.cidade || null,
+        estado: formData.estado_uf || null,
+        cep: formData.cep || null,
+        telefone: formData.telefone || null,
+        celular: formData.celular || null,
+        email: formData.email_pessoal || null,
+        data_nascimento: formData.data_nascimento || null,
+        sexo: formData.sexo || null,
+        estado_civil: formData.estado_civil || null,
+        escolaridade: formData.escolaridade || null,
+        nacionalidade: formData.nacionalidade || null,
+        naturalidade: formData.naturalidade || null,
+        nome_mae: formData.nome_mae || null,
+        nome_pai: formData.nome_pai || null,
+        rg: formData.rg || null,
+        rg_orgao: formData.rg_orgao || null,
+        titulo_eleitor: formData.titulo_eleitor || null,
+        reservista: formData.reservista || null,
+        banco: formData.banco || null,
+        agencia: formData.agencia || null,
+        conta: formData.conta || null,
+        pix: formData.pix || null,
       };
 
       if (isEditing && id) {
         const { error } = await supabase
           .from('employees')
-          .update(employeeData)
+          .update(employeeData as any)
           .eq('id', id);
         if (error) throw error;
         toast({
@@ -235,7 +314,7 @@ export default function FuncionarioForm() {
       } else {
         const { error } = await supabase
           .from('employees')
-          .insert(employeeData);
+          .insert(employeeData as any);
         if (error) throw error;
         toast({
           title: 'Funcionário cadastrado',
@@ -722,38 +801,21 @@ export default function FuncionarioForm() {
 
               {/* ABA DADOS ADICIONAIS */}
               <TabsContent value="dados-adicionais" className="p-6 mt-0">
-                <div className="grid grid-cols-[160px_1fr] gap-y-3 gap-x-4 items-center max-w-2xl">
-                  <Label className="text-right text-sm">Matrícula</Label>
-                  <Input
-                    value={formData.matricula}
-                    onChange={(e) =>
-                      setFormData({ ...formData, matricula: e.target.value })
-                    }
-                    className="h-9 max-w-[180px]"
-                    placeholder="Número da matrícula"
-                  />
-                </div>
+                <TabDadosAdicionais formData={formData} setFormData={setFormData} />
               </TabsContent>
 
               {/* ABA BIOMETRIAS */}
               <TabsContent value="biometrias" className="p-6 mt-0">
                 <div className="max-w-md mx-auto space-y-6">
-                  {/* Preview da foto */}
                   <div className="flex flex-col items-center gap-4">
                     <div className="w-[160px] h-[200px] rounded-xl border-2 border-dashed border-muted-foreground/30 bg-muted/30 flex items-center justify-center overflow-hidden">
                       {formData.foto_base64 ? (
-                        <img
-                          src={formData.foto_base64}
-                          alt="Foto biométrica"
-                          className="w-full h-full object-cover"
-                        />
+                        <img src={formData.foto_base64} alt="Foto biométrica" className="w-full h-full object-cover" />
                       ) : (
                         <Camera className="w-16 h-16 text-muted-foreground/30" />
                       )}
                     </div>
                   </div>
-
-                  {/* Status */}
                   <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/20">
                     <div className="flex items-center gap-3">
                       {formData.foto_base64 && formData.facial_enabled ? (
@@ -763,28 +825,19 @@ export default function FuncionarioForm() {
                       )}
                       <div>
                         <p className="font-medium text-sm text-foreground">
-                          {formData.foto_base64
-                            ? formData.facial_enabled
-                              ? 'Biometria Facial Ativa'
-                              : 'Biometria Facial Desativada'
-                            : 'Sem foto cadastrada'}
+                          {formData.foto_base64 ? (formData.facial_enabled ? 'Biometria Facial Ativa' : 'Biometria Facial Desativada') : 'Sem foto cadastrada'}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {formData.foto_base64
-                            ? 'A foto será usada para validação no quiosque'
-                            : 'Adicione uma foto na seção de identificação acima'}
+                          {formData.foto_base64 ? 'A foto será usada para validação no quiosque' : 'Adicione uma foto na seção de identificação acima'}
                         </p>
                       </div>
                     </div>
                     <Switch
                       checked={formData.facial_enabled}
-                      onCheckedChange={(checked) =>
-                        setFormData({ ...formData, facial_enabled: checked })
-                      }
+                      onCheckedChange={(checked) => setFormData({ ...formData, facial_enabled: checked })}
                       disabled={!formData.foto_base64}
                     />
                   </div>
-
                   {!formData.foto_base64 && (
                     <p className="text-center text-sm text-muted-foreground">
                       Para ativar a biometria facial, adicione uma foto do funcionário na seção "Dados de Identificação".
@@ -793,29 +846,26 @@ export default function FuncionarioForm() {
                 </div>
               </TabsContent>
 
-              {/* ABAS PLACEHOLDER */}
+              {/* ABA CENTRAL */}
               <TabsContent value="central" className="p-6 mt-0">
-                <div className="text-center py-12 text-muted-foreground">
-                  <p>Central do funcionário - Em desenvolvimento</p>
-                </div>
+                <TabCentral employeeId={id} formData={formData} companies={companies} schedules={schedules} />
               </TabsContent>
 
+              {/* ABA EQUIPAMENTOS */}
               <TabsContent value="equipamentos" className="p-6 mt-0">
                 <div className="text-center py-12 text-muted-foreground">
                   <p>Equipamentos - Em desenvolvimento</p>
                 </div>
               </TabsContent>
 
+              {/* ABA AFASTAMENTOS */}
               <TabsContent value="afastamentos" className="p-6 mt-0">
-                <div className="text-center py-12 text-muted-foreground">
-                  <p>Afastamentos - Em desenvolvimento</p>
-                </div>
+                <TabAfastamentos employeeId={id} />
               </TabsContent>
 
+              {/* ABA ARQUIVOS */}
               <TabsContent value="arquivos" className="p-6 mt-0">
-                <div className="text-center py-12 text-muted-foreground">
-                  <p>Arquivos - Em desenvolvimento</p>
-                </div>
+                <TabArquivos employeeId={id} />
               </TabsContent>
             </Tabs>
           </div>
