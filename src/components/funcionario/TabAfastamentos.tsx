@@ -188,7 +188,7 @@ export function TabAfastamentos({ employeeId }: TabAfastamentosProps) {
         <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
           Afastamentos
         </h3>
-        <Button size="sm" onClick={openNew}>
+        <Button size="sm" type="button" onClick={openNew}>
           <Plus className="h-4 w-4 mr-1" /> Novo Afastamento
         </Button>
       </div>
@@ -225,10 +225,10 @@ export function TabAfastamentos({ employeeId }: TabAfastamentosProps) {
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-1">
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(leave)}>
+                    <Button variant="ghost" size="icon" className="h-7 w-7" type="button" onClick={() => openEdit(leave)}>
                       <Pencil className="h-3.5 w-3.5" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleDelete(leave.id)}>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" type="button" onClick={() => handleDelete(leave.id)}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -297,8 +297,8 @@ export function TabAfastamentos({ employeeId }: TabAfastamentosProps) {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={saving}>
+            <Button variant="outline" type="button" onClick={() => setDialogOpen(false)}>Cancelar</Button>
+            <Button type="button" onClick={handleSave} disabled={saving}>
               {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
               Salvar
             </Button>
