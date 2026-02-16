@@ -1,4 +1,3 @@
-// Force Vite dep cache invalidation
 import React from "react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
