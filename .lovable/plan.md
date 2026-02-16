@@ -1,37 +1,61 @@
 
+# Corrigir Botoes e Elementos Sem Funcao
 
-# Corrigir Dialogs de Afastamentos e Arquivos Fechando Imediatamente
+## Resumo
 
-## Problema
+Analise completa do sistema identificou 4 areas com botoes/elementos interativos que estao sem funcao ou com funcionalidade incompleta.
 
-Os botoes "Novo Afastamento" e "Adicionar Documento" estao dentro de um `<form>` no FuncionarioForm. Como os `<Button>` nao possuem `type="button"`, o comportamento padrao do HTML e `type="submit"`, o que dispara o `handleSubmit` do formulario principal, salvando e redirecionando para a lista de funcionarios.
+## Problemas Encontrados
 
-## Solucao
+### 1. Pagina Ajuda - 3 Cards Sem Acao (src/pages/Ajuda.tsx)
 
-Adicionar `type="button"` em todos os botoes interativos dos componentes TabAfastamentos e TabArquivos que nao devem submeter o formulario pai.
+Os cards "Documentacao", "Tutoriais em Video" e "Suporte" possuem `cursor-pointer` e efeito hover, mas nao tem nenhum `onClick`. Clicar neles nao faz nada.
 
-## Mudancas
+**Correcao:** Adicionar acao adequada a cada card:
+- **Documentacao**: Scroll para a secao de FAQ na mesma pagina
+- **Tutoriais em Video**: Toast informando que tutoriais em video estarao disponiveis em breve
+- **Suporte**: Abrir link mailto ou exibir dialog com informacoes de contato do suporte
 
-### 1. `src/components/funcionario/TabAfastamentos.tsx`
+### 2. HorasExtrasConfigDialog - Select "Copiar do horario" Sem Funcao (src/components/horarios/HorasExtrasConfigDialog.tsx)
 
-Adicionar `type="button"` nos seguintes botoes:
-- Botao "Novo Afastamento" (linha 156)
-- Botoes de editar e excluir na tabela (linhas 169, 171)
-- Botoes "Cancelar" e "Salvar" no DialogFooter (linhas 196, 197)
+O Select "Copiar do horario" no footer do dialog (linha 418) nao possui `onValueChange`. Selecionar um horario nao faz nada.
 
-### 2. `src/components/funcionario/TabArquivos.tsx`
+**Correcao:** Implementar a logica de copiar a configuracao de horas extras de outro horario quando selecionado. Ao selecionar um horario na lista, carregar o `horas_extras_config` desse horario do banco de dados e aplicar ao estado local do dialog.
 
-Adicionar `type="button"` nos seguintes botoes:
-- Botao "Adicionar Documento" (linha 193)
-- Botoes de download e excluir na tabela (linhas 235, 241)
-- Botoes "Cancelar" e "Salvar" no DialogFooter (linhas 288, 289)
+### 3. ExtrasConfig - Campos "Regras Avancadas" Nao Salvam (src/pages/config/ExtrasConfig.tsx)
 
-### 3. `src/components/funcionario/TabDadosAdicionais.tsx` (preventivo)
+Os 4 campos da secao "Regras Avancadas" (Tolerancia Entrada, Tolerancia Saida, Adicional Noturno, Hora Noturna Reduzida) usam `defaultValue` em vez de estado controlado. Ao clicar em "Salvar Configuracao", essas informacoes sao perdidas e nao persistidas.
 
-Verificar e adicionar `type="button"` em qualquer botao que nao deva submeter o formulario.
+**Correcao:** Integrar esses campos ao estado `config` existente, usando valores controlados e salvando junto com as regras de distribuicao.
+
+### 4. Integracoes - Status Incorreto e Botoes Enganosos (src/pages/config/Integracoes.tsx)
+
+As integracoes "Lovable Cloud" e "Lovable AI (Gemini)" aparecem como "Nao configurado" quando na verdade ja estao ativas no projeto. O botao "Configurar" exibe toast dizendo para "solicitar ao desenvolvedor".
+
+**Correcao:** Atualizar o status para refletir a realidade (Cloud esta conectado, AI esta disponivel). Mudar os botoes para mostrar "Conectado" com badge verde e remover mensagem de "solicitar ao desenvolvedor".
 
 ## Detalhes Tecnicos
 
-O problema ocorre porque no HTML, um `<button>` dentro de um `<form>` tem `type="submit"` por padrao. Quando o usuario clica em "Novo Afastamento", o click handler abre o dialog, mas o evento tambem faz submit do form pai, que chama `handleSubmit` e executa `navigate('/cadastros/funcionarios')`, fechando tudo.
+### Arquivo: src/pages/Ajuda.tsx
 
-A correcao e simples: adicionar `type="button"` para que esses botoes nao acionem o submit do formulario.
+- Adicionar `onClick` ao card Documentacao: scroll suave ate o Accordion de FAQ usando `document.getElementById`
+- Adicionar `onClick` ao card Tutoriais: `toast({ title: 'Em breve', description: 'Tutoriais em video estarao disponiveis em breve.' })`
+- Adicionar `onClick` ao card Suporte: `window.open('mailto:suporte@pontowebpro.com.br')` ou exibir dialog com email/telefone
+
+### Arquivo: src/components/horarios/HorasExtrasConfigDialog.tsx
+
+- Adicionar estado `const [copyFromId, setCopyFromId] = useState('')`
+- Adicionar `onValueChange` ao Select que chama funcao para buscar config do horario selecionado via `supabase.from('schedules').select('horas_extras_config').eq('id', id)`
+- Aplicar a config carregada ao `localConfig` do dialog
+
+### Arquivo: src/pages/config/ExtrasConfig.tsx
+
+- Expandir o tipo/estado `config` para incluir campos: `tolerancia_entrada`, `tolerancia_saida`, `adicional_noturno`, `hora_noturna_reduzida`
+- Converter os inputs de `defaultValue` para `value` controlado com `onChange`
+- Salvar esses campos junto com `saveExtraConfig`
+
+### Arquivo: src/pages/config/Integracoes.tsx
+
+- Atualizar o array `integracoes` para refletir status real: `supabase` com status `'conectado'`, `gemini` com status `'conectado'`
+- Ajustar o texto e comportamento do botao "Configurar" para integracoes conectadas
+- Mostrar informacoes uteis em vez de mensagem de "solicitar ao desenvolvedor"
