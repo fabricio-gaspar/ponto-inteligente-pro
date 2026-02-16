@@ -190,7 +190,7 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
         <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
           Arquivos / Documentos
         </h3>
-        <Button size="sm" onClick={() => { setForm({ tipo: '', titulo: '', descricao: '', referencia: '' }); setSelectedFile(null); setDialogOpen(true); }}>
+        <Button size="sm" type="button" onClick={() => { setForm({ tipo: '', titulo: '', descricao: '', referencia: '' }); setSelectedFile(null); setDialogOpen(true); }}>
           <Plus className="h-4 w-4 mr-1" /> Adicionar Documento
         </Button>
       </div>
@@ -238,7 +238,7 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
                         </a>
                       </Button>
                     )}
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleDelete(doc.id)}>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" type="button" onClick={() => handleDelete(doc.id)}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -285,8 +285,8 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={handleUpload} disabled={saving}>
+            <Button variant="outline" type="button" onClick={() => setDialogOpen(false)}>Cancelar</Button>
+            <Button type="button" onClick={handleUpload} disabled={saving}>
               {(saving || uploading) && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
               Salvar
             </Button>
