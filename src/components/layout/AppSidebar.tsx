@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
   Building2, Users, Clock, LayoutDashboard, Settings, ChevronDown, ChevronRight,
-  MonitorSmartphone, Calendar, BarChart3, HelpCircle, LogOut, UserX,
+  MonitorSmartphone, Calendar, BarChart3, HelpCircle, LogOut, UserX, UserCircle,
 } from 'lucide-react';
 import {
   Collapsible, CollapsibleContent, CollapsibleTrigger,
@@ -22,6 +22,7 @@ interface MenuItem {
 const menuItems: MenuItem[] = [
   { title: 'Página Inicial', icon: LayoutDashboard, href: '/dashboard' },
   { title: 'Quiosque', icon: MonitorSmartphone, href: '/kiosk' },
+  { title: 'Portal Funcionário', icon: UserCircle, href: '/portal' },
   {
     title: 'Cadastros', icon: Building2,
     children: [
