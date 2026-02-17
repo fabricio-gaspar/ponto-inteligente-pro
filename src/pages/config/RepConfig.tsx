@@ -42,7 +42,7 @@ const defaultConfig: RepConfigData = {
   horarioFim: '22:00',
   kioskPin: '1234',
   facialThreshold: 0.68,
-  facialMinMargin: 0.01,
+  facialMinMargin: 0.05,
 };
 
 export default function RepConfig() {
