@@ -37,6 +37,15 @@ export const getEmployees = async (): Promise<Employee[]> => {
   return (data || []) as any[];
 };
 
+export const getEmployeesLight = async (): Promise<Omit<Employee, 'foto_base64'>[]> => {
+  const { data, error } = await supabase
+    .from('employees')
+    .select('id, nome, cpf, matricula, empresa_id, departamento, funcao, facial_enabled, ativo, horario_id, data_admissao, data_demissao, created_at, updated_at, portal_nivel, numero_folha, numero_identificador, estrutura, email, telefone, celular')
+    .order('nome');
+  if (error) throw error;
+  return (data || []) as any[];
+};
+
 export const getEmployeeById = async (id: string): Promise<Employee | undefined> => {
   const { data, error } = await supabase.from('employees').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
@@ -246,6 +255,18 @@ export const createMonthlyScheduleForCompany = async (empresaId: string, nome: s
 
 export const getPunches = async (): Promise<Punch[]> => {
   const { data, error } = await supabase.from('punches').select('*').order('timestamp', { ascending: false });
+  if (error) throw error;
+  return (data || []) as any[];
+};
+
+export const getTodayPunches = async (): Promise<Punch[]> => {
+  const today = new Date().toISOString().split('T')[0];
+  const { data, error } = await supabase
+    .from('punches')
+    .select('id, employee_id, timestamp, type, hash, nsr, synced, locked, locked_at, device_id, lat, lng, created_at')
+    .gte('timestamp', today)
+    .lte('timestamp', today + 'T23:59:59')
+    .order('timestamp', { ascending: false });
   if (error) throw error;
   return (data || []) as any[];
 };
