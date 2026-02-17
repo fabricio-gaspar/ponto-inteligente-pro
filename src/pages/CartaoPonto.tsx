@@ -389,16 +389,16 @@ export default function CartaoPonto() {
   return (
     <AppLayout>
       <div className="h-full flex flex-col bg-white">
-        <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-slate-200 bg-slate-50">
           <div className="flex items-center gap-2"><Grid3X3 className="w-5 h-5 text-slate-600" /><h1 className="text-sm font-bold text-slate-700 uppercase tracking-wide">Cartão Ponto</h1></div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 flex-wrap">
             <Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3" onClick={handleSave} title="Salvar alterações"><Save className="w-4 h-4" /></Button>
             <Button variant="outline" size="sm" className="h-8 px-3 gap-1 text-purple-700 border-purple-300 hover:bg-purple-50" onClick={() => { setPeriodoTipo('FERIAS'); setPeriodoInicio(format(monthStart, 'yyyy-MM-dd')); setPeriodoFim(format(monthEnd, 'yyyy-MM-dd')); setPeriodoDialogOpen(true); }} title="Registrar Férias/Afastamento em lote"><Plane className="w-4 h-4" /><span className="text-xs hidden sm:inline">Férias/Afast.</span></Button>
             <Button variant="outline" size="sm" className="h-8 px-3"><Settings className="w-4 h-4" /></Button>
             <Button variant="outline" size="sm" className="h-8 px-3"><Filter className="w-4 h-4" /></Button>
           </div>
         </div>
-        <div className="flex items-center gap-4 px-4 py-3 border-b border-slate-200 bg-white">
+        <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center gap-2 sm:gap-4 px-4 py-3 border-b border-slate-200 bg-white">
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-medium text-slate-500 uppercase">Período</span>
             <div className="flex items-center gap-1">
@@ -407,12 +407,12 @@ export default function CartaoPonto() {
             </div>
           </div>
           <div className="flex items-center gap-2"><span className="text-[10px] font-medium text-slate-500 uppercase">Nº Folha</span><Input value={numeroFolha} onChange={(e) => setNumeroFolha(e.target.value)} className="h-8 w-16 text-xs" /></div>
-          <div className="flex items-center gap-2 flex-1">
-            <span className="text-[10px] font-medium text-slate-500 uppercase">Nome</span>
+          <div className="flex items-center gap-2 flex-1 min-w-0 w-full sm:w-auto">
+            <span className="text-[10px] font-medium text-slate-500 uppercase shrink-0">Nome</span>
             <Select value={selectedEmployeeId} onValueChange={setSelectedEmployeeId}><SelectTrigger className="h-8 text-xs flex-1 max-w-md"><SelectValue placeholder="Selecione o funcionário" /></SelectTrigger><SelectContent>{employees.map((emp) => (<SelectItem key={emp.id} value={emp.id}>{emp.nome.toUpperCase()}</SelectItem>))}</SelectContent></Select>
             {selectedEmployee && (<FuncionarioInfoCard employee={selectedEmployee} schedule={schedule} companyName={getCompanyById(selectedEmployee.empresa_id)?.toString()}><Button variant="outline" size="sm" className="h-8 w-8 p-0 border-primary/30 hover:bg-primary/10" title="Ver informações do funcionário"><Users className="w-4 h-4 text-primary" /></Button></FuncionarioInfoCard>)}
           </div>
-          <div className="flex items-center gap-1"><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToPreviousEmployee}><ChevronLeft className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToNextEmployee}><ChevronRight className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0"><Search className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0"><Grid3X3 className="w-4 h-4" /></Button><Button variant="default" size="sm" className="h-8 px-3 text-xs">Atualizar</Button></div>
+          <div className="flex items-center gap-1 flex-wrap"><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToPreviousEmployee}><ChevronLeft className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToNextEmployee}><ChevronRight className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0"><Search className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0"><Grid3X3 className="w-4 h-4" /></Button><Button variant="default" size="sm" className="h-8 px-3 text-xs">Atualizar</Button></div>
         </div>
         {/* Print-only header with logo */}
         <div className="hidden print:block px-4 py-3 border-b-2 border-black">

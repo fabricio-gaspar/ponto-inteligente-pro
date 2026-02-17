@@ -58,7 +58,7 @@ const Dashboard = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
               <LayoutDashboard className="w-6 h-6" />Dashboard
@@ -68,7 +68,7 @@ const Dashboard = () => {
           <Link to="/kiosk">
             <Button size="lg" className="gap-2">
               <MonitorSmartphone className="h-5 w-5" />
-              Abrir Quiosque
+              <span className="hidden sm:inline">Abrir Quiosque</span>
             </Button>
           </Link>
         </div>

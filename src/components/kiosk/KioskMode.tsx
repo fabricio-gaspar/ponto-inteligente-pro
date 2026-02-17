@@ -720,9 +720,9 @@ export function KioskMode() {
   const countdownProgress = autoCapCountdown !== null ? ((COUNTDOWN_SECONDS - autoCapCountdown) / COUNTDOWN_SECONDS) * 100 : 0;
 
   return (
-    <div className="kiosk-mode flex flex-col items-center justify-center p-8">
+    <div className="kiosk-mode flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8">
       {/* Header */}
-      <div className="absolute top-8 left-8 flex items-center gap-4">
+      <div className="absolute top-4 left-4 sm:top-6 sm:left-6 lg:top-8 lg:left-8 flex items-center gap-2 sm:gap-4">
         {kioskConfig.logo ? (
           <img src={kioskConfig.logo} alt="Logo" className="w-12 h-12 rounded-xl object-contain bg-white/10 p-1" />
         ) : (
@@ -737,7 +737,7 @@ export function KioskMode() {
       </div>
 
       {/* Status badges */}
-      <div className="absolute top-8 right-8 flex items-center gap-3">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 lg:top-8 lg:right-8 flex items-center gap-2 sm:gap-3">
         {pendingSyncs > 0 && (
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-warning/20 text-warning border border-warning/30">
             <CloudOff className="w-4 h-4" />
@@ -757,17 +757,17 @@ export function KioskMode() {
       </div>
 
       {/* Clock */}
-      <div className="text-center mb-12">
-        <div className="font-mono text-[128px] font-bold text-white tracking-tighter leading-none mb-2">{formatTime(currentTime)}</div>
-        <div className="text-2xl text-white/70 capitalize">{formatDate(currentTime)}</div>
+      <div className="text-center mb-6 sm:mb-8 lg:mb-12">
+        <div className="font-mono text-[48px] sm:text-[72px] md:text-[96px] lg:text-[128px] font-bold text-white tracking-tighter leading-none mb-2">{formatTime(currentTime)}</div>
+        <div className="text-base sm:text-lg md:text-2xl text-white/70 capitalize">{formatDate(currentTime)}</div>
       </div>
 
       {/* Main Card */}
-      <div className={cn("kiosk-card p-8 w-full transition-all duration-500", isCamera ? "max-w-2xl" : state.step === 'SUCCESS' ? "max-w-lg" : "max-w-md")}>
+      <div className={cn("kiosk-card p-4 sm:p-6 lg:p-8 w-full transition-all duration-500", isCamera ? "max-w-2xl" : state.step === 'SUCCESS' ? "max-w-lg" : "max-w-md")}>
         {state.step === 'IDENTIFY' && (
           <div className="space-y-6">
             <div className="text-center">
-              <Fingerprint className="w-16 h-16 mx-auto text-primary mb-4" />
+              <Fingerprint className="w-10 h-10 sm:w-14 sm:h-14 lg:w-16 lg:h-16 mx-auto text-primary mb-4" />
               <h2 className="text-2xl font-semibold text-white">Registrar Ponto</h2>
               <p className="text-white/60 mt-1">Clique para identificação facial</p>
             </div>
@@ -789,7 +789,7 @@ export function KioskMode() {
                     : 'Posicione seu rosto no centro'}
               </p>
             </div>
-            <div className="relative aspect-[16/10] bg-black rounded-xl overflow-hidden">
+            <div className="relative aspect-[16/10] max-h-[50vh] bg-black rounded-xl overflow-hidden">
               <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
               {/* Face guide overlay */}
               <svg className="absolute inset-0 w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -883,7 +883,7 @@ export function KioskMode() {
             <div className="flex items-center justify-center gap-6">
               {state.capturedImage && (
                 <div className="text-center">
-                  <div className="relative w-24 h-24 rounded-full overflow-hidden border-2 border-success/50 kiosk-photo-validated">
+                  <div className="relative w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-full overflow-hidden border-2 border-success/50 kiosk-photo-validated">
                     <img src={state.capturedImage} alt="Captura" className="w-full h-full object-cover" />
                     <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-success flex items-center justify-center">
                       <CheckCircle2 className="w-4 h-4 text-success-foreground" />
@@ -894,7 +894,7 @@ export function KioskMode() {
               )}
               {state.employee?.foto_base64 && (
                 <div className="text-center">
-                  <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-white/20">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-full overflow-hidden border-2 border-white/20">
                     <img src={state.employee.foto_base64} alt="Cadastro" className="w-full h-full object-cover" />
                   </div>
                   <p className="text-[10px] text-white/40 mt-1">Cadastro</p>
@@ -996,7 +996,7 @@ export function KioskMode() {
       </div>
 
       {/* Bottom bar: History button */}
-      <div className="absolute bottom-8 left-1/2 -translate-x-1/2">
+      <div className="absolute bottom-4 sm:bottom-6 lg:bottom-8 left-1/2 -translate-x-1/2">
         <button
           onClick={() => setShowHistory(true)}
           className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white/60 hover:text-white transition-colors text-sm"
@@ -1008,7 +1008,7 @@ export function KioskMode() {
       {/* PIN Exit Dialog */}
       {showPinDialog && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50" onClick={() => setShowPinDialog(false)}>
-          <div className="bg-card p-6 rounded-xl w-80 space-y-4" onClick={e => e.stopPropagation()}>
+          <div className="bg-card p-6 rounded-xl w-[90vw] max-w-80 space-y-4" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-semibold text-center">Sair do Quiosque</h3>
             <p className="text-sm text-muted-foreground text-center">Digite o PIN de acesso</p>
             <Input type="password" maxLength={6} placeholder="PIN" value={pin} onChange={e => setPin(e.target.value)} onKeyDown={e => e.key === 'Enter' && handlePinExit()} className="text-center text-2xl tracking-[0.5em]" autoFocus />
