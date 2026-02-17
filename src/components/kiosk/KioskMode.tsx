@@ -52,9 +52,20 @@ let configuredCacheTTL = 60000;
 let preProcessedCache: Map<string, PreProcessedData> = new Map();
 let preProcessedTimestamp = 0;
 
-async function fetchFacialEmployees(): Promise<Employee[]> {
+// Device filters config
+let deviceFiltersConfig: {
+  enabled: boolean;
+  filtrarDepartamento: boolean;
+  departamentos: string[];
+  filtrarSexo: boolean;
+  sexo: string | null;
+  usarHistorico: boolean;
+} = { enabled: false, filtrarDepartamento: false, departamentos: [], filtrarSexo: false, sexo: null, usarHistorico: false };
+
+async function fetchFacialEmployees(applyFilters = true): Promise<Employee[]> {
   const now = Date.now();
-  if (facialEmployeesCache && (now - facialCacheTimestamp) < configuredCacheTTL) {
+  // Use cache only if no filter change
+  if (facialEmployeesCache && (now - facialCacheTimestamp) < configuredCacheTTL && !applyFilters) {
     return facialEmployeesCache;
   }
 
@@ -63,10 +74,9 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
     try {
       const cached = await getCachedFacialEmployees();
       if (cached.length > 0) {
-        facialEmployeesCache = cached;
-        facialCacheTimestamp = now;
-        console.log(`[Offline] Loaded ${cached.length} facial employees from IndexedDB`);
-        return cached;
+        const filtered = applyFilters ? applyDeviceFilters(cached) : cached;
+        console.log(`[Offline] Loaded ${cached.length} facial employees, after filters: ${filtered.length}`);
+        return filtered;
       }
     } catch (err) {
       console.error('[Offline] Failed to get cached facial employees:', err);
@@ -75,28 +85,60 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
   }
 
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from('employees')
       .select('*')
       .eq('facial_enabled', true)
       .eq('ativo', true)
       .not('foto_base64', 'is', null);
+
+    // Apply Supabase-level filters if enabled
+    if (applyFilters && deviceFiltersConfig.enabled) {
+      if (deviceFiltersConfig.filtrarDepartamento && deviceFiltersConfig.departamentos.length > 0) {
+        query = query.in('departamento', deviceFiltersConfig.departamentos);
+      }
+      if (deviceFiltersConfig.filtrarSexo && deviceFiltersConfig.sexo) {
+        query = query.eq('sexo', deviceFiltersConfig.sexo);
+      }
+    }
+
+    const { data, error } = await query;
     if (error) throw error;
-    facialEmployeesCache = (data || []) as unknown as Employee[];
-    facialCacheTimestamp = now;
-    return facialEmployeesCache;
+    const employees = (data || []) as unknown as Employee[];
+    
+    // Only cache unfiltered results
+    if (!applyFilters || !deviceFiltersConfig.enabled) {
+      facialEmployeesCache = employees;
+      facialCacheTimestamp = now;
+    }
+    
+    console.log(`[FetchFacial] Fetched ${employees.length} employees (filters=${applyFilters && deviceFiltersConfig.enabled})`);
+    return employees;
   } catch (err) {
     console.error('Supabase failed, falling back to IndexedDB:', err);
     try {
       const cached = await getCachedFacialEmployees();
       if (cached.length > 0) {
+        const filtered = applyFilters ? applyDeviceFilters(cached) : cached;
         facialEmployeesCache = cached;
         facialCacheTimestamp = now;
-        return cached;
+        return filtered;
       }
     } catch {}
     return facialEmployeesCache || [];
   }
+}
+
+function applyDeviceFilters(employees: Employee[]): Employee[] {
+  if (!deviceFiltersConfig.enabled) return employees;
+  let filtered = employees;
+  if (deviceFiltersConfig.filtrarDepartamento && deviceFiltersConfig.departamentos.length > 0) {
+    filtered = filtered.filter(e => e.departamento && deviceFiltersConfig.departamentos.includes(e.departamento));
+  }
+  if (deviceFiltersConfig.filtrarSexo && deviceFiltersConfig.sexo) {
+    filtered = filtered.filter(e => e.sexo === deviceFiltersConfig.sexo);
+  }
+  return filtered;
 }
 
 let facialConfigThreshold = 0.68;
@@ -143,7 +185,11 @@ async function loadFacialConfig() {
       if (typeof cfg.biometryCacheTTL === 'number') performanceConfig.biometryCacheTTL = cfg.biometryCacheTTL;
       // Update cache TTL
       configuredCacheTTL = performanceConfig.biometryCacheTTL * 1000;
-      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, minMargin=${facialConfigMinMargin}, biometry=`, biometryConfig, 'performance=', performanceConfig);
+      // Load device filters
+      if (cfg.deviceFilters) {
+        deviceFiltersConfig = { ...deviceFiltersConfig, ...cfg.deviceFilters };
+      }
+      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, minMargin=${facialConfigMinMargin}, deviceFilters=`, deviceFiltersConfig);
     }
   } catch (err) {
     console.warn('[FacialConfig] Failed to load, using defaults:', err);
@@ -174,17 +220,14 @@ async function preloadAndProcessPhotos() {
   console.log(`[Preload] Pre-processed ${count} new photos, total cached: ${preProcessedCache.size}`);
 }
 
-async function identifyByFace(
+async function runFacialComparison(
+  employees: Employee[],
   imageBase64: string,
   onProgress?: (current: number, total: number) => void
 ): Promise<{ employee: Employee; score: number; offlineAccepted?: boolean } | null> {
-  const employees = await fetchFacialEmployees();
-  if (employees.length === 0) return null;
-
   const pSize = performanceConfig.biometryComparisonSize;
   const aSize = Math.max(pSize * 2, 64);
 
-  // Pre-process captured image once
   let capturedData: PreProcessedData | null = null;
   try {
     capturedData = await preProcessImage(imageBase64, pSize, aSize);
@@ -201,7 +244,6 @@ async function identifyByFace(
     current++;
     onProgress?.(current, total);
     try {
-      // Use pre-processed data if available
       const cachedData = preProcessedCache.get(emp.id);
       if (capturedData && cachedData) {
         const result = compareWithPreProcessed(capturedData, cachedData, pSize, aSize, 0);
@@ -209,7 +251,6 @@ async function identifyByFace(
           allScores.push({ employee: emp, score: result.match_score });
         }
       } else {
-        // Fallback to full comparison
         const result = await compareImagesLocally(imageBase64, emp.foto_base64, 0);
         if (result.match_score !== undefined) {
           allScores.push({ employee: emp, score: result.match_score });
@@ -222,7 +263,6 @@ async function identifyByFace(
 
   if (allScores.length === 0) return null;
 
-  // Sort by score descending
   allScores.sort((a, b) => b.score - a.score);
   const best = allScores[0];
   const secondBestScore = allScores.length > 1 ? allScores[1].score : 0;
@@ -230,42 +270,30 @@ async function identifyByFace(
 
   console.log(`[IdentifyByFace] Best: ${best.employee.nome} (${best.score.toFixed(3)}), 2nd: ${secondBestScore.toFixed(3)}, margin: ${margin.toFixed(3)}, threshold: ${facialConfigThreshold}, minMargin: ${facialConfigMinMargin}`);
 
-  // Check 1: best score must meet the threshold
   if (best.score < facialConfigThreshold) {
     console.warn(`[IdentifyByFace] Melhor score (${best.score.toFixed(3)}) abaixo do threshold (${facialConfigThreshold}). Rejeitando.`);
     return null;
   }
 
-  // Check 2: margin OK → accept immediately (fast path)
   if (allScores.length <= 1 || margin >= facialConfigMinMargin) {
     return { employee: best.employee, score: best.score };
   }
 
-  // Check 3: margin insufficient → AI fallback for top candidates (only if online)
   if (!navigator.onLine) {
-    // Offline: accept if score is significantly above threshold (high confidence)
     const offlineBoostThreshold = facialConfigThreshold + 0.10;
     if (best.score >= offlineBoostThreshold) {
-      console.warn(`[IdentifyByFace][Offline] Margem insuficiente mas score alto (${best.score.toFixed(3)} >= ${offlineBoostThreshold.toFixed(3)}). Aceitando ${best.employee.nome} sem confirmacao IA.`);
       return { employee: best.employee, score: best.score, offlineAccepted: true };
     }
-    console.warn(`[IdentifyByFace][Offline] Margem insuficiente e score nao suficientemente alto (${best.score.toFixed(3)} < ${offlineBoostThreshold.toFixed(3)}). Rejeitando.`);
     return null;
   }
 
   console.log(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${facialConfigMinMargin}). Usando IA para desempatar...`);
-
-  // Take top 3 candidates for AI verification
   const topCandidates = allScores.slice(0, Math.min(3, allScores.length)).filter(c => c.employee.foto_base64);
-
   let bestAI: { employee: Employee; score: number } | null = null;
 
   for (const candidate of topCandidates) {
     try {
-      console.log(`[IdentifyByFace][AI] Verificando ${candidate.employee.nome}...`);
       const aiResult = await compareFacesWithAI(imageBase64, candidate.employee.foto_base64!);
-      console.log(`[IdentifyByFace][AI] ${candidate.employee.nome}: success=${aiResult.success}, confidence=${aiResult.confidence}, match_score=${aiResult.match_score}`);
-
       if (aiResult.success && aiResult.match_score !== undefined) {
         if (!bestAI || aiResult.match_score > bestAI.score) {
           bestAI = { employee: candidate.employee, score: aiResult.match_score };
@@ -276,12 +304,36 @@ async function identifyByFace(
     }
   }
 
-  if (bestAI) {
-    console.log(`[IdentifyByFace][AI] Confirmado: ${bestAI.employee.nome} (score IA: ${bestAI.score.toFixed(3)})`);
-    return bestAI;
+  if (bestAI) return bestAI;
+  return null;
+}
+
+async function identifyByFace(
+  imageBase64: string,
+  onProgress?: (current: number, total: number) => void
+): Promise<{ employee: Employee; score: number; offlineAccepted?: boolean } | null> {
+  // Try with filters first
+  const filteredEmployees = await fetchFacialEmployees(true);
+  console.log(`[IdentifyByFace] Trying with ${filteredEmployees.length} filtered employees`);
+  
+  if (filteredEmployees.length > 0) {
+    const result = await runFacialComparison(filteredEmployees, imageBase64, onProgress);
+    if (result) return result;
   }
 
-  console.warn(`[IdentifyByFace][AI] Nenhum candidato confirmado pela IA. Rejeitando.`);
+  // Fallback: try without filters if filters were active
+  if (deviceFiltersConfig.enabled) {
+    console.log(`[IdentifyByFace] No match with filters, trying fallback without filters...`);
+    const allEmployees = await fetchFacialEmployees(false);
+    if (allEmployees.length > filteredEmployees.length) {
+      const result = await runFacialComparison(allEmployees, imageBase64, onProgress);
+      if (result) {
+        console.log(`[IdentifyByFace] Fallback found: ${result.employee.nome}`);
+        return result;
+      }
+    }
+  }
+
   return null;
 }
 
