@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { Employee, KioskState, Punch } from '@/types';
 import { supabase } from '@/integrations/supabase/client';
 import { captureFrame, requestCameraPermission, compareFacesWithAI } from '@/services/geminiService';
-import { compareImagesLocally } from '@/services/localFacialCompare';
+import { compareImagesLocally, analyzeImageQuality } from '@/services/localFacialCompare';
 import { getSyncStatus, savePunch as saveOfflinePunch, cacheEmployee, getCachedFacialEmployees, getTodayPunches as getOfflineTodayPunches, getEmployeeByMatricula as getOfflineEmployeeByMatricula } from '@/services/offlineStorage';
 import { generatePunchHash } from '@/services/calculationEngine';
 import { startSyncLoop, stopSyncLoop, cacheAllEmployees } from '@/services/syncService';
@@ -97,6 +97,17 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
 
 let facialConfigThreshold = 0.68;
 let facialConfigMinMargin = 0.05;
+let biometryConfig = {
+  biometryMinQuality: 0.70,
+  biometryBlurDetection: true,
+  biometryBlurThreshold: 500,
+  biometryMinLighting: true,
+  biometryLightingMin: 40,
+  biometryLightingMax: 220,
+  biometryFramingCheck: true,
+  biometryFramingMinPercent: 0.30,
+  biometrySaveScores: true,
+};
 
 async function loadFacialConfig() {
   try {
@@ -105,7 +116,17 @@ async function loadFacialConfig() {
       const cfg = data.rep_config as any;
       if (typeof cfg.facialThreshold === 'number') facialConfigThreshold = cfg.facialThreshold;
       if (typeof cfg.facialMinMargin === 'number') facialConfigMinMargin = cfg.facialMinMargin;
-      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, minMargin=${facialConfigMinMargin}`);
+      // Load biometry quality config
+      if (typeof cfg.biometryMinQuality === 'number') biometryConfig.biometryMinQuality = cfg.biometryMinQuality;
+      if (typeof cfg.biometryBlurDetection === 'boolean') biometryConfig.biometryBlurDetection = cfg.biometryBlurDetection;
+      if (typeof cfg.biometryBlurThreshold === 'number') biometryConfig.biometryBlurThreshold = cfg.biometryBlurThreshold;
+      if (typeof cfg.biometryMinLighting === 'boolean') biometryConfig.biometryMinLighting = cfg.biometryMinLighting;
+      if (typeof cfg.biometryLightingMin === 'number') biometryConfig.biometryLightingMin = cfg.biometryLightingMin;
+      if (typeof cfg.biometryLightingMax === 'number') biometryConfig.biometryLightingMax = cfg.biometryLightingMax;
+      if (typeof cfg.biometryFramingCheck === 'boolean') biometryConfig.biometryFramingCheck = cfg.biometryFramingCheck;
+      if (typeof cfg.biometryFramingMinPercent === 'number') biometryConfig.biometryFramingMinPercent = cfg.biometryFramingMinPercent;
+      if (typeof cfg.biometrySaveScores === 'boolean') biometryConfig.biometrySaveScores = cfg.biometrySaveScores;
+      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, minMargin=${facialConfigMinMargin}, biometry=`, biometryConfig);
     }
   } catch (err) {
     console.warn('[FacialConfig] Failed to load, using defaults:', err);
@@ -443,9 +464,36 @@ export function KioskMode() {
     }
 
     setState({ step: 'PROCESSING', capturedImage: imageBase64 });
-    setIdentifyingStatus('Analisando imagem...');
+    setIdentifyingStatus('Verificando qualidade da captura...');
     setComparisonProgress(null);
     stopCamera();
+
+    // Quality validation before identification
+    const quality = await analyzeImageQuality(imageBase64);
+    console.log('[BiometryQuality]', quality);
+
+    const qualityErrors: string[] = [];
+    if (quality.overallQuality < biometryConfig.biometryMinQuality) {
+      qualityErrors.push(`Qualidade geral insuficiente (${Math.round(quality.overallQuality * 100)}% < ${Math.round(biometryConfig.biometryMinQuality * 100)}%)`);
+    }
+    if (biometryConfig.biometryBlurDetection && quality.variance < biometryConfig.biometryBlurThreshold) {
+      qualityErrors.push(`Imagem desfocada (variância ${Math.round(quality.variance)} < ${biometryConfig.biometryBlurThreshold})`);
+    }
+    if (biometryConfig.biometryMinLighting && (quality.meanLighting < biometryConfig.biometryLightingMin || quality.meanLighting > biometryConfig.biometryLightingMax)) {
+      qualityErrors.push(`Iluminação inadequada (${Math.round(quality.meanLighting)} fora da faixa ${biometryConfig.biometryLightingMin}–${biometryConfig.biometryLightingMax})`);
+    }
+    if (biometryConfig.biometryFramingCheck && quality.facialPattern < biometryConfig.biometryFramingMinPercent) {
+      qualityErrors.push(`Enquadramento insuficiente (${Math.round(quality.facialPattern * 100)}% < ${Math.round(biometryConfig.biometryFramingMinPercent * 100)}%)`);
+    }
+
+    if (qualityErrors.length > 0) {
+      BEEP_ERROR();
+      setState({ step: 'ERROR', errorMessage: `Captura rejeitada:\n• ${qualityErrors.join('\n• ')}`, capturedImage: imageBase64 });
+      setFallbackMatricula('');
+      return;
+    }
+
+    setIdentifyingStatus('Identificando funcionário...');
 
     const match = await identifyByFace(imageBase64, (current, total) => {
       setComparisonProgress({ current, total });
@@ -455,6 +503,19 @@ export function KioskMode() {
     if (match) {
       const punches = await fetchTodayPunches(match.employee.id);
       setTodayPunches(punches);
+      // Log quality scores for audit
+      if (biometryConfig.biometrySaveScores) {
+        console.log('[BiometryAudit]', {
+          employee: match.employee.nome,
+          matchScore: match.score,
+          quality: {
+            variance: Math.round(quality.variance),
+            meanLighting: Math.round(quality.meanLighting),
+            facialPattern: Math.round(quality.facialPattern * 100),
+            overallQuality: Math.round(quality.overallQuality * 100),
+          }
+        });
+      }
       await registerPunch(match.employee, imageBase64, punches.length, match.score);
     } else {
       BEEP_ERROR();
