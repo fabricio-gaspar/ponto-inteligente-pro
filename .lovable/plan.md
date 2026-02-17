@@ -1,75 +1,45 @@
 
 
-## Melhorar Algoritmo de Reconhecimento Facial para Eliminar Falsos Positivos
+## Simplificar Algoritmo de Reconhecimento Facial
 
-### Problema Raiz
+### Problema
 
-O algoritmo atual de comparacao facial local usa metricas **genericas de imagem** (histograma de brilho, hash perceptual simples, mapa de zonas) que **nao sao especificas para rostos**. Isso significa que duas pessoas diferentes com tom de pele, iluminacao ou fundo similares podem ter scores muito proximos, causando troca de identidade (Fabricio identificado como Adjania).
+O algoritmo DCT (Transformada de Cosseno Discreto) adicionado recentemente tem complexidade O(n^4) -- para uma imagem 32x32, sao ~1 milhao de operacoes matematicas **por imagem**. Isso e executado para cada funcionario na comparacao, tornando o sistema lento demais para funcionar na pratica.
 
-O pHash atual e extremamente basico: apenas compara cada pixel com a media global. Isso nao captura **estrutura facial** real.
+### Solucao
 
-### Solucao: 3 Melhorias Complementares
+Substituir o algoritmo complexo por um mais simples e rapido, mantendo boa capacidade de diferenciar rostos:
 
-#### 1. DCT-pHash (Hash Perceptual com Transformada de Cosseno Discreto)
+1. **Remover o DCT** -- e computacionalmente inviavel no navegador para uso em tempo real
+2. **Usar pHash simples melhorado** -- comparar cada pixel com a media (rapido, O(n^2)) mas aplicado na regiao facial recortada (60% central), o que ja melhora muito a precisao
+3. **Manter o Gradient Profile** -- e rapido (O(n^2)) e bom para diferenciar rostos
+4. **Manter o Face Crop** -- isolar a regiao central e essencial
 
-Substituir o pHash simples (media global) por um baseado em DCT, que e o padrao da industria para hashing perceptual. O DCT captura **frequencias estruturais** da imagem, nao apenas brilho medio, tornando-o muito mais discriminativo entre rostos diferentes.
+### Novo Algoritmo (rapido e eficaz)
 
-**Arquivo:** `src/services/localFacialCompare.ts`
+| Metrica | Peso | Complexidade |
+|---------|------|-------------|
+| pHash simples (na regiao facial) | 40% | O(n^2) - rapido |
+| Gradient Profile (H/V) | 25% | O(n^2) - rapido |
+| Zone Map (na regiao facial) | 15% | O(n^2) - rapido |
+| Edge Detection | 10% | O(n^2) - rapido |
+| Histograma | 10% | O(n) - muito rapido |
 
-- Implementar funcao `computeDCT` (Transformada de Cosseno Discreto 2D)
-- Novo `computePHashDCT` que usa os coeficientes de baixa frequencia do DCT
-- Isso transforma o hash de "pixel acima/abaixo da media" para "padrao estrutural da imagem"
-
-#### 2. Foco na Regiao Facial (Face Crop)
-
-Adicionar uma funcao que recorta o centro da imagem (60% central) antes de processar. Isso reduz drasticamente a influencia do fundo e roupas no score.
-
-**Arquivo:** `src/services/localFacialCompare.ts`
-
-- Nova funcao `cropFaceRegion` que extrai os 60% centrais da imagem em grayscale
-- Aplicar o crop antes de calcular pHash e zone map
-- O histograma e edge map continuam usando a imagem completa para contexto
-
-#### 3. Gradiente Horizontal/Vertical (Structural Signature)
-
-Adicionar uma nova metrica que calcula o perfil medio de gradientes horizontais e verticais. Isso captura a **silhueta facial unica** de cada pessoa (formato do rosto, posicao dos olhos/nariz/boca).
+### Detalhe Tecnico
 
 **Arquivo:** `src/services/localFacialCompare.ts`
 
-- Nova funcao `computeGradientProfile` que gera assinatura de gradiente H/V
-- Nova funcao `compareGradientProfiles` para comparar assinaturas
-- Adicionar ao PreProcessedData e aos pesos finais
+1. **Remover** `computeDCT` e `computePHashDCT` (as funcoes DCT lentas)
+2. **Adicionar** `computeSimplePHash` -- hash perceptual simples baseado na media, aplicado na imagem facial recortada
+3. **Atualizar** `preProcessImage` para usar o pHash simples em vez do DCT
+4. **Atualizar** `compareWithPreProcessed` com os novos pesos
+5. **Manter** `cropFaceRegion`, `computeGradientProfile`, e todas as outras funcoes que ja sao rapidas
 
-### Novos Pesos da Comparacao
-
-| Metrica | Peso Atual | Peso Novo | Motivo |
-|---------|-----------|-----------|--------|
-| Histograma | 10% | 5% | Menos relevante (muito generico) |
-| pHash (DCT) | 45% | 35% | Mais preciso com DCT, mas reduzido para equilibrar |
-| Zone Map (face crop) | 20% | 15% | Foco no rosto melhora qualidade |
-| Edge Detection | 15% | 15% | Mantem |
-| Proporcoes | 10% | 5% | Menos relevante |
-| **Gradiente (NOVO)** | -- | **25%** | Alta discriminacao facial |
-
-### Arquivos Modificados
-
-1. **`src/services/localFacialCompare.ts`**
-   - Adicionar `computeDCT`, `computePHashDCT`
-   - Adicionar `cropFaceRegion`
-   - Adicionar `computeGradientProfile`, `compareGradientProfiles`
-   - Atualizar `PreProcessedData` com novos campos (`pHashDCT`, `gradientProfile`, `croppedGray`)
-   - Atualizar `preProcessImage` para calcular os novos dados
-   - Atualizar `compareWithPreProcessed` com novos pesos
-   - Atualizar `compareImagesLocally` igualmente
-
-2. **`src/components/kiosk/KioskMode.tsx`**
-   - Nenhuma alteracao necessaria (usa `preProcessImage` e `compareWithPreProcessed` que serao atualizados internamente)
+A diferenca chave vs o algoritmo original: agora o pHash simples e calculado sobre a **regiao facial recortada** (60% central), nao sobre a imagem inteira. Isso elimina interferencia de fundo/roupas e melhora a discriminacao entre pessoas diferentes.
 
 ### Resultado Esperado
 
-- Pessoas com tons de pele ou backgrounds similares terao scores **muito mais distintos**
-- O DCT-pHash captura estrutura real do rosto, nao apenas brilho
-- O gradient profile cria uma "assinatura" unica por formato facial
-- O face crop elimina interferencia de roupas, cabelo e fundo
-- Fabricio e Adjania terao scores claramente separados
+- Comparacao instantanea (milissegundos por funcionario em vez de segundos)
+- O crop facial + gradient profile mantem boa diferenciacao entre rostos
+- Sistema funcional novamente no quiosque
 
