@@ -73,10 +73,20 @@ export const getUnsyncedPunches = async (): Promise<Punch[]> => {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(['punches'], 'readonly');
     const store = transaction.objectStore('punches');
-    const index = store.index('synced');
-    const request = index.getAll(IDBKeyRange.only(false));
-    
-    request.onsuccess = () => resolve(request.result);
+    const request = store.openCursor();
+    const results: Punch[] = [];
+
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor) {
+        if (cursor.value.synced === false) {
+          results.push(cursor.value);
+        }
+        cursor.continue();
+      } else {
+        resolve(results);
+      }
+    };
     request.onerror = () => reject(request.error);
   });
 };
