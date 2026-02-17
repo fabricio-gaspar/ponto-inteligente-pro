@@ -525,7 +525,7 @@ export function KioskMode() {
     if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
     setAutoCapCountdown(null);
 
-    const imageBase64 = captureFrame(videoRef.current, performanceConfig.biometryCaptureResolution);
+    const imageBase64 = captureFrame(videoRef.current, performanceConfig.biometryCaptureResolution, true);
     if (!imageBase64) {
       setState({ step: 'ERROR', errorMessage: 'Câmera não está pronta. Tente novamente.' });
       BEEP_ERROR();
