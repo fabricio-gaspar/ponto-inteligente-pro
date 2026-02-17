@@ -1,69 +1,23 @@
 
 
-## Correcao da Identificacao Facial - Falsos Positivos
+## Departamento como Combobox no Resumo Mensal
 
-### Problema Identificado
+### O que muda
 
-O algoritmo `identifyByFace` no KioskMode tem uma falha critica: ele so rastreia scores de funcionarios que **ja passaram** no threshold. Como o threshold e 0.68 e muitos funcionarios diferentes atingem scores de 0.65-0.82 (por serem metricas de pixels, nao de rosto), o sistema aceita o "melhor entre muitos falsos positivos".
-
-Nos logs, a foto de Fabricio foi comparada com todos os funcionarios e ADJANIA ALVES CARVALHO obteve o maior score (0.815), acima do threshold, sendo aceita como match mesmo sendo a pessoa errada.
-
-### Solucao
-
-Reestruturar o `identifyByFace` para:
-
-1. **Coletar TODOS os scores** de todos os funcionarios, nao apenas os que passam no threshold
-2. **Aplicar threshold apenas no melhor resultado** - o melhor score absoluto precisa estar acima do threshold
-3. **Margem baseada em TODOS os candidatos** - a diferenca entre o 1o e o 2o melhor (independente de terem passado no threshold) precisa ser >= margem minima
-4. **Aumentar margem padrao** de 0.01 para 0.05 (5%) - o valor atual de 1% e insuficiente para diferenciar pessoas distintas com este algoritmo
+O campo "Departamento" nos filtros do Resumo Mensal sera trocado de um Select simples para um Combobox com busca, permitindo digitar para filtrar departamentos rapidamente.
 
 ### Detalhes Tecnicos
 
-**Arquivo: `src/components/kiosk/KioskMode.tsx`** - Funcao `identifyByFace`
+**Arquivo: `src/pages/relatorios/Resumo.tsx`**
 
-Mudancas:
-- Remover a condicao `if (result.success)` ao coletar scores. Todos os scores devem ser registrados
-- Apos comparar todos, selecionar o melhor score absoluto
-- Verificar se o melhor score >= threshold configurado
-- Verificar se a margem entre 1o e 2o >= margem minima configurada
-- Somente retornar match se AMBAS as condicoes forem satisfeitas
+1. Adicionar imports de `Popover`, `PopoverTrigger`, `PopoverContent` e `Command`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`
+2. Adicionar import de `Check` e `ChevronsUpDown` do lucide-react
+3. Substituir o bloco do Select de Departamento (atualmente usando `Select`/`SelectTrigger`/`SelectContent`/`SelectItem`) por um Popover+Command pattern:
+   - Um botao trigger que mostra o departamento selecionado (ou "Todos" quando nenhum filtro)
+   - Um popover com campo de busca (CommandInput)
+   - Lista de departamentos filtravel por texto
+   - Opcao "Todos" no topo da lista
+   - Check icon no item selecionado
+4. Adicionar um state `openDeptCombo` para controlar a abertura do popover
 
-Logica atual (problematica):
-```
-for each employee:
-  compare -> if result.success (passed threshold):
-    track as bestMatch or secondBest
-```
-
-Nova logica (correta):
-```
-for each employee:
-  compare -> always track score (ignore threshold here)
-  
-after all comparisons:
-  if bestScore >= threshold AND (bestScore - secondBestScore) >= minMargin:
-    return match
-  else:
-    return null
-```
-
-**Arquivo: `src/pages/config/RepConfig.tsx`**
-
-- Alterar o valor padrao de `facialMinMargin` de 0.01 para 0.05 (5%)
-- Isso garante que o melhor resultado precisa ter pelo menos 5% de vantagem sobre o segundo
-
-**Arquivo: `src/components/kiosk/KioskMode.tsx`** - Variavel `facialConfigMinMargin`
-
-- Alterar o valor padrao da variavel global de 0.01 para 0.05
-
-### Resumo das Alteracoes
-
-| Arquivo | Mudanca |
-|---------|---------|
-| `src/components/kiosk/KioskMode.tsx` | Reestruturar `identifyByFace` para coletar todos os scores e aplicar threshold + margem no final. Margem padrao 0.05 |
-| `src/pages/config/RepConfig.tsx` | Margem padrao de 0.01 para 0.05 |
-
-### Impacto Esperado
-
-Com a margem de 5%, no cenario dos logs (best=0.815, 2nd=0.774, margin=0.041), o match seria **rejeitado** porque 0.041 < 0.05, forcando o fallback por matricula. Isso impede que funcionarios sejam confundidos quando os scores sao proximos.
-
+Nenhuma outra logica do relatorio sera alterada - apenas a interface do filtro de departamento.
