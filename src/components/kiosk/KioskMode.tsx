@@ -243,7 +243,13 @@ async function identifyByFace(
 
   // Check 3: margin insufficient → AI fallback for top candidates (only if online)
   if (!navigator.onLine) {
-    console.warn(`[IdentifyByFace] Margem insuficiente e offline. Rejeitando.`);
+    // Offline: accept if score is significantly above threshold (high confidence)
+    const offlineBoostThreshold = facialConfigThreshold + 0.10;
+    if (best.score >= offlineBoostThreshold) {
+      console.warn(`[IdentifyByFace][Offline] Margem insuficiente mas score alto (${best.score.toFixed(3)} >= ${offlineBoostThreshold.toFixed(3)}). Aceitando ${best.employee.nome} sem confirmacao IA.`);
+      return { employee: best.employee, score: best.score };
+    }
+    console.warn(`[IdentifyByFace][Offline] Margem insuficiente e score nao suficientemente alto (${best.score.toFixed(3)} < ${offlineBoostThreshold.toFixed(3)}). Rejeitando.`);
     return null;
   }
 
