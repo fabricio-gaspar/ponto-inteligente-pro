@@ -89,17 +89,24 @@ export const requestCameraPermission = async (): Promise<MediaStream | null> => 
 /**
  * Captura frame do vídeo como base64
  */
-export const captureFrame = (video: HTMLVideoElement): string => {
+export const captureFrame = (video: HTMLVideoElement, maxResolution?: number): string => {
   if (!video.videoWidth || !video.videoHeight) return '';
   
   const canvas = document.createElement('canvas');
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
+  
+  if (maxResolution && (video.videoWidth > maxResolution || video.videoHeight > maxResolution)) {
+    const scale = maxResolution / Math.max(video.videoWidth, video.videoHeight);
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+  } else {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+  }
   
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
   
-  ctx.drawImage(video, 0, 0);
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/jpeg', 0.8);
 };
 
