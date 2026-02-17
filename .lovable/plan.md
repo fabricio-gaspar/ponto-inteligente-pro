@@ -1,112 +1,89 @@
 
 
-## Nova Pagina de Configuracao de Biometria Facial
+## Otimizacao de Performance da Biometria Facial
 
-### Objetivo
+### Problemas Identificados
 
-Criar um submenu dedicado "Biometria Facial" dentro de Configuracoes, com controles avancados de qualidade da captura, niveis pre-definidos, deteccao de blur/iluminacao/enquadramento, e registro de scores para auditoria.
+1. **Tempo de leitura lento**: O sistema processa cada funcionario sequencialmente, carregando imagens do banco a cada identificacao. Nao ha controle sobre resolucao/tamanho da captura.
+2. **Sem cache no navegador**: As fotos dos funcionarios sao buscadas do servidor a cada 60 segundos (TTL curto), e nao ficam persistidas de forma otimizada para comparacao rapida.
+3. **Botao Salvar**: Funciona mas nao trata erros — o toast de sucesso aparece mesmo se o update falhar. Tambem ha um warning de ref no componente Badge.
 
-### Arquitetura
+### Solucao Proposta
 
-A configuracao sera salva no campo `rep_config` (JSONB) da tabela `companies`, junto com as demais configs do REP-P. Novos campos serao adicionados ao objeto de configuracao existente.
+#### 1. Novos parametros de performance na tela de Biometria
 
-### Novos Parametros de Configuracao
+Adicionar um novo card **"Performance da Captura"** com:
 
 | Parametro | Tipo | Default | Descricao |
 |-----------|------|---------|-----------|
-| `biometryQualityLevel` | string | `'medio'` | Nivel pre-definido: baixo, medio, alto, rigoroso |
-| `biometryMinQuality` | number | `0.70` | Score minimo de qualidade (70%-99%) |
-| `biometryBlurDetection` | boolean | `true` | Ativar deteccao de desfoque |
-| `biometryBlurThreshold` | number | `500` | Variancia minima (< 500 = desfocado) |
-| `biometryMinLighting` | boolean | `true` | Ativar validacao de iluminacao |
-| `biometryLightingMin` | number | `40` | Luminosidade media minima (0-255) |
-| `biometryLightingMax` | number | `220` | Luminosidade media maxima (0-255) |
-| `biometryFramingCheck` | boolean | `true` | Verificar enquadramento do rosto |
-| `biometryFramingMinPercent` | number | `0.30` | Percentual minimo de "padrao facial" detectado |
-| `biometrySaveScores` | boolean | `true` | Salvar scores na batida para auditoria |
+| `biometryCaptureResolution` | number | `480` | Resolucao da captura em pixels (320, 480, 640, 720) — menor = mais rapido |
+| `biometryComparisonSize` | number | `32` | Tamanho do processamento interno (16, 32, 64) — menor = mais rapido, menos preciso |
+| `biometryPreloadPhotos` | boolean | `true` | Pre-carregar fotos dos funcionarios no navegador ao iniciar o quiosque |
+| `biometryCacheTTL` | number | `300` | Tempo de cache das fotos em segundos (60-600) |
 
-### Niveis Pre-definidos
+#### 2. Pre-carregamento e cache de fotos no navegador
 
-Selecionar um nivel atualiza automaticamente os valores numericos:
+- Ao iniciar o quiosque, carregar todas as fotos dos funcionarios com biometria ativa e mante-las em memoria (ja pre-processadas como grayscale)
+- Armazenar os dados pre-processados (grayscale 32x32 e 64x64) para evitar reprocessamento a cada comparacao
+- Aumentar o TTL do cache de 60s para o valor configurado (default 300s / 5 minutos)
+- Usar IndexedDB para persistir as fotos pre-processadas entre sessoes
 
-```text
-Baixo     -> minQuality: 60%, blurThreshold: 300, framing: 20%
-Medio     -> minQuality: 70%, blurThreshold: 500, framing: 30%
-Alto      -> minQuality: 80%, blurThreshold: 800, framing: 40%
-Rigoroso  -> minQuality: 90%, blurThreshold: 1200, framing: 50%
-```
+#### 3. Correcao do botao Salvar
+
+- Verificar o retorno do `update` do banco e exibir erro se falhar
+- Adicionar estado de loading no botao durante o salvamento
 
 ### Alteracoes por Arquivo
 
-**1. `src/pages/config/BiometriaConfig.tsx`** (NOVO)
+**1. `src/pages/config/BiometriaConfig.tsx`**
 
-Pagina administrativa com:
-- Card "Nivel de Qualidade" com 4 botoes (Baixo/Medio/Alto/Rigoroso) + slider de ajuste fino (60-99%)
-- Card "Deteccao de Desfoque (Blur)" com switch on/off e slider de sensibilidade
-- Card "Iluminacao Minima" com switch on/off e range min/max
-- Card "Enquadramento do Rosto" com switch on/off e slider de percentual minimo
-- Card "Auditoria" com switch para salvar scores nas batidas
-- Indicador visual do nivel atual com icone e cor
+- Adicionar card "Performance da Captura" com controles de resolucao, tamanho de processamento, pre-carregamento e TTL
+- Corrigir `handleSave` para verificar erros e exibir feedback adequado
+- Adicionar estado de loading no botao Salvar
 
-Carrega e salva no `rep_config` da empresa, mesmo padrao do `RepConfig.tsx`.
+**2. `src/components/kiosk/KioskMode.tsx`**
 
-**2. `src/components/layout/AppSidebar.tsx`**
+- Usar `biometryCaptureResolution` ao capturar o frame (redimensionar canvas)
+- Aumentar CACHE_TTL para usar valor configurado em `biometryCacheTTL`
+- Implementar pre-processamento: ao carregar fotos dos funcionarios, ja gerar e cachear os dados grayscale (32x32 e 64x64)
+- Carregar novos parametros em `loadFacialConfig`
 
-Adicionar submenu "Biometria Facial" no grupo Configuracoes (apontando para `/config/biometria`).
+**3. `src/services/localFacialCompare.ts`**
 
-**3. `src/App.tsx`**
+- Exportar funcao `preProcessImage` que recebe base64 e retorna os dados grayscale pre-processados
+- Criar variante `compareWithPreProcessed` que aceita dados ja processados (evita reprocessar a foto cadastrada a cada comparacao)
+- Usar `biometryComparisonSize` em vez de constantes fixas
 
-Adicionar rota `/config/biometria` com protecao Admin.
-
-**4. `src/components/kiosk/KioskMode.tsx`**
-
-Na funcao `handleCapture`, apos capturar o frame:
-- Chamar `analyzeImageLocally()` do `localFacialCompare.ts`
-- Verificar blur (variancia < threshold configurado)
-- Verificar iluminacao (media fora do range configurado)
-- Verificar enquadramento (propScore < minimo configurado)
-- Se alguma validacao falhar, exibir mensagem especifica e nao prosseguir com a identificacao
-- Se `biometrySaveScores` estiver ativo, incluir os scores no campo `foto_base64` metadata ou em log
-
-Na funcao `loadFacialConfig`, carregar os novos parametros de biometria.
-
-**5. `src/services/localFacialCompare.ts`**
-
-Exportar funcao `analyzeImageQuality` que retorna:
-```
-{
-  variance: number,      // para blur
-  meanLighting: number,  // para iluminacao
-  facialPattern: number, // para enquadramento
-  overallQuality: number // score combinado 0-1
-}
-```
-
-Esta funcao ja existe parcialmente como `analyzeImageLocally` -- sera expandida para expor os valores brutos.
-
-### Fluxo no Quiosque
+### Fluxo Otimizado
 
 ```text
-Captura Frame
+Quiosque Inicia
     |
     v
-Analise de Qualidade (blur + luz + enquadramento)
+Carrega config (resolucao, TTL, tamanhos)
     |
-    +--> Qualidade INSUFICIENTE --> Mensagem especifica + Rejeitar
+    v
+Pre-carrega fotos → Gera grayscale 32x32 + 64x64 → Cacheia em memoria
     |
-    +--> Qualidade OK --> Prosseguir com identificacao facial
-                              |
-                              v
-                         Salvar score de qualidade na batida (se auditoria ativa)
+    v
+Captura com resolucao configurada (ex: 480p em vez de 720p)
+    |
+    v
+Compara com dados PRE-PROCESSADOS (pula loadImage + grayscale da foto cadastrada)
+    |
+    v
+Resultado mais rapido
 ```
 
-### Resumo
+### Impacto Estimado
+
+- Reduzir resolucao de 720 para 480: ~40% menos pixels para processar
+- Pre-processamento: elimina ~50% do tempo de comparacao por funcionario (nao precisa recarregar/converter a foto cadastrada)
+- Cache de 5 min: menos requisicoes ao banco
 
 | Arquivo | Acao |
 |---------|------|
-| `src/pages/config/BiometriaConfig.tsx` | Criar pagina de configuracao |
-| `src/components/layout/AppSidebar.tsx` | Adicionar item no menu |
-| `src/App.tsx` | Adicionar rota |
-| `src/components/kiosk/KioskMode.tsx` | Validar qualidade antes de identificar |
-| `src/services/localFacialCompare.ts` | Exportar funcao de analise de qualidade |
+| `src/pages/config/BiometriaConfig.tsx` | Adicionar card Performance + corrigir Salvar |
+| `src/components/kiosk/KioskMode.tsx` | Usar resolucao configuravel + pre-processamento + cache TTL |
+| `src/services/localFacialCompare.ts` | Exportar pre-processamento e comparacao otimizada |
 
