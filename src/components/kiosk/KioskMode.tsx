@@ -11,6 +11,7 @@ import { getSyncStatus, savePunch as saveOfflinePunch, cacheEmployee, getCachedF
 import { generatePunchHash } from '@/services/calculationEngine';
 import { startSyncLoop, stopSyncLoop, cacheAllEmployees } from '@/services/syncService';
 import { KioskHistory } from './KioskHistory';
+import { useSystemConfig } from '@/hooks/useSystemConfig';
 
 // Reuse a single AudioContext to avoid autoplay policy issues on mobile
 let sharedAudioCtx: AudioContext | null = null;
@@ -297,6 +298,7 @@ const PUNCH_TYPE_LABELS: Record<string, string> = {
 };
 
 export function KioskMode() {
+  const { config: kioskConfig } = useSystemConfig();
   const [state, setState] = useState<KioskState>({ step: 'IDENTIFY' });
   const [fallbackMatricula, setFallbackMatricula] = useState('');
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -536,13 +538,17 @@ export function KioskMode() {
   return (
     <div className="kiosk-mode flex flex-col items-center justify-center p-8">
       {/* Header */}
-      <div className="absolute top-8 left-8 flex items-center gap-3">
-        <div className="w-12 h-12 rounded-xl bg-primary flex items-center justify-center">
-          <Clock className="w-7 h-7 text-primary-foreground" />
-        </div>
+      <div className="absolute top-8 left-8 flex items-center gap-4">
+        {kioskConfig.logo ? (
+          <img src={kioskConfig.logo} alt="Logo" className="w-12 h-12 rounded-xl object-contain bg-white/10 p-1" />
+        ) : (
+          <div className="w-12 h-12 rounded-xl bg-primary flex items-center justify-center">
+            <Clock className="w-7 h-7 text-primary-foreground" />
+          </div>
+        )}
         <div>
-          <h1 className="text-xl font-bold text-white">PontoWeb Pro</h1>
-          <p className="text-sm text-white/60">REP-P Digital</p>
+          <h1 className="text-xl font-bold text-white">{kioskConfig.systemTitle}</h1>
+          <p className="text-sm text-white/60 uppercase tracking-wider">REP-P Digital</p>
         </div>
       </div>
 
