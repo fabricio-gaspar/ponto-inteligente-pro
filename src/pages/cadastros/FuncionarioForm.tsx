@@ -199,6 +199,19 @@ export default function FuncionarioForm() {
     }
   };
 
+  const cropFacialRegion = (img: HTMLImageElement, maxSize = 480): string => {
+    const canvas = document.createElement('canvas');
+    canvas.width = maxSize;
+    canvas.height = maxSize;
+    const ctx = canvas.getContext('2d')!;
+    const cropW = img.width * 0.6;
+    const cropH = img.height * 0.7;
+    const sx = (img.width - cropW) / 2;
+    const sy = img.height * 0.15;
+    ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, maxSize, maxSize);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  };
+
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -212,7 +225,16 @@ export default function FuncionarioForm() {
       }
       const reader = new FileReader();
       reader.onloadend = () => {
-        setFormData({ ...formData, foto_base64: reader.result as string });
+        const img = new Image();
+        img.onload = () => {
+          const cropped = cropFacialRegion(img);
+          setFormData(prev => ({ ...prev, foto_base64: cropped }));
+        };
+        img.onerror = () => {
+          // Fallback: usa a imagem original se o crop falhar
+          setFormData(prev => ({ ...prev, foto_base64: reader.result as string }));
+        };
+        img.src = reader.result as string;
       };
       reader.readAsDataURL(file);
     }
