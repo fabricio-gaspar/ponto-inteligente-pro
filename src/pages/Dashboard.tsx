@@ -42,23 +42,8 @@ const Dashboard = () => {
   const today = new Date().toISOString().split('T')[0];
   const todayPunches = punches.filter((p) => p.timestamp.startsWith(today));
 
-  // Mock alertas para demo
-  const alertas = [
-    {
-      id: '1',
-      tipo: 'ATRASO' as const,
-      funcionario: 'João Silva',
-      descricao: 'Atraso de 15 minutos na entrada',
-      data: 'Hoje, 08:15',
-    },
-    {
-      id: '2',
-      tipo: 'FALTA' as const,
-      funcionario: 'Maria Santos',
-      descricao: 'Ausência não justificada',
-      data: 'Ontem',
-    },
-  ];
+  // Alertas reais serão gerados a partir das batidas e justificativas
+  const alertas: { id: string; tipo: 'ATRASO' | 'FALTA' | 'HORA_EXTRA' | 'PENDENCIA'; funcionario: string; descricao: string; data: string }[] = [];
 
   // Mock tendência
   const tendenciaData = Array.from({ length: 7 }, (_, i) => {
