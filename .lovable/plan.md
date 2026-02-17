@@ -1,39 +1,47 @@
 
 
-## Restaurar Algoritmo Facial que Funcionava
+## Zoom Facial na Captura do Quiosque
 
-### Diagnóstico
+### O que muda
 
-O sistema de biometria funcionava com o algoritmo original simples. As duas tentativas de "melhorar" (DCT e depois crop facial) quebraram o funcionamento. O problema original era apenas que dois funcionários específicos eram confundidos -- algo que o fallback de IA já resolve.
+Ao capturar o frame da camera, em vez de enviar a imagem inteira (que inclui fundo, ombros, roupas), o sistema vai recortar automaticamente a regiao central da imagem -- onde o rosto normalmente esta posicionado. Isso melhora a comparacao porque elimina ruido visual.
 
-### Solução: Voltar ao Original + Ajuste Fino
+### Como funciona
 
-Restaurar o algoritmo original que funcionava, com um único ajuste: aumentar a margem mínima entre candidatos para forçar o uso da IA quando houver dúvida.
+A funcao `captureFrame` em `src/services/geminiService.ts` sera modificada para aceitar um parametro opcional de "zoom facial". Quando ativado, ela recorta os **60% centrais** do frame da camera antes de redimensionar e exportar.
 
-### Mudanças no arquivo `src/services/localFacialCompare.ts`
+### Detalhes Tecnicos
 
-1. **Remover** `cropFaceRegion` -- o recorte está cortando informação útil
-2. **Remover** `computeGradientProfile` e `compareGradientProfiles` -- métrica nova que pode estar gerando scores inconsistentes
-3. **Remover** campos `croppedGray32`, `croppedGray64`, `pHashDCT`, `gradientProfile` do `PreProcessedData`
-4. **Restaurar** o pHash simples aplicado na imagem INTEIRA (como era antes)
-5. **Restaurar pesos originais**:
-   - Histograma: 10%
-   - pHash simples: 45%
-   - Zone Map: 20%
-   - Edge Detection: 15%
-   - Proporções: 10%
-6. **Aumentar margem mínima padrão** de 0.05 para 0.08 no `identifyByFace` -- isso faz o sistema usar a IA com mais frequência quando dois candidatos têm scores próximos, eliminando confusões
+**Arquivo:** `src/services/geminiService.ts`
 
-### Por que isso resolve
+- Adicionar parametro opcional `facialCrop?: boolean` na funcao `captureFrame`
+- Quando `facialCrop = true`, calcular a regiao central (60% largura x 70% altura, levemente acima do centro para capturar o rosto)
+- Usar `ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)` para desenhar apenas a regiao recortada
 
-- O algoritmo original **já funcionava** para identificar pessoas
-- O único problema era confundir pessoas parecidas, e isso é resolvido pelo **fallback de IA** (Gemini) que já existe no código do KioskMode
-- Aumentar a margem mínima faz o sistema ser mais cauteloso e usar a IA sempre que houver dúvida
-- Sem crop e sem gradient = menos processamento = mais rápido e confiável
+**Arquivo:** `src/components/kiosk/KioskMode.tsx`
+
+- Na chamada de `captureFrame` dentro de `handleCapture`, passar `true` para o novo parametro de crop facial
+- Isso faz com que apenas a regiao do rosto seja enviada para comparacao
+
+### Regiao de Recorte
+
+```text
++---------------------------+
+|                           |
+|    +---(60%)---+          |
+|    |           |          |
+|    |   ROSTO   | (70%)    |
+|    |           |          |
+|    +-----------+          |
+|                           |
++---------------------------+
+```
+
+O recorte e centralizado horizontalmente e levemente deslocado para cima verticalmente (30% do topo em vez de 50%), pois o rosto geralmente fica na metade superior do enquadramento.
 
 ### Resultado Esperado
 
-- Biometria volta a funcionar imediatamente
-- Pessoas parecidas serão diferenciadas pela IA automaticamente
-- Performance rápida (milissegundos por comparação)
+- Imagem capturada contem principalmente o rosto, sem fundo ou roupas
+- Algoritmo de comparacao recebe imagens mais focadas e relevantes
+- Melhora na taxa de acerto sem alterar o algoritmo em si
 
