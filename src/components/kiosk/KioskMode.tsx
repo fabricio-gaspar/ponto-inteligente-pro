@@ -177,7 +177,7 @@ async function preloadAndProcessPhotos() {
 async function identifyByFace(
   imageBase64: string,
   onProgress?: (current: number, total: number) => void
-): Promise<{ employee: Employee; score: number } | null> {
+): Promise<{ employee: Employee; score: number; offlineAccepted?: boolean } | null> {
   const employees = await fetchFacialEmployees();
   if (employees.length === 0) return null;
 
@@ -247,7 +247,7 @@ async function identifyByFace(
     const offlineBoostThreshold = facialConfigThreshold + 0.10;
     if (best.score >= offlineBoostThreshold) {
       console.warn(`[IdentifyByFace][Offline] Margem insuficiente mas score alto (${best.score.toFixed(3)} >= ${offlineBoostThreshold.toFixed(3)}). Aceitando ${best.employee.nome} sem confirmacao IA.`);
-      return { employee: best.employee, score: best.score };
+      return { employee: best.employee, score: best.score, offlineAccepted: true };
     }
     console.warn(`[IdentifyByFace][Offline] Margem insuficiente e score nao suficientemente alto (${best.score.toFixed(3)} < ${offlineBoostThreshold.toFixed(3)}). Rejeitando.`);
     return null;
@@ -586,7 +586,7 @@ export function KioskMode() {
           }
         });
       }
-      await registerPunch(match.employee, imageBase64, punches.length, match.score);
+      await registerPunch(match.employee, imageBase64, punches.length, match.score, match.offlineAccepted);
     } else {
       BEEP_ERROR();
       setState({ step: 'ERROR', errorMessage: 'Não foi possível identificar o funcionário pela biometria facial.', capturedImage: imageBase64 });
@@ -594,7 +594,7 @@ export function KioskMode() {
     }
   };
 
-  const registerPunch = async (employee: Employee, foto_base64?: string, punchesCount?: number, score?: number) => {
+  const registerPunch = async (employee: Employee, foto_base64?: string, punchesCount?: number, score?: number, offlineAccepted?: boolean) => {
     const punchTypes: Punch['type'][] = ['ENTRADA', 'INICIO_INTERVALO', 'FIM_INTERVALO', 'SAIDA'];
     const count = punchesCount !== undefined ? punchesCount : todayPunches.length;
     const nextType = punchTypes[count % 4];
@@ -612,6 +612,7 @@ export function KioskMode() {
       lastPunch: punch,
       capturedImage: foto_base64,
       matchScore: score,
+      offlineAccepted,
     });
     setTimeout(() => {
       setState({ step: 'IDENTIFY' });
@@ -871,7 +872,15 @@ export function KioskMode() {
               </div>
             )}
 
-            {/* Receipt */}
+            {/* Offline acceptance indicator */}
+            {state.offlineAccepted && (
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-warning/10 text-warning border border-warning/20">
+                <WifiOff className="w-4 h-4" />
+                <span className="text-sm font-medium">Validado offline (sem confirmação IA)</span>
+              </div>
+            )}
+
+
             <div className="p-3 rounded-lg bg-white/5 border border-white/10 text-left space-y-1">
               <div className="flex items-center gap-2 mb-2">
                 <FileText className="w-4 h-4 text-primary" />

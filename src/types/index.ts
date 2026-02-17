@@ -229,6 +229,7 @@ export interface KioskState {
   lastPunch?: Punch;
   capturedImage?: string;
   matchScore?: number;
+  offlineAccepted?: boolean;
 }
 
 export interface SyncStatus {
