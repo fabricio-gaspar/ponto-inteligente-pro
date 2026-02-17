@@ -4,7 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { BarChart3, Download, Users, Building2, Printer } from 'lucide-react';
+import { BarChart3, Download, Users, Building2, Printer, Check, ChevronsUpDown } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { getEmployees, getCompanies, getDepartamentos } from '@/services/databaseService';
 import { generateTimecard, TimecardResult } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
@@ -59,6 +61,7 @@ export default function Resumo() {
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedDepartamento, setSelectedDepartamento] = useState<string>('todos');
+  const [openDeptCombo, setOpenDeptCombo] = useState(false);
   const [selectedEmpresa, setSelectedEmpresa] = useState<string>('todas');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -177,7 +180,40 @@ export default function Resumo() {
               <div className="space-y-1.5"><label className="text-sm font-medium">Mês</label><Select value={String(selectedMonth)} onValueChange={(v) => setSelectedMonth(Number(v))}><SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger><SelectContent>{meses.map((mes, i) => (<SelectItem key={i} value={String(i + 1)}>{mes}</SelectItem>))}</SelectContent></Select></div>
               <div className="space-y-1.5"><label className="text-sm font-medium">Ano</label><Select value={String(selectedYear)} onValueChange={(v) => setSelectedYear(Number(v))}><SelectTrigger className="w-[100px]"><SelectValue /></SelectTrigger><SelectContent>{[2023, 2024, 2025, 2026].map(ano => (<SelectItem key={ano} value={String(ano)}>{ano}</SelectItem>))}</SelectContent></Select></div>
               <div className="space-y-1.5"><label className="text-sm font-medium">Empresa</label><Select value={selectedEmpresa} onValueChange={setSelectedEmpresa}><SelectTrigger className="w-[200px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas"><span className="flex items-center gap-2"><Building2 className="w-4 h-4" />Todas as empresas</span></SelectItem>{companies.map(c => (<SelectItem key={c.id} value={c.id}>{c.nome}</SelectItem>))}</SelectContent></Select></div>
-              <div className="space-y-1.5"><label className="text-sm font-medium">Departamento</label><Select value={selectedDepartamento} onValueChange={setSelectedDepartamento}><SelectTrigger className="w-[180px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos"><span className="flex items-center gap-2"><Users className="w-4 h-4" />Todos</span></SelectItem>{departamentos.map(d => (<SelectItem key={d} value={d}>{d}</SelectItem>))}</SelectContent></Select></div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Departamento</label>
+                <Popover open={openDeptCombo} onOpenChange={setOpenDeptCombo}>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" role="combobox" aria-expanded={openDeptCombo} className="w-[200px] justify-between font-normal">
+                      <span className="flex items-center gap-2 truncate">
+                        <Users className="w-4 h-4 shrink-0" />
+                        {selectedDepartamento === 'todos' ? 'Todos' : selectedDepartamento}
+                      </span>
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[200px] p-0">
+                    <Command>
+                      <CommandInput placeholder="Buscar departamento..." />
+                      <CommandList>
+                        <CommandEmpty>Nenhum departamento.</CommandEmpty>
+                        <CommandGroup>
+                          <CommandItem value="todos" onSelect={() => { setSelectedDepartamento('todos'); setOpenDeptCombo(false); }}>
+                            <Check className={cn("mr-2 h-4 w-4", selectedDepartamento === 'todos' ? "opacity-100" : "opacity-0")} />
+                            Todos
+                          </CommandItem>
+                          {departamentos.map(d => (
+                            <CommandItem key={d} value={d} onSelect={() => { setSelectedDepartamento(d); setOpenDeptCombo(false); }}>
+                              <Check className={cn("mr-2 h-4 w-4", selectedDepartamento === d ? "opacity-100" : "opacity-0")} />
+                              {d}
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+              </div>
             </div>
           </CardContent>
         </Card>
