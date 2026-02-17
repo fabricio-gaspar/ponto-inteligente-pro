@@ -1,58 +1,55 @@
 
+## Responsividade Completa do Sistema e Quiosque
 
-## Auto-Crop Facial na Foto de Cadastro do Funcionario
+### Problemas Identificados
 
-### Por que melhora a validacao
+**Quiosque (KioskMode.tsx) -- Problemas Criticos:**
+- Relogio com tamanho fixo `128px` -- estoura em telas menores
+- Padding fixo `p-8` sem adaptacao mobile
+- Header e status badges com posicionamento absoluto fixo (`top-8 left-8`, `top-8 right-8`)
+- Botao de historico com posicao absoluta fixa no fundo
+- Cards com largura maxima fixa sem escala
 
-Hoje a captura no quiosque ja recorta os 60% centrais do frame (zoom facial). Porem a foto de referencia (cadastro) pode ser uma foto de corpo inteiro, com fundo, roupas, etc. Isso cria uma assimetria: o algoritmo compara uma imagem "zoomed" com uma imagem "full body", prejudicando o score.
+**KioskHistory.tsx:**
+- Modal com largura fixa `w-[480px]` -- corta em telas menores que 480px
 
-Ao aplicar o mesmo recorte facial na foto de cadastro, ambos os lados da comparacao ficam normalizados, melhorando significativamente a taxa de acerto.
+**Dashboard.tsx:**
+- Header com botao "Abrir Quiosque" nao empilha em mobile (fica apertado)
 
-### O que muda
+**CartaoPonto.tsx:**
+- Barra de ferramentas com muitos elementos inline que nao quebram em mobile
+- Seletores de periodo/funcionario muito compactados
 
-Quando o usuario faz upload de uma foto no cadastro do funcionario, o sistema automaticamente:
-1. Carrega a imagem em um Canvas
-2. Recorta a regiao central (60% largura x 70% altura, offset para cima) -- mesma logica do quiosque
-3. Redimensiona para um tamanho padrao (ex: 480x480)
-4. Salva a versao recortada como `foto_base64`
+### Mudancas Planejadas
 
-O usuario ve a foto ja recortada no preview, focada no rosto.
+**1. Quiosque -- KioskMode.tsx (maior impacto)**
+- Padding: `p-8` para `p-4 sm:p-6 lg:p-8`
+- Relogio: `text-[128px]` para `text-[48px] sm:text-[72px] md:text-[96px] lg:text-[128px]`
+- Data: `text-2xl` para `text-base sm:text-lg md:text-2xl`
+- Header (logo/titulo): `top-8 left-8` para `top-4 left-4 sm:top-6 sm:left-6 lg:top-8 lg:left-8`
+- Status badges: `top-8 right-8` para `top-4 right-4 sm:top-6 sm:right-6 lg:top-8 lg:right-8`
+- Margem inferior do relogio: `mb-12` para `mb-6 sm:mb-8 lg:mb-12`
+- Botao historico: `bottom-8` para `bottom-4 sm:bottom-6 lg:bottom-8`
+- Icone Fingerprint: `w-16 h-16` para `w-10 h-10 sm:w-14 sm:h-14 lg:w-16 lg:h-16`
+- Camera aspect-ratio: manter `aspect-[16/10]` mas garantir `max-h-[50vh]`
+- Success photos: `w-24 h-24` para `w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24`
+- Comprovante de registro: texto e espacamento responsivos
+- PIN dialog: `w-80` para `w-[90vw] max-w-80`
 
-### Detalhes Tecnicos
+**2. KioskHistory.tsx**
+- Modal: `w-[480px]` para `w-[95vw] max-w-[480px] sm:w-[480px]`
 
-**Arquivo: `src/pages/cadastros/FuncionarioForm.tsx`**
+**3. Dashboard.tsx**
+- Header: fazer botao "Abrir Quiosque" empilhar abaixo do titulo em mobile usando `flex-col sm:flex-row`
+- Esconder texto do botao em mobile, mostrar so icone
 
-- Modificar `handlePhotoUpload` para, apos carregar o arquivo:
-  1. Criar um `Image` element com o resultado do FileReader
-  2. No `onload` da imagem, usar um Canvas para aplicar o recorte facial central (mesmos parametros do `captureFrame`: 60% largura, 70% altura, 15% offset do topo)
-  3. Exportar o Canvas como `dataURL` JPEG com qualidade 0.85
-  4. Salvar essa versao processada no `formData.foto_base64`
+**4. CartaoPonto.tsx**
+- Barra de ferramentas: quebrar em linhas usando `flex-wrap gap-2`
+- Seletor de funcionario: `flex-col sm:flex-row` para empilhar em mobile
+- Navegacao de funcionarios: agrupar em linha separada em mobile
 
-**Funcao de crop (inline ou utilitaria):**
-
-```text
-function cropFacialRegion(img, maxSize = 480):
-  cropW = img.width * 0.6
-  cropH = img.height * 0.7
-  sx = (img.width - cropW) / 2
-  sy = img.height * 0.15
-  canvas.width = maxSize
-  canvas.height = maxSize
-  ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, maxSize, maxSize)
-  return canvas.toDataURL('image/jpeg', 0.85)
-```
-
-### Impacto na UI
-
-- A area de preview da foto (130x160px) continua igual visualmente
-- A foto exibida ja aparece "zoomed" no rosto
-- Nenhum campo novo ou botao adicional necessario
-- O processo e transparente para o usuario
-
-### Resultado Esperado
-
-- Foto de referencia e foto capturada ambas focadas no rosto
-- Eliminacao de ruido (fundo, roupas, corpo) na foto de cadastro
-- Melhora direta no score de comparacao do algoritmo (pHash, zonal, edge)
-- Consistencia entre os dois lados da comparacao biometrica
-
+### Arquivos Modificados
+1. `src/components/kiosk/KioskMode.tsx` -- responsividade completa do quiosque
+2. `src/components/kiosk/KioskHistory.tsx` -- modal responsivo
+3. `src/pages/Dashboard.tsx` -- header responsivo
+4. `src/pages/CartaoPonto.tsx` -- toolbar responsiva
