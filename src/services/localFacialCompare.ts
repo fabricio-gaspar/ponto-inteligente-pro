@@ -73,48 +73,19 @@ function compareHistograms(a: Float64Array, b: Float64Array): number {
   return Math.min(sum, 1);
 }
 
-// ─── 2. DCT-based Perceptual Hash ─────────────────────────────────────
+// ─── 2. Simple Perceptual Hash (média-based, O(n²)) ───────────────────
 
-function computeDCT(gray: Uint8ClampedArray, size: number): Float64Array {
-  const dct = new Float64Array(size * size);
-  const c = (k: number) => k === 0 ? Math.sqrt(1 / size) : Math.sqrt(2 / size);
+function computeSimplePHash(gray: Uint8ClampedArray, size: number): Uint8Array {
+  // Compute average pixel value
+  let sum = 0;
+  for (let i = 0; i < gray.length; i++) sum += gray[i];
+  const avg = sum / gray.length;
 
-  for (let u = 0; u < size; u++) {
-    for (let v = 0; v < size; v++) {
-      let sum = 0;
-      for (let y = 0; y < size; y++) {
-        const cosV = Math.cos((Math.PI * (2 * y + 1) * v) / (2 * size));
-        for (let x = 0; x < size; x++) {
-          const cosU = Math.cos((Math.PI * (2 * x + 1) * u) / (2 * size));
-          sum += gray[y * size + x] * cosU * cosV;
-        }
-      }
-      dct[u * size + v] = c(u) * c(v) * sum;
-    }
-  }
-  return dct;
-}
-
-function computePHashDCT(gray: Uint8ClampedArray, size: number): Uint8Array {
-  const dct = computeDCT(gray, size);
-  // Use top-left 8x8 low-frequency coefficients (skip DC at [0,0])
-  const lowFreq: number[] = [];
-  const blockSize = Math.min(8, size);
-  for (let u = 0; u < blockSize; u++) {
-    for (let v = 0; v < blockSize; v++) {
-      if (u === 0 && v === 0) continue; // skip DC component
-      lowFreq.push(dct[u * size + v]);
-    }
-  }
-
-  // Median-based hash
-  const sorted = [...lowFreq].sort((a, b) => a - b);
-  const median = sorted[Math.floor(sorted.length / 2)];
-
-  const hashBits = lowFreq.length;
-  const hash = new Uint8Array(Math.ceil(hashBits / 8));
-  for (let i = 0; i < hashBits; i++) {
-    if (lowFreq[i] > median) {
+  // Each pixel above average = 1 bit
+  const totalBits = size * size;
+  const hash = new Uint8Array(Math.ceil(totalBits / 8));
+  for (let i = 0; i < totalBits; i++) {
+    if (gray[i] > avg) {
       hash[Math.floor(i / 8)] |= (1 << (7 - (i % 8)));
     }
   }
@@ -131,7 +102,7 @@ function hammingDistance(a: Uint8Array, b: Uint8Array): number {
   return dist;
 }
 
-function comparePHashDCT(a: Uint8Array, b: Uint8Array): number {
+function compareSimplePHash(a: Uint8Array, b: Uint8Array): number {
   const totalBits = Math.min(a.length, b.length) * 8;
   if (totalBits === 0) return 0;
   const dist = hammingDistance(a, b);
@@ -314,8 +285,8 @@ export async function preProcessImage(
     gray64,
     croppedGray32,
     croppedGray64,
-    pHashDCT: computePHashDCT(croppedGray32, pHashSize),
-    pHash: computePHashDCT(croppedGray32, pHashSize), // legacy alias
+    pHashDCT: computeSimplePHash(croppedGray32, pHashSize),
+    pHash: computeSimplePHash(croppedGray32, pHashSize), // legacy alias
     histogram: computeHistogram(gray64),
     zoneMap: computeZoneMap(croppedGray64, analysisSize),
     edgeMap: computeEdgeMap(gray64, analysisSize),
@@ -332,18 +303,18 @@ export function compareWithPreProcessed(
   threshold: number = THRESHOLD
 ): FacialValidationResult {
   const histScore = compareHistograms(capturedData.histogram, registeredData.histogram);
-  const pHashScore = comparePHashDCT(capturedData.pHashDCT, registeredData.pHashDCT);
+  const pHashScore = compareSimplePHash(capturedData.pHashDCT, registeredData.pHashDCT);
   const zoneScore = compareZoneMaps(capturedData.zoneMap, registeredData.zoneMap);
   const edgeScore = compareEdgeMaps(capturedData.edgeMap, registeredData.edgeMap, analysisSize);
   const propScore = (capturedData.proportionScore + registeredData.proportionScore) / 2;
   const gradScore = compareGradientProfiles(capturedData.gradientProfile, registeredData.gradientProfile);
 
   const finalScore =
-    histScore * 0.05 +
-    pHashScore * 0.35 +
+    histScore * 0.10 +
+    pHashScore * 0.40 +
     zoneScore * 0.15 +
-    edgeScore * 0.15 +
-    propScore * 0.05 +
+    edgeScore * 0.10 +
+    propScore * 0.00 +
     gradScore * 0.25;
 
   const approved = finalScore >= threshold;
@@ -375,7 +346,7 @@ export async function compareImagesLocally(
 
     console.log('[FacialLocal] Scores:', {
       hist: compareHistograms(capturedData.histogram, registeredData.histogram).toFixed(3),
-      pHashDCT: comparePHashDCT(capturedData.pHashDCT, registeredData.pHashDCT).toFixed(3),
+      pHashSimple: compareSimplePHash(capturedData.pHashDCT, registeredData.pHashDCT).toFixed(3),
       zone: compareZoneMaps(capturedData.zoneMap, registeredData.zoneMap).toFixed(3),
       edge: compareEdgeMaps(capturedData.edgeMap, registeredData.edgeMap, ANALYSIS_SIZE).toFixed(3),
       prop: ((capturedData.proportionScore + registeredData.proportionScore) / 2).toFixed(3),
