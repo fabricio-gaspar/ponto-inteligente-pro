@@ -1,61 +1,58 @@
 
 
-## Filtro Inteligente de Funcionarios na Biometria Facial
+## Auto-Crop Facial na Foto de Cadastro do Funcionario
 
-### Ideia
+### Por que melhora a validacao
 
-Em vez de comparar a foto capturada com **todos** os funcionarios com biometria habilitada, o sistema vai filtrar por **dispositivo (local)**, **departamento** e **sexo**, reduzindo drasticamente o numero de comparacoes necessarias.
+Hoje a captura no quiosque ja recorta os 60% centrais do frame (zoom facial). Porem a foto de referencia (cadastro) pode ser uma foto de corpo inteiro, com fundo, roupas, etc. Isso cria uma assimetria: o algoritmo compara uma imagem "zoomed" com uma imagem "full body", prejudicando o score.
 
-### Como funciona
+Ao aplicar o mesmo recorte facial na foto de cadastro, ambos os lados da comparacao ficam normalizados, melhorando significativamente a taxa de acerto.
 
-O quiosque (tablet) ja gera um `device_id` unico. A ideia e:
+### O que muda
 
-1. **Associar departamentos ao dispositivo** -- na configuracao REP-P, o admin define quais departamentos estao vinculados a cada dispositivo/local (ex: "Tablet Recepcao" = departamentos "Administrativo" e "Financeiro")
-2. **Filtrar por sexo** -- o campo `sexo` ja existe no banco de dados (`employees.sexo`). Precisa ser adicionado ao tipo TypeScript `Employee`
-3. **Filtrar por historico do dispositivo** -- usar os registros anteriores de batidas (`punches.device_id`) para priorizar funcionarios que ja usaram aquele terminal
+Quando o usuario faz upload de uma foto no cadastro do funcionario, o sistema automaticamente:
+1. Carrega a imagem em um Canvas
+2. Recorta a regiao central (60% largura x 70% altura, offset para cima) -- mesma logica do quiosque
+3. Redimensiona para um tamanho padrao (ex: 480x480)
+4. Salva a versao recortada como `foto_base64`
 
-### Mudancas
+O usuario ve a foto ja recortada no preview, focada no rosto.
 
-**1. Tipo Employee (`src/types/index.ts`)**
-- Adicionar campo `sexo?: string` ao interface Employee
+### Detalhes Tecnicos
 
-**2. Configuracao REP-P (`src/pages/config/RepConfig.tsx`)**
-- Adicionar secao "Filtros por Dispositivo" com:
-  - Toggle "Filtrar por departamento do dispositivo" (on/off)
-  - Lista de departamentos vinculados ao dispositivo atual
-  - Toggle "Filtrar por sexo" (on/off) -- quando ativado, o admin seleciona qual sexo e esperado naquele terminal (ex: vestiario masculino)
-  - Toggle "Priorizar historico do dispositivo" (on/off)
-- Salvar no `rep_config` como `deviceFilters: { enabled, departamentos: string[], sexo: string | null, usarHistorico: boolean }`
+**Arquivo: `src/pages/cadastros/FuncionarioForm.tsx`**
 
-**3. Filtro na busca de funcionarios (`src/components/kiosk/KioskMode.tsx`)**
-- Modificar `fetchFacialEmployees()` para aceitar filtros opcionais
-- Carregar configuracao de filtros do `rep_config` no `loadFacialConfig()`
-- Aplicar filtros na query do Supabase:
-  - `.in('departamento', departamentosFiltrados)` se departamentos configurados
-  - `.eq('sexo', sexoFiltrado)` se sexo configurado
-- Fallback: se nenhum match for encontrado com filtros, tentar novamente sem filtros (seguranca)
+- Modificar `handlePhotoUpload` para, apos carregar o arquivo:
+  1. Criar um `Image` element com o resultado do FileReader
+  2. No `onload` da imagem, usar um Canvas para aplicar o recorte facial central (mesmos parametros do `captureFrame`: 60% largura, 70% altura, 15% offset do topo)
+  3. Exportar o Canvas como `dataURL` JPEG com qualidade 0.85
+  4. Salvar essa versao processada no `formData.foto_base64`
 
-**4. Busca de funcionarios (`src/services/databaseService.ts` ou direto no KioskMode)**
-- A query de `fetchFacialEmployees` ja seleciona `*`, entao o campo `sexo` ja vem do banco
-- Adicionar os filtros `.in()` e `.eq()` condicionalmente
-
-### Fluxo de Filtragem
+**Funcao de crop (inline ou utilitaria):**
 
 ```text
-Todos os funcionarios com biometria (ex: 50)
-          |
-    Filtro por departamento (ex: 15 restam)
-          |
-    Filtro por sexo (ex: 8 restam)
-          |
-    Comparacao facial (8 em vez de 50 = 6x mais rapido)
-          |
-    Se nenhum match --> tenta sem filtros (fallback seguro)
+function cropFacialRegion(img, maxSize = 480):
+  cropW = img.width * 0.6
+  cropH = img.height * 0.7
+  sx = (img.width - cropW) / 2
+  sy = img.height * 0.15
+  canvas.width = maxSize
+  canvas.height = maxSize
+  ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, maxSize, maxSize)
+  return canvas.toDataURL('image/jpeg', 0.85)
 ```
+
+### Impacto na UI
+
+- A area de preview da foto (130x160px) continua igual visualmente
+- A foto exibida ja aparece "zoomed" no rosto
+- Nenhum campo novo ou botao adicional necessario
+- O processo e transparente para o usuario
 
 ### Resultado Esperado
 
-- Se a empresa tem 50 funcionarios com biometria, mas o terminal do vestiario masculino do departamento "Producao" so precisa comparar com ~8 pessoas
-- Tempo de identificacao cai proporcionalmente (6x mais rapido neste exemplo)
-- Fallback sem filtros garante que ninguem fica sem registrar ponto
+- Foto de referencia e foto capturada ambas focadas no rosto
+- Eliminacao de ruido (fundo, roupas, corpo) na foto de cadastro
+- Melhora direta no score de comparacao do algoritmo (pHash, zonal, edge)
+- Consistencia entre os dois lados da comparacao biometrica
 
