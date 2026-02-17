@@ -103,19 +103,21 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
     )}>
       {/* Logo */}
       <div className="flex items-center h-14 px-4 border-b border-sidebar-border">
-        <Link to="/" className="flex items-center gap-3">
+        <Link to="/" className="flex items-center gap-3 min-w-0">
           {config.logo ? (
-            <img src={config.logo} alt="Logo" className="w-8 h-8 rounded object-contain" />
+            <img src={config.logo} alt="Logo" className="h-9 w-auto max-w-[140px] rounded object-contain" />
           ) : (
-            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-              <Clock className="w-5 h-5 text-primary-foreground" />
-            </div>
-          )}
-          {!collapsed && (
-            <div className="flex flex-col">
-              <span className="font-semibold text-foreground text-[13px]">{config.systemTitle}</span>
-              <span className="text-[9px] text-muted-foreground uppercase tracking-wider">REP-P Digital</span>
-            </div>
+            <>
+              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center flex-shrink-0">
+                <Clock className="w-5 h-5 text-primary-foreground" />
+              </div>
+              {!collapsed && (
+                <div className="flex flex-col min-w-0">
+                  <span className="font-semibold text-foreground text-[13px] truncate">{config.systemTitle}</span>
+                  <span className="text-[9px] text-muted-foreground uppercase tracking-wider">REP-P Digital</span>
+                </div>
+              )}
+            </>
           )}
         </Link>
       </div>
