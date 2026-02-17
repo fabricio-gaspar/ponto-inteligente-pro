@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { Employee, KioskState, Punch } from '@/types';
 import { supabase } from '@/integrations/supabase/client';
-import { captureFrame, requestCameraPermission } from '@/services/geminiService';
+import { captureFrame, requestCameraPermission, compareFacesWithAI } from '@/services/geminiService';
 import { compareImagesLocally } from '@/services/localFacialCompare';
 import { getSyncStatus, savePunch as saveOfflinePunch, cacheEmployee, getCachedFacialEmployees, getTodayPunches as getOfflineTodayPunches, getEmployeeByMatricula as getOfflineEmployeeByMatricula } from '@/services/offlineStorage';
 import { generatePunchHash } from '@/services/calculationEngine';
@@ -128,7 +128,6 @@ async function identifyByFace(
     current++;
     onProgress?.(current, total);
     try {
-      // Pass a very low threshold (0) so compareImagesLocally always returns a score
       const result = await compareImagesLocally(imageBase64, emp.foto_base64, 0);
       if (result.match_score !== undefined) {
         allScores.push({ employee: emp, score: result.match_score });
@@ -155,13 +154,47 @@ async function identifyByFace(
     return null;
   }
 
-  // Check 2: margin between 1st and 2nd must be >= minMargin (if there are multiple candidates)
-  if (allScores.length > 1 && margin < facialConfigMinMargin) {
-    console.warn(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${facialConfigMinMargin}). Rejeitando match ambíguo entre ${best.employee.nome} e ${allScores[1].employee.nome}.`);
+  // Check 2: margin OK → accept immediately (fast path)
+  if (allScores.length <= 1 || margin >= facialConfigMinMargin) {
+    return { employee: best.employee, score: best.score };
+  }
+
+  // Check 3: margin insufficient → AI fallback for top candidates (only if online)
+  if (!navigator.onLine) {
+    console.warn(`[IdentifyByFace] Margem insuficiente e offline. Rejeitando.`);
     return null;
   }
 
-  return { employee: best.employee, score: best.score };
+  console.log(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${facialConfigMinMargin}). Usando IA para desempatar...`);
+
+  // Take top 3 candidates for AI verification
+  const topCandidates = allScores.slice(0, Math.min(3, allScores.length)).filter(c => c.employee.foto_base64);
+
+  let bestAI: { employee: Employee; score: number } | null = null;
+
+  for (const candidate of topCandidates) {
+    try {
+      console.log(`[IdentifyByFace][AI] Verificando ${candidate.employee.nome}...`);
+      const aiResult = await compareFacesWithAI(imageBase64, candidate.employee.foto_base64!);
+      console.log(`[IdentifyByFace][AI] ${candidate.employee.nome}: success=${aiResult.success}, confidence=${aiResult.confidence}, match_score=${aiResult.match_score}`);
+
+      if (aiResult.success && aiResult.match_score !== undefined) {
+        if (!bestAI || aiResult.match_score > bestAI.score) {
+          bestAI = { employee: candidate.employee, score: aiResult.match_score };
+        }
+      }
+    } catch (err) {
+      console.error(`[IdentifyByFace][AI] Error verifying ${candidate.employee.nome}:`, err);
+    }
+  }
+
+  if (bestAI) {
+    console.log(`[IdentifyByFace][AI] Confirmado: ${bestAI.employee.nome} (score IA: ${bestAI.score.toFixed(3)})`);
+    return bestAI;
+  }
+
+  console.warn(`[IdentifyByFace][AI] Nenhum candidato confirmado pela IA. Rejeitando.`);
+  return null;
 }
 
 async function fetchEmployeeByMatricula(matricula: string): Promise<Employee | null> {

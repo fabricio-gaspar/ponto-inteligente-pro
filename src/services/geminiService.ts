@@ -117,3 +117,44 @@ export const generateAuditNarrative = async (
   
   return `O funcionário ${employeeName} apresenta ${anomalies.length} ponto(s) de atenção no período analisado: ${anomalies.join('; ')}. Recomenda-se verificação manual.`;
 };
+
+/**
+ * Compara rosto capturado com imagem registrada usando Edge Function (IA)
+ * Usado como fallback quando a comparação local é ambígua.
+ */
+export const compareFacesWithAI = async (
+  capturedImageBase64: string,
+  registeredImageBase64: string
+): Promise<FacialValidationResult> => {
+  try {
+    const { supabase } = await import('@/integrations/supabase/client');
+    const { data, error } = await supabase.functions.invoke('facial-compare', {
+      body: {
+        captured_image: capturedImageBase64,
+        registered_image: registeredImageBase64,
+        mode: 'compare',
+      },
+    });
+
+    if (error) throw error;
+
+    return {
+      success: data.success ?? false,
+      confidence: data.confidence ?? 0,
+      message: data.message ?? 'Erro na comparação via IA',
+      liveness_check: data.liveness_check ?? false,
+      face_detected: data.face_detected ?? false,
+      match_score: data.match_score ?? data.confidence ?? 0,
+    };
+  } catch (err) {
+    console.error('[compareFacesWithAI] Error:', err);
+    return {
+      success: false,
+      confidence: 0,
+      message: 'Falha na verificação por IA. Tente novamente.',
+      liveness_check: false,
+      face_detected: false,
+      match_score: 0,
+    };
+  }
+};
