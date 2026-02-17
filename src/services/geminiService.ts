@@ -89,24 +89,36 @@ export const requestCameraPermission = async (): Promise<MediaStream | null> => 
 /**
  * Captura frame do vídeo como base64
  */
-export const captureFrame = (video: HTMLVideoElement, maxResolution?: number): string => {
+export const captureFrame = (video: HTMLVideoElement, maxResolution?: number, facialCrop?: boolean): string => {
   if (!video.videoWidth || !video.videoHeight) return '';
   
   const canvas = document.createElement('canvas');
   
-  if (maxResolution && (video.videoWidth > maxResolution || video.videoHeight > maxResolution)) {
-    const scale = maxResolution / Math.max(video.videoWidth, video.videoHeight);
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-  } else {
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+  // Determine output size
+  let outW = video.videoWidth;
+  let outH = video.videoHeight;
+  if (maxResolution && (outW > maxResolution || outH > maxResolution)) {
+    const scale = maxResolution / Math.max(outW, outH);
+    outW = Math.round(outW * scale);
+    outH = Math.round(outH * scale);
   }
+  canvas.width = outW;
+  canvas.height = outH;
   
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
   
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  if (facialCrop) {
+    // Crop central 60% width x 70% height, offset slightly upward (30% from top)
+    const cropW = video.videoWidth * 0.6;
+    const cropH = video.videoHeight * 0.7;
+    const sx = (video.videoWidth - cropW) / 2;
+    const sy = video.videoHeight * 0.15; // 15% from top (centers face better)
+    ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+  } else {
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  }
+  
   return canvas.toDataURL('image/jpeg', 0.8);
 };
 
