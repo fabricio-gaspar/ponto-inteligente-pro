@@ -100,7 +100,7 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
 }
 
 let facialConfigThreshold = 0.68;
-let facialConfigMinMargin = 0.05;
+let facialConfigMinMargin = 0.08;
 let performanceConfig = {
   biometryCaptureResolution: 480,
   biometryComparisonSize: 32,
