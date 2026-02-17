@@ -7,7 +7,7 @@ import { LayoutDashboard } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { MonitorSmartphone, Users, Clock, Calendar, BarChart3, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
-import { getEmployees, getPunches } from '@/services/databaseService';
+import { getEmployeesLight, getTodayPunches } from '@/services/databaseService';
 import { Employee, Punch } from '@/types';
 import { getSyncStatus } from '@/services/offlineStorage';
 import {
@@ -26,8 +26,8 @@ const Dashboard = () => {
 
   useEffect(() => {
     const load = async () => {
-      const [emps, pnch] = await Promise.all([getEmployees(), getPunches()]);
-      setEmployees(emps);
+      const [emps, pnch] = await Promise.all([getEmployeesLight(), getTodayPunches()]);
+      setEmployees(emps as any);
       setPunches(pnch);
       try {
         const status = await getSyncStatus();
@@ -39,8 +39,8 @@ const Dashboard = () => {
     load();
   }, []);
 
-  const today = new Date().toISOString().split('T')[0];
-  const todayPunches = punches.filter((p) => p.timestamp.startsWith(today));
+  // punches já vem filtradas por hoje via getTodayPunches()
+  const todayPunches = punches;
 
   // Alertas reais serão gerados a partir das batidas e justificativas
   const alertas: { id: string; tipo: 'ATRASO' | 'FALTA' | 'HORA_EXTRA' | 'PENDENCIA'; funcionario: string; descricao: string; data: string }[] = [];

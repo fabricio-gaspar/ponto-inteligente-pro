@@ -31,7 +31,6 @@ interface EmployeeRow {
   departamento: string | null;
   facial_enabled: boolean;
   ativo: boolean;
-  foto_base64: string | null;
 }
 
 export default function Funcionarios() {
@@ -48,7 +47,7 @@ export default function Funcionarios() {
 
   const loadData = async () => {
     const [empRes, compRes] = await Promise.all([
-      supabase.from('employees').select('id, nome, cpf, matricula, empresa_id, departamento, facial_enabled, ativo, foto_base64').order('nome'),
+      supabase.from('employees').select('id, nome, cpf, matricula, empresa_id, departamento, facial_enabled, ativo').order('nome'),
       supabase.from('companies').select('id, nome').order('nome'),
     ]);
     setEmployees(empRes.data || []);
@@ -171,7 +170,6 @@ export default function Funcionarios() {
                       <TableCell>
                         <div className="flex items-center gap-3">
                           <Avatar className="w-8 h-8">
-                            <AvatarImage src={emp.foto_base64} />
                             <AvatarFallback className="text-xs">
                               {getInitials(emp.nome)}
                             </AvatarFallback>
