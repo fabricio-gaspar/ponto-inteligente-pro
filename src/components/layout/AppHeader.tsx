@@ -51,21 +51,22 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
 
   return (
     <header className="h-12 bg-card border-b border-border flex items-center justify-between px-4 sticky top-0 z-40">
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
         {showMenuButton && (
           <Button variant="ghost" size="icon" onClick={onMenuToggle} className="lg:hidden">
             <Menu className="h-5 w-5" />
           </Button>
         )}
+        {config.logo && (
+          <img src={config.logo} alt="Logo" className="h-9 w-9 rounded object-contain" />
+        )}
         <div className="hidden sm:flex flex-col">
-          <span className="text-xs text-muted-foreground capitalize">{formatDate(currentTime)}</span>
+          <span className="text-sm font-semibold text-foreground leading-tight">{config.systemTitle}</span>
+          <span className="text-[10px] text-muted-foreground uppercase tracking-wider">REP-P Digital</span>
         </div>
       </div>
 
       <div className="flex items-center gap-2">
-        {config.logo && (
-          <img src={config.logo} alt="Logo" className="h-7 w-7 rounded object-contain" />
-        )}
         <div className="font-mono text-xl font-semibold text-primary tracking-wider">
           {formatTime(currentTime)}
         </div>
