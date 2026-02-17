@@ -206,6 +206,71 @@ const PHASH_SIZE = 32;
 const ANALYSIS_SIZE = 64;
 const THRESHOLD = 0.68;
 
+// ─── Pre-processing for cached comparison ──────────────────────────────
+
+export interface PreProcessedData {
+  gray32: Uint8ClampedArray;
+  gray64: Uint8ClampedArray;
+  pHash: Uint8Array;
+  histogram: Float64Array;
+  zoneMap: Float64Array;
+  edgeMap: Uint8ClampedArray;
+  proportionScore: number;
+}
+
+export async function preProcessImage(
+  base64: string,
+  pHashSize: number = PHASH_SIZE,
+  analysisSize: number = ANALYSIS_SIZE
+): Promise<PreProcessedData> {
+  const img = await loadImage(base64);
+  const gray32 = imageToGrayscale(img, pHashSize);
+  const gray64 = imageToGrayscale(img, analysisSize);
+  return {
+    gray32,
+    gray64,
+    pHash: computePHash(gray32, pHashSize),
+    histogram: computeHistogram(gray64),
+    zoneMap: computeZoneMap(gray64, analysisSize),
+    edgeMap: computeEdgeMap(gray64, analysisSize),
+    proportionScore: computeProportionScore(gray64, analysisSize),
+  };
+}
+
+export function compareWithPreProcessed(
+  capturedData: PreProcessedData,
+  registeredData: PreProcessedData,
+  pHashSize: number = PHASH_SIZE,
+  analysisSize: number = ANALYSIS_SIZE,
+  threshold: number = THRESHOLD
+): FacialValidationResult {
+  const histScore = compareHistograms(capturedData.histogram, registeredData.histogram);
+  const pHashScore = comparePHash(capturedData.pHash, registeredData.pHash, pHashSize * pHashSize);
+  const zoneScore = compareZoneMaps(capturedData.zoneMap, registeredData.zoneMap);
+  const edgeScore = compareEdgeMaps(capturedData.edgeMap, registeredData.edgeMap, analysisSize);
+  const propScore = (capturedData.proportionScore + registeredData.proportionScore) / 2;
+
+  const finalScore =
+    histScore * 0.10 +
+    pHashScore * 0.45 +
+    zoneScore * 0.20 +
+    edgeScore * 0.15 +
+    propScore * 0.10;
+
+  const approved = finalScore >= threshold;
+
+  return {
+    success: approved,
+    confidence: finalScore,
+    message: approved
+      ? `Identidade confirmada (score: ${(finalScore * 100).toFixed(0)}%)`
+      : `Identidade não confirmada (score: ${(finalScore * 100).toFixed(0)}%). Tente novamente com melhor iluminação.`,
+    liveness_check: capturedData.proportionScore > 0.5,
+    face_detected: capturedData.proportionScore > 0.3,
+    match_score: finalScore,
+  };
+}
+
 export async function compareImagesLocally(
   capturedBase64: string,
   registeredBase64: string,
@@ -217,7 +282,6 @@ export async function compareImagesLocally(
       loadImage(registeredBase64),
     ]);
 
-    // Gera grayscale em dois tamanhos
     const [grayCap32, grayReg32] = [
       imageToGrayscale(imgCaptured, PHASH_SIZE),
       imageToGrayscale(imgRegistered, PHASH_SIZE),
@@ -227,36 +291,26 @@ export async function compareImagesLocally(
       imageToGrayscale(imgRegistered, ANALYSIS_SIZE),
     ];
 
-    // 1. Histograma
     const histScore = compareHistograms(
       computeHistogram(grayCap64),
       computeHistogram(grayReg64)
     );
-
-    // 2. pHash
     const pHashScore = comparePHash(
       computePHash(grayCap32, PHASH_SIZE),
       computePHash(grayReg32, PHASH_SIZE),
       PHASH_SIZE * PHASH_SIZE
     );
-
-    // 3. Zone Map
     const zoneScore = compareZoneMaps(
       computeZoneMap(grayCap64, ANALYSIS_SIZE),
       computeZoneMap(grayReg64, ANALYSIS_SIZE)
     );
-
-    // 4. Edge Detection
     const edgeScore = compareEdgeMaps(
       computeEdgeMap(grayCap64, ANALYSIS_SIZE),
       computeEdgeMap(grayReg64, ANALYSIS_SIZE),
       ANALYSIS_SIZE
     );
-
-    // 5. Proporções
     const propScore = compareProportions(grayCap64, grayReg64, ANALYSIS_SIZE);
 
-    // Score ponderado
     const finalScore =
       histScore * 0.10 +
       pHashScore * 0.45 +

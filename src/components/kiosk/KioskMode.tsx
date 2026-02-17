@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { Employee, KioskState, Punch } from '@/types';
 import { supabase } from '@/integrations/supabase/client';
 import { captureFrame, requestCameraPermission, compareFacesWithAI } from '@/services/geminiService';
-import { compareImagesLocally, analyzeImageQuality } from '@/services/localFacialCompare';
+import { compareImagesLocally, analyzeImageQuality, preProcessImage, compareWithPreProcessed, type PreProcessedData } from '@/services/localFacialCompare';
 import { getSyncStatus, savePunch as saveOfflinePunch, cacheEmployee, getCachedFacialEmployees, getTodayPunches as getOfflineTodayPunches, getEmployeeByMatricula as getOfflineEmployeeByMatricula } from '@/services/offlineStorage';
 import { generatePunchHash } from '@/services/calculationEngine';
 import { startSyncLoop, stopSyncLoop, cacheAllEmployees } from '@/services/syncService';
@@ -46,11 +46,15 @@ const BEEP_ERROR = () => {
 // Cache of employees with facial enabled
 let facialEmployeesCache: Employee[] | null = null;
 let facialCacheTimestamp = 0;
-const CACHE_TTL = 60000;
+let configuredCacheTTL = 60000;
+
+// Pre-processed photo cache for fast comparison
+let preProcessedCache: Map<string, PreProcessedData> = new Map();
+let preProcessedTimestamp = 0;
 
 async function fetchFacialEmployees(): Promise<Employee[]> {
   const now = Date.now();
-  if (facialEmployeesCache && (now - facialCacheTimestamp) < CACHE_TTL) {
+  if (facialEmployeesCache && (now - facialCacheTimestamp) < configuredCacheTTL) {
     return facialEmployeesCache;
   }
 
@@ -97,6 +101,12 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
 
 let facialConfigThreshold = 0.68;
 let facialConfigMinMargin = 0.05;
+let performanceConfig = {
+  biometryCaptureResolution: 480,
+  biometryComparisonSize: 32,
+  biometryPreloadPhotos: true,
+  biometryCacheTTL: 300,
+};
 let biometryConfig = {
   biometryMinQuality: 0.70,
   biometryBlurDetection: true,
@@ -126,11 +136,42 @@ async function loadFacialConfig() {
       if (typeof cfg.biometryFramingCheck === 'boolean') biometryConfig.biometryFramingCheck = cfg.biometryFramingCheck;
       if (typeof cfg.biometryFramingMinPercent === 'number') biometryConfig.biometryFramingMinPercent = cfg.biometryFramingMinPercent;
       if (typeof cfg.biometrySaveScores === 'boolean') biometryConfig.biometrySaveScores = cfg.biometrySaveScores;
-      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, minMargin=${facialConfigMinMargin}, biometry=`, biometryConfig);
+      // Performance config
+      if (typeof cfg.biometryCaptureResolution === 'number') performanceConfig.biometryCaptureResolution = cfg.biometryCaptureResolution;
+      if (typeof cfg.biometryComparisonSize === 'number') performanceConfig.biometryComparisonSize = cfg.biometryComparisonSize;
+      if (typeof cfg.biometryPreloadPhotos === 'boolean') performanceConfig.biometryPreloadPhotos = cfg.biometryPreloadPhotos;
+      if (typeof cfg.biometryCacheTTL === 'number') performanceConfig.biometryCacheTTL = cfg.biometryCacheTTL;
+      // Update cache TTL
+      configuredCacheTTL = performanceConfig.biometryCacheTTL * 1000;
+      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, minMargin=${facialConfigMinMargin}, biometry=`, biometryConfig, 'performance=', performanceConfig);
     }
   } catch (err) {
     console.warn('[FacialConfig] Failed to load, using defaults:', err);
   }
+}
+
+async function preloadAndProcessPhotos() {
+  const employees = await fetchFacialEmployees();
+  const now = Date.now();
+  if (preProcessedCache.size > 0 && (now - preProcessedTimestamp) < configuredCacheTTL) {
+    console.log(`[Preload] Using cached pre-processed data for ${preProcessedCache.size} employees`);
+    return;
+  }
+  const pSize = performanceConfig.biometryComparisonSize;
+  const aSize = Math.max(pSize * 2, 64);
+  let count = 0;
+  for (const emp of employees) {
+    if (!emp.foto_base64 || preProcessedCache.has(emp.id)) continue;
+    try {
+      const data = await preProcessImage(emp.foto_base64, pSize, aSize);
+      preProcessedCache.set(emp.id, data);
+      count++;
+    } catch (err) {
+      console.warn(`[Preload] Failed to process ${emp.nome}:`, err);
+    }
+  }
+  preProcessedTimestamp = now;
+  console.log(`[Preload] Pre-processed ${count} new photos, total cached: ${preProcessedCache.size}`);
 }
 
 async function identifyByFace(
@@ -140,7 +181,17 @@ async function identifyByFace(
   const employees = await fetchFacialEmployees();
   if (employees.length === 0) return null;
 
-  // Collect ALL scores from all employees, regardless of threshold
+  const pSize = performanceConfig.biometryComparisonSize;
+  const aSize = Math.max(pSize * 2, 64);
+
+  // Pre-process captured image once
+  let capturedData: PreProcessedData | null = null;
+  try {
+    capturedData = await preProcessImage(imageBase64, pSize, aSize);
+  } catch (err) {
+    console.error('[IdentifyByFace] Failed to pre-process captured image:', err);
+  }
+
   const allScores: { employee: Employee; score: number }[] = [];
   const total = employees.filter(e => e.foto_base64).length;
   let current = 0;
@@ -150,10 +201,19 @@ async function identifyByFace(
     current++;
     onProgress?.(current, total);
     try {
-      const result = await compareImagesLocally(imageBase64, emp.foto_base64, 0);
-      if (result.match_score !== undefined) {
-        allScores.push({ employee: emp, score: result.match_score });
-        console.log(`[IdentifyByFace] ${emp.nome} (${emp.matricula}): score=${result.match_score.toFixed(3)}`);
+      // Use pre-processed data if available
+      const cachedData = preProcessedCache.get(emp.id);
+      if (capturedData && cachedData) {
+        const result = compareWithPreProcessed(capturedData, cachedData, pSize, aSize, 0);
+        if (result.match_score !== undefined) {
+          allScores.push({ employee: emp, score: result.match_score });
+        }
+      } else {
+        // Fallback to full comparison
+        const result = await compareImagesLocally(imageBase64, emp.foto_base64, 0);
+        if (result.match_score !== undefined) {
+          allScores.push({ employee: emp, score: result.match_score });
+        }
       }
     } catch (err) {
       console.error(`[IdentifyByFace] Error comparing with ${emp.nome}:`, err);
@@ -344,11 +404,15 @@ export function KioskMode() {
     return () => clearInterval(timer);
   }, []);
 
-  // Sync loop + cache employees on mount
+  // Sync loop + cache employees on mount + preload photos
   useEffect(() => {
     cacheAllEmployees();
     fetchFacialEmployees();
-    loadFacialConfig();
+    loadFacialConfig().then(() => {
+      if (performanceConfig.biometryPreloadPhotos) {
+        preloadAndProcessPhotos();
+      }
+    });
     startSyncLoop((count) => { console.log(`Synced ${count} punches`); });
     return () => stopSyncLoop();
   }, []);
@@ -455,7 +519,7 @@ export function KioskMode() {
     if (autoCapTimerRef.current) { clearInterval(autoCapTimerRef.current); autoCapTimerRef.current = null; }
     setAutoCapCountdown(null);
 
-    const imageBase64 = captureFrame(videoRef.current);
+    const imageBase64 = captureFrame(videoRef.current, performanceConfig.biometryCaptureResolution);
     if (!imageBase64) {
       setState({ step: 'ERROR', errorMessage: 'Câmera não está pronta. Tente novamente.' });
       BEEP_ERROR();

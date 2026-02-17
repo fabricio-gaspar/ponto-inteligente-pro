@@ -5,9 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Slider } from '@/components/ui/slider';
-import { Save, ScanFace, Eye, Sun, Frame, ClipboardCheck, ShieldCheck, ShieldAlert, Shield, ShieldOff } from 'lucide-react';
+import { Save, ScanFace, Eye, Sun, Frame, ClipboardCheck, ShieldCheck, ShieldAlert, Shield, ShieldOff, Zap, Loader2 } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -23,9 +24,13 @@ interface BiometryConfig {
   biometryFramingCheck: boolean;
   biometryFramingMinPercent: number;
   biometrySaveScores: boolean;
+  biometryCaptureResolution: number;
+  biometryComparisonSize: number;
+  biometryPreloadPhotos: boolean;
+  biometryCacheTTL: number;
 }
 
-const PRESETS: Record<string, Omit<BiometryConfig, 'biometryBlurDetection' | 'biometryMinLighting' | 'biometryFramingCheck' | 'biometrySaveScores'>> = {
+const PRESETS: Record<string, Omit<BiometryConfig, 'biometryBlurDetection' | 'biometryMinLighting' | 'biometryFramingCheck' | 'biometrySaveScores' | 'biometryCaptureResolution' | 'biometryComparisonSize' | 'biometryPreloadPhotos' | 'biometryCacheTTL'>> = {
   baixo: { biometryQualityLevel: 'baixo', biometryMinQuality: 0.60, biometryBlurThreshold: 300, biometryLightingMin: 30, biometryLightingMax: 230, biometryFramingMinPercent: 0.20 },
   medio: { biometryQualityLevel: 'medio', biometryMinQuality: 0.70, biometryBlurThreshold: 500, biometryLightingMin: 40, biometryLightingMax: 220, biometryFramingMinPercent: 0.30 },
   alto: { biometryQualityLevel: 'alto', biometryMinQuality: 0.80, biometryBlurThreshold: 800, biometryLightingMin: 50, biometryLightingMax: 210, biometryFramingMinPercent: 0.40 },
@@ -43,6 +48,10 @@ const defaultConfig: BiometryConfig = {
   biometryFramingCheck: true,
   biometryFramingMinPercent: 0.30,
   biometrySaveScores: true,
+  biometryCaptureResolution: 480,
+  biometryComparisonSize: 32,
+  biometryPreloadPhotos: true,
+  biometryCacheTTL: 300,
 };
 
 const levelMeta: Record<string, { label: string; icon: React.ElementType; color: string; description: string }> = {
@@ -55,6 +64,7 @@ const levelMeta: Record<string, { label: string; icon: React.ElementType; color:
 export default function BiometriaConfig() {
   const [config, setConfig] = useState<BiometryConfig>(defaultConfig);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -74,6 +84,10 @@ export default function BiometriaConfig() {
           ...(rc.biometryFramingCheck !== undefined && { biometryFramingCheck: rc.biometryFramingCheck }),
           ...(rc.biometryFramingMinPercent !== undefined && { biometryFramingMinPercent: rc.biometryFramingMinPercent }),
           ...(rc.biometrySaveScores !== undefined && { biometrySaveScores: rc.biometrySaveScores }),
+          ...(rc.biometryCaptureResolution !== undefined && { biometryCaptureResolution: rc.biometryCaptureResolution }),
+          ...(rc.biometryComparisonSize !== undefined && { biometryComparisonSize: rc.biometryComparisonSize }),
+          ...(rc.biometryPreloadPhotos !== undefined && { biometryPreloadPhotos: rc.biometryPreloadPhotos }),
+          ...(rc.biometryCacheTTL !== undefined && { biometryCacheTTL: rc.biometryCacheTTL }),
         }));
       }
       setLoading(false);
@@ -82,13 +96,24 @@ export default function BiometriaConfig() {
   }, []);
 
   const handleSave = async () => {
-    const { data: company } = await supabase.from('companies').select('id, rep_config').limit(1).maybeSingle();
-    if (company) {
+    setSaving(true);
+    try {
+      const { data: company } = await supabase.from('companies').select('id, rep_config').limit(1).maybeSingle();
+      if (!company) {
+        toast({ title: 'Erro', description: 'Nenhuma empresa encontrada.', variant: 'destructive' });
+        return;
+      }
       const existingConfig = (company.rep_config as any) || {};
       const merged = { ...existingConfig, ...config };
-      await supabase.from('companies').update({ rep_config: merged as any }).eq('id', company.id);
+      const { error } = await supabase.from('companies').update({ rep_config: merged as any }).eq('id', company.id);
+      if (error) throw error;
+      toast({ title: 'Configurações salvas', description: 'As configurações de biometria facial foram salvas com sucesso.' });
+    } catch (err: any) {
+      console.error('[BiometriaConfig] Erro ao salvar:', err);
+      toast({ title: 'Erro ao salvar', description: err?.message || 'Falha ao salvar configurações.', variant: 'destructive' });
+    } finally {
+      setSaving(false);
     }
-    toast({ title: 'Configurações salvas', description: 'As configurações de biometria facial foram salvas com sucesso.' });
   };
 
   const applyPreset = (level: string) => {
@@ -126,7 +151,10 @@ export default function BiometriaConfig() {
             <h1 className="text-2xl font-bold text-foreground">Biometria Facial</h1>
             <p className="text-muted-foreground">Configurações avançadas de qualidade da captura biométrica</p>
           </div>
-          <Button onClick={handleSave}><Save className="w-4 h-4 mr-2" />Salvar</Button>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+            {saving ? 'Salvando...' : 'Salvar'}
+          </Button>
         </div>
 
         <Separator />
@@ -296,6 +324,81 @@ export default function BiometriaConfig() {
                   </p>
                 </div>
               )}
+            </CardContent>
+          </Card>
+
+          {/* Performance */}
+          <Card className="shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Zap className="w-5 h-5" />Performance da Captura</CardTitle>
+              <CardDescription>Otimize a velocidade de leitura e comparação biométrica</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label>Resolução da Captura</Label>
+                    <p className="text-sm text-muted-foreground">Menor = mais rápido, maior = mais preciso</p>
+                  </div>
+                  <Select value={String(config.biometryCaptureResolution)} onValueChange={(v) => update('biometryCaptureResolution', Number(v))}>
+                    <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="320">320p</SelectItem>
+                      <SelectItem value="480">480p</SelectItem>
+                      <SelectItem value="640">640p</SelectItem>
+                      <SelectItem value="720">720p</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label>Tamanho de Processamento</Label>
+                    <p className="text-sm text-muted-foreground">Tamanho interno da comparação (pixels). Menor = mais rápido</p>
+                  </div>
+                  <Select value={String(config.biometryComparisonSize)} onValueChange={(v) => update('biometryComparisonSize', Number(v))}>
+                    <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="16">16×16</SelectItem>
+                      <SelectItem value="32">32×32</SelectItem>
+                      <SelectItem value="64">64×64</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Pré-carregar Fotos</Label>
+                  <p className="text-sm text-muted-foreground">Carregar e processar fotos ao iniciar o quiosque</p>
+                </div>
+                <Switch checked={config.biometryPreloadPhotos} onCheckedChange={(v) => update('biometryPreloadPhotos', v)} />
+              </div>
+
+              <Separator />
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label>Tempo de Cache (segundos)</Label>
+                  <Badge variant="outline" className="font-mono">{config.biometryCacheTTL}s</Badge>
+                </div>
+                <Slider
+                  value={[config.biometryCacheTTL]}
+                  onValueChange={(val) => update('biometryCacheTTL', val[0])}
+                  min={60}
+                  max={600}
+                  step={30}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Quanto tempo as fotos ficam em cache no navegador antes de recarregar do servidor.
+                </p>
+              </div>
             </CardContent>
           </Card>
 
