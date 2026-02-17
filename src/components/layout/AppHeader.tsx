@@ -57,13 +57,14 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
             <Menu className="h-5 w-5" />
           </Button>
         )}
-        {config.logo && (
-          <img src={config.logo} alt="Logo" className="h-9 w-9 rounded object-contain" />
+        {config.logo ? (
+          <img src={config.logo} alt="Logo" className="h-9 w-auto max-w-[140px] rounded object-contain" />
+        ) : (
+          <div className="hidden sm:flex flex-col">
+            <span className="text-sm font-semibold text-foreground leading-tight">{config.systemTitle}</span>
+            <span className="text-[10px] text-muted-foreground uppercase tracking-wider">REP-P Digital</span>
+          </div>
         )}
-        <div className="hidden sm:flex flex-col">
-          <span className="text-sm font-semibold text-foreground leading-tight">{config.systemTitle}</span>
-          <span className="text-[10px] text-muted-foreground uppercase tracking-wider">REP-P Digital</span>
-        </div>
       </div>
 
       <div className="flex items-center gap-2">
