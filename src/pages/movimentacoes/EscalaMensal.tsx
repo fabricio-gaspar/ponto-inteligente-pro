@@ -95,9 +95,7 @@ export default function EscalaMensal() {
         const companySchedules = await getMonthlySchedulesForCompany(selectedCompany);
         setMonthlySchedulesForCompany(companySchedules);
         if (companySchedules.length === 0) {
-          const newSchedule = await getOrCreateMonthlyScheduleForCompany(selectedCompany);
-          setMonthlySchedulesForCompany([newSchedule]);
-          setSelectedScheduleId(newSchedule.id);
+          setSelectedScheduleId(null);
         } else if (!selectedScheduleId || !companySchedules.find(s => s.id === selectedScheduleId)) {
           setSelectedScheduleId(companySchedules[0].id);
         }
