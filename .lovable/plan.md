@@ -1,47 +1,61 @@
 
 
-## Zoom Facial na Captura do Quiosque
+## Filtro Inteligente de Funcionarios na Biometria Facial
 
-### O que muda
+### Ideia
 
-Ao capturar o frame da camera, em vez de enviar a imagem inteira (que inclui fundo, ombros, roupas), o sistema vai recortar automaticamente a regiao central da imagem -- onde o rosto normalmente esta posicionado. Isso melhora a comparacao porque elimina ruido visual.
+Em vez de comparar a foto capturada com **todos** os funcionarios com biometria habilitada, o sistema vai filtrar por **dispositivo (local)**, **departamento** e **sexo**, reduzindo drasticamente o numero de comparacoes necessarias.
 
 ### Como funciona
 
-A funcao `captureFrame` em `src/services/geminiService.ts` sera modificada para aceitar um parametro opcional de "zoom facial". Quando ativado, ela recorta os **60% centrais** do frame da camera antes de redimensionar e exportar.
+O quiosque (tablet) ja gera um `device_id` unico. A ideia e:
 
-### Detalhes Tecnicos
+1. **Associar departamentos ao dispositivo** -- na configuracao REP-P, o admin define quais departamentos estao vinculados a cada dispositivo/local (ex: "Tablet Recepcao" = departamentos "Administrativo" e "Financeiro")
+2. **Filtrar por sexo** -- o campo `sexo` ja existe no banco de dados (`employees.sexo`). Precisa ser adicionado ao tipo TypeScript `Employee`
+3. **Filtrar por historico do dispositivo** -- usar os registros anteriores de batidas (`punches.device_id`) para priorizar funcionarios que ja usaram aquele terminal
 
-**Arquivo:** `src/services/geminiService.ts`
+### Mudancas
 
-- Adicionar parametro opcional `facialCrop?: boolean` na funcao `captureFrame`
-- Quando `facialCrop = true`, calcular a regiao central (60% largura x 70% altura, levemente acima do centro para capturar o rosto)
-- Usar `ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)` para desenhar apenas a regiao recortada
+**1. Tipo Employee (`src/types/index.ts`)**
+- Adicionar campo `sexo?: string` ao interface Employee
 
-**Arquivo:** `src/components/kiosk/KioskMode.tsx`
+**2. Configuracao REP-P (`src/pages/config/RepConfig.tsx`)**
+- Adicionar secao "Filtros por Dispositivo" com:
+  - Toggle "Filtrar por departamento do dispositivo" (on/off)
+  - Lista de departamentos vinculados ao dispositivo atual
+  - Toggle "Filtrar por sexo" (on/off) -- quando ativado, o admin seleciona qual sexo e esperado naquele terminal (ex: vestiario masculino)
+  - Toggle "Priorizar historico do dispositivo" (on/off)
+- Salvar no `rep_config` como `deviceFilters: { enabled, departamentos: string[], sexo: string | null, usarHistorico: boolean }`
 
-- Na chamada de `captureFrame` dentro de `handleCapture`, passar `true` para o novo parametro de crop facial
-- Isso faz com que apenas a regiao do rosto seja enviada para comparacao
+**3. Filtro na busca de funcionarios (`src/components/kiosk/KioskMode.tsx`)**
+- Modificar `fetchFacialEmployees()` para aceitar filtros opcionais
+- Carregar configuracao de filtros do `rep_config` no `loadFacialConfig()`
+- Aplicar filtros na query do Supabase:
+  - `.in('departamento', departamentosFiltrados)` se departamentos configurados
+  - `.eq('sexo', sexoFiltrado)` se sexo configurado
+- Fallback: se nenhum match for encontrado com filtros, tentar novamente sem filtros (seguranca)
 
-### Regiao de Recorte
+**4. Busca de funcionarios (`src/services/databaseService.ts` ou direto no KioskMode)**
+- A query de `fetchFacialEmployees` ja seleciona `*`, entao o campo `sexo` ja vem do banco
+- Adicionar os filtros `.in()` e `.eq()` condicionalmente
+
+### Fluxo de Filtragem
 
 ```text
-+---------------------------+
-|                           |
-|    +---(60%)---+          |
-|    |           |          |
-|    |   ROSTO   | (70%)    |
-|    |           |          |
-|    +-----------+          |
-|                           |
-+---------------------------+
+Todos os funcionarios com biometria (ex: 50)
+          |
+    Filtro por departamento (ex: 15 restam)
+          |
+    Filtro por sexo (ex: 8 restam)
+          |
+    Comparacao facial (8 em vez de 50 = 6x mais rapido)
+          |
+    Se nenhum match --> tenta sem filtros (fallback seguro)
 ```
-
-O recorte e centralizado horizontalmente e levemente deslocado para cima verticalmente (30% do topo em vez de 50%), pois o rosto geralmente fica na metade superior do enquadramento.
 
 ### Resultado Esperado
 
-- Imagem capturada contem principalmente o rosto, sem fundo ou roupas
-- Algoritmo de comparacao recebe imagens mais focadas e relevantes
-- Melhora na taxa de acerto sem alterar o algoritmo em si
+- Se a empresa tem 50 funcionarios com biometria, mas o terminal do vestiario masculino do departamento "Producao" so precisa comparar com ~8 pessoas
+- Tempo de identificacao cai proporcionalmente (6x mais rapido neste exemplo)
+- Fallback sem filtros garante que ninguem fica sem registrar ponto
 
