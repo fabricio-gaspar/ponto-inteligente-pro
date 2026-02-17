@@ -1,8 +1,7 @@
 /**
  * Comparação Facial Local (Client-Side)
  * 
- * Algoritmo de comparação por múltiplas técnicas visuais usando Canvas API.
- * Inclui DCT-pHash, face crop, gradient profile para alta discriminação.
+ * Algoritmo original simples de comparação por múltiplas técnicas visuais usando Canvas API.
  * Sem dependências externas, sem IA, 100% no navegador.
  */
 
@@ -35,23 +34,6 @@ function imageToGrayscale(img: HTMLImageElement, size: number): Uint8ClampedArra
   return gray;
 }
 
-// ─── Face Region Crop (60% central) ────────────────────────────────────
-
-function cropFaceRegion(gray: Uint8ClampedArray, srcSize: number, outSize: number): Uint8ClampedArray {
-  const margin = Math.floor(srcSize * 0.2); // 20% each side = 60% central
-  const cropSize = srcSize - margin * 2;
-  const cropped = new Uint8ClampedArray(outSize * outSize);
-
-  for (let y = 0; y < outSize; y++) {
-    for (let x = 0; x < outSize; x++) {
-      const srcX = margin + Math.floor(x * cropSize / outSize);
-      const srcY = margin + Math.floor(y * cropSize / outSize);
-      cropped[y * outSize + x] = gray[srcY * srcSize + srcX];
-    }
-  }
-  return cropped;
-}
-
 // ─── 1. Histograma de Luminosidade ─────────────────────────────────────
 
 function computeHistogram(gray: Uint8ClampedArray, bins = 64): Float64Array {
@@ -76,12 +58,10 @@ function compareHistograms(a: Float64Array, b: Float64Array): number {
 // ─── 2. Simple Perceptual Hash (média-based, O(n²)) ───────────────────
 
 function computeSimplePHash(gray: Uint8ClampedArray, size: number): Uint8Array {
-  // Compute average pixel value
   let sum = 0;
   for (let i = 0; i < gray.length; i++) sum += gray[i];
   const avg = sum / gray.length;
 
-  // Each pixel above average = 1 bit
   const totalBits = size * size;
   const hash = new Uint8Array(Math.ceil(totalBits / 8));
   for (let i = 0; i < totalBits; i++) {
@@ -109,7 +89,7 @@ function compareSimplePHash(a: Uint8Array, b: Uint8Array): number {
   return 1 - dist / totalBits;
 }
 
-// ─── 3. Zone Map (Grid 4×4 on cropped face) ───────────────────────────
+// ─── 3. Zone Map (Grid 4×4) ───────────────────────────────────────────
 
 function computeZoneMap(gray: Uint8ClampedArray, imgSize: number, gridSize = 4): Float64Array {
   const zones = new Float64Array(gridSize * gridSize);
@@ -206,44 +186,6 @@ function computeProportionScore(gray: Uint8ClampedArray, size: number): number {
   return Math.min(score, 1);
 }
 
-// ─── 6. Gradient Profile (Structural Signature) ───────────────────────
-
-function computeGradientProfile(gray: Uint8ClampedArray, size: number): Float64Array {
-  // Horizontal profile: average gradient per row
-  // Vertical profile: average gradient per column
-  // Total: size*2 values
-  const profile = new Float64Array(size * 2);
-
-  // Horizontal gradients (per row)
-  for (let y = 0; y < size; y++) {
-    let rowGrad = 0;
-    for (let x = 1; x < size; x++) {
-      rowGrad += Math.abs(gray[y * size + x] - gray[y * size + (x - 1)]);
-    }
-    profile[y] = rowGrad / (size - 1) / 255;
-  }
-
-  // Vertical gradients (per column)
-  for (let x = 0; x < size; x++) {
-    let colGrad = 0;
-    for (let y = 1; y < size; y++) {
-      colGrad += Math.abs(gray[y * size + x] - gray[(y - 1) * size + x]);
-    }
-    profile[size + x] = colGrad / (size - 1) / 255;
-  }
-
-  return profile;
-}
-
-function compareGradientProfiles(a: Float64Array, b: Float64Array): number {
-  if (a.length !== b.length || a.length === 0) return 0;
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) {
-    sum += 1 - Math.abs(a[i] - b[i]);
-  }
-  return sum / a.length;
-}
-
 // ─── Comparação Principal ──────────────────────────────────────────────
 
 const PHASH_SIZE = 32;
@@ -255,16 +197,11 @@ const THRESHOLD = 0.68;
 export interface PreProcessedData {
   gray32: Uint8ClampedArray;
   gray64: Uint8ClampedArray;
-  croppedGray32: Uint8ClampedArray;
-  croppedGray64: Uint8ClampedArray;
-  pHashDCT: Uint8Array;
+  pHash: Uint8Array;
   histogram: Float64Array;
   zoneMap: Float64Array;
   edgeMap: Uint8ClampedArray;
   proportionScore: number;
-  gradientProfile: Float64Array;
-  // Legacy fields kept for compatibility
-  pHash: Uint8Array;
 }
 
 export async function preProcessImage(
@@ -276,22 +213,14 @@ export async function preProcessImage(
   const gray32 = imageToGrayscale(img, pHashSize);
   const gray64 = imageToGrayscale(img, analysisSize);
 
-  // Crop face region (60% central)
-  const croppedGray32 = cropFaceRegion(gray32, pHashSize, pHashSize);
-  const croppedGray64 = cropFaceRegion(gray64, analysisSize, analysisSize);
-
   return {
     gray32,
     gray64,
-    croppedGray32,
-    croppedGray64,
-    pHashDCT: computeSimplePHash(croppedGray32, pHashSize),
-    pHash: computeSimplePHash(croppedGray32, pHashSize), // legacy alias
+    pHash: computeSimplePHash(gray32, pHashSize),
     histogram: computeHistogram(gray64),
-    zoneMap: computeZoneMap(croppedGray64, analysisSize),
+    zoneMap: computeZoneMap(gray64, analysisSize),
     edgeMap: computeEdgeMap(gray64, analysisSize),
     proportionScore: computeProportionScore(gray64, analysisSize),
-    gradientProfile: computeGradientProfile(croppedGray64, analysisSize),
   };
 }
 
@@ -303,19 +232,18 @@ export function compareWithPreProcessed(
   threshold: number = THRESHOLD
 ): FacialValidationResult {
   const histScore = compareHistograms(capturedData.histogram, registeredData.histogram);
-  const pHashScore = compareSimplePHash(capturedData.pHashDCT, registeredData.pHashDCT);
+  const pHashScore = compareSimplePHash(capturedData.pHash, registeredData.pHash);
   const zoneScore = compareZoneMaps(capturedData.zoneMap, registeredData.zoneMap);
   const edgeScore = compareEdgeMaps(capturedData.edgeMap, registeredData.edgeMap, analysisSize);
   const propScore = (capturedData.proportionScore + registeredData.proportionScore) / 2;
-  const gradScore = compareGradientProfiles(capturedData.gradientProfile, registeredData.gradientProfile);
 
+  // Pesos originais que funcionavam
   const finalScore =
     histScore * 0.10 +
-    pHashScore * 0.40 +
-    zoneScore * 0.15 +
-    edgeScore * 0.10 +
-    propScore * 0.00 +
-    gradScore * 0.25;
+    pHashScore * 0.45 +
+    zoneScore * 0.20 +
+    edgeScore * 0.15 +
+    propScore * 0.10;
 
   const approved = finalScore >= threshold;
 
@@ -346,11 +274,10 @@ export async function compareImagesLocally(
 
     console.log('[FacialLocal] Scores:', {
       hist: compareHistograms(capturedData.histogram, registeredData.histogram).toFixed(3),
-      pHashSimple: compareSimplePHash(capturedData.pHashDCT, registeredData.pHashDCT).toFixed(3),
+      pHash: compareSimplePHash(capturedData.pHash, registeredData.pHash).toFixed(3),
       zone: compareZoneMaps(capturedData.zoneMap, registeredData.zoneMap).toFixed(3),
       edge: compareEdgeMaps(capturedData.edgeMap, registeredData.edgeMap, ANALYSIS_SIZE).toFixed(3),
       prop: ((capturedData.proportionScore + registeredData.proportionScore) / 2).toFixed(3),
-      gradient: compareGradientProfiles(capturedData.gradientProfile, registeredData.gradientProfile).toFixed(3),
       final: result.match_score?.toFixed(3),
       approved: result.success,
     });
