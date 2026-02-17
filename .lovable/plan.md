@@ -1,39 +1,29 @@
 
 
-## Otimizacao de Performance Geral do Sistema
+## Adicionar Link do Portal do Funcionario no Menu Lateral
 
-Mudancas que aceleram o carregamento sem alterar nenhum comportamento visivel.
+O Portal do Funcionario ja existe no sistema (rota `#/portal`), mas nao tem um link no menu lateral para acessa-lo facilmente. Vou adicionar.
 
-### Alteracoes
+### Alteracao
 
-**1. `src/services/databaseService.ts`** — Criar 2 funcoes novas
+**`src/components/layout/AppSidebar.tsx`**
 
-- `getEmployeesLight()`: busca funcionarios SEM o campo `foto_base64` (reduz ~90% do payload)
-- `getTodayPunches()`: busca apenas batidas do dia atual no banco (em vez de trazer todo o historico e filtrar no navegador)
-- As funcoes originais `getEmployees()` e `getPunches()` continuam existindo para quem precisar
+- Adicionar um novo item no array `menuItems`, logo abaixo de "Quiosque":
+  - Titulo: "Portal Funcionario"
+  - Icone: `UserCircle` (do lucide-react)
+  - Link: `/portal`
+- Como o portal abre em layout proprio (sem o sidebar do admin), o link vai funcionar como navegacao normal — ao clicar, o usuario sera levado a tela de login do portal.
 
-**2. `src/pages/Dashboard.tsx`** — Usar as queries leves
+### Resultado
 
-- Trocar `getEmployees()` por `getEmployeesLight()`
-- Trocar `getPunches()` por `getTodayPunches()`
-- Resultado identico, so mais rapido
+O menu lateral passara a ter:
 
-**3. `src/pages/cadastros/Funcionarios.tsx`** — Remover foto do select
+```text
+Pagina Inicial
+Quiosque
+Portal Funcionario   <-- NOVO
+Cadastros
+  ...
+```
 
-- Remover `foto_base64` do select da listagem (o avatar ja tem fallback com iniciais)
-- Nenhuma mudanca visual
-
-**4. `src/components/ui/badge.tsx`** — Corrigir warning
-
-- Adicionar `React.forwardRef` para eliminar warnings repetidos no console
-- Comportamento identico
-
-### Resumo
-
-| Arquivo | Acao |
-|---------|------|
-| `src/services/databaseService.ts` | Criar `getEmployeesLight()` e `getTodayPunches()` |
-| `src/pages/Dashboard.tsx` | Usar queries otimizadas |
-| `src/pages/cadastros/Funcionarios.tsx` | Remover `foto_base64` do select |
-| `src/components/ui/badge.tsx` | Adicionar `forwardRef` |
-
+Nenhuma outra alteracao necessaria. O portal ja funciona de forma independente.
