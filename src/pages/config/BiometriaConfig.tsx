@@ -1,0 +1,322 @@
+import React, { useState, useEffect } from 'react';
+import { AppLayout } from '@/components/layout';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Slider } from '@/components/ui/slider';
+import { Save, ScanFace, Eye, Sun, Frame, ClipboardCheck, ShieldCheck, ShieldAlert, Shield, ShieldOff } from 'lucide-react';
+import { Separator } from '@/components/ui/separator';
+import { Badge } from '@/components/ui/badge';
+import { supabase } from '@/integrations/supabase/client';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+
+interface BiometryConfig {
+  biometryQualityLevel: 'baixo' | 'medio' | 'alto' | 'rigoroso';
+  biometryMinQuality: number;
+  biometryBlurDetection: boolean;
+  biometryBlurThreshold: number;
+  biometryMinLighting: boolean;
+  biometryLightingMin: number;
+  biometryLightingMax: number;
+  biometryFramingCheck: boolean;
+  biometryFramingMinPercent: number;
+  biometrySaveScores: boolean;
+}
+
+const PRESETS: Record<string, Omit<BiometryConfig, 'biometryBlurDetection' | 'biometryMinLighting' | 'biometryFramingCheck' | 'biometrySaveScores'>> = {
+  baixo: { biometryQualityLevel: 'baixo', biometryMinQuality: 0.60, biometryBlurThreshold: 300, biometryLightingMin: 30, biometryLightingMax: 230, biometryFramingMinPercent: 0.20 },
+  medio: { biometryQualityLevel: 'medio', biometryMinQuality: 0.70, biometryBlurThreshold: 500, biometryLightingMin: 40, biometryLightingMax: 220, biometryFramingMinPercent: 0.30 },
+  alto: { biometryQualityLevel: 'alto', biometryMinQuality: 0.80, biometryBlurThreshold: 800, biometryLightingMin: 50, biometryLightingMax: 210, biometryFramingMinPercent: 0.40 },
+  rigoroso: { biometryQualityLevel: 'rigoroso', biometryMinQuality: 0.90, biometryBlurThreshold: 1200, biometryLightingMin: 60, biometryLightingMax: 200, biometryFramingMinPercent: 0.50 },
+};
+
+const defaultConfig: BiometryConfig = {
+  biometryQualityLevel: 'medio',
+  biometryMinQuality: 0.70,
+  biometryBlurDetection: true,
+  biometryBlurThreshold: 500,
+  biometryMinLighting: true,
+  biometryLightingMin: 40,
+  biometryLightingMax: 220,
+  biometryFramingCheck: true,
+  biometryFramingMinPercent: 0.30,
+  biometrySaveScores: true,
+};
+
+const levelMeta: Record<string, { label: string; icon: React.ElementType; color: string; description: string }> = {
+  baixo: { label: 'Baixo', icon: ShieldOff, color: 'text-yellow-600 bg-yellow-100 border-yellow-300', description: 'Aceita variações maiores — menor segurança' },
+  medio: { label: 'Médio', icon: Shield, color: 'text-blue-600 bg-blue-100 border-blue-300', description: 'Equilibrado — bom para uso geral' },
+  alto: { label: 'Alto', icon: ShieldAlert, color: 'text-orange-600 bg-orange-100 border-orange-300', description: 'Rigoroso — exige boa iluminação e enquadramento' },
+  rigoroso: { label: 'Rigoroso', icon: ShieldCheck, color: 'text-red-600 bg-red-100 border-red-300', description: 'Máxima segurança — pode rejeitar capturas válidas' },
+};
+
+export default function BiometriaConfig() {
+  const [config, setConfig] = useState<BiometryConfig>(defaultConfig);
+  const [loading, setLoading] = useState(true);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    const load = async () => {
+      const { data } = await supabase.from('companies').select('rep_config').limit(1).maybeSingle();
+      if (data?.rep_config) {
+        const rc = data.rep_config as any;
+        setConfig(prev => ({
+          ...prev,
+          ...(rc.biometryQualityLevel !== undefined && { biometryQualityLevel: rc.biometryQualityLevel }),
+          ...(rc.biometryMinQuality !== undefined && { biometryMinQuality: rc.biometryMinQuality }),
+          ...(rc.biometryBlurDetection !== undefined && { biometryBlurDetection: rc.biometryBlurDetection }),
+          ...(rc.biometryBlurThreshold !== undefined && { biometryBlurThreshold: rc.biometryBlurThreshold }),
+          ...(rc.biometryMinLighting !== undefined && { biometryMinLighting: rc.biometryMinLighting }),
+          ...(rc.biometryLightingMin !== undefined && { biometryLightingMin: rc.biometryLightingMin }),
+          ...(rc.biometryLightingMax !== undefined && { biometryLightingMax: rc.biometryLightingMax }),
+          ...(rc.biometryFramingCheck !== undefined && { biometryFramingCheck: rc.biometryFramingCheck }),
+          ...(rc.biometryFramingMinPercent !== undefined && { biometryFramingMinPercent: rc.biometryFramingMinPercent }),
+          ...(rc.biometrySaveScores !== undefined && { biometrySaveScores: rc.biometrySaveScores }),
+        }));
+      }
+      setLoading(false);
+    };
+    load();
+  }, []);
+
+  const handleSave = async () => {
+    const { data: company } = await supabase.from('companies').select('id, rep_config').limit(1).maybeSingle();
+    if (company) {
+      const existingConfig = (company.rep_config as any) || {};
+      const merged = { ...existingConfig, ...config };
+      await supabase.from('companies').update({ rep_config: merged as any }).eq('id', company.id);
+    }
+    toast({ title: 'Configurações salvas', description: 'As configurações de biometria facial foram salvas com sucesso.' });
+  };
+
+  const applyPreset = (level: string) => {
+    const preset = PRESETS[level];
+    if (preset) {
+      setConfig(prev => ({ ...prev, ...preset }));
+    }
+  };
+
+  const update = <K extends keyof BiometryConfig>(key: K, value: BiometryConfig[K]) => {
+    setConfig(prev => {
+      const next = { ...prev, [key]: value };
+      // If manually adjusting quality, determine closest preset level
+      if (key === 'biometryMinQuality') {
+        const q = value as number;
+        if (q >= 0.90) next.biometryQualityLevel = 'rigoroso';
+        else if (q >= 0.80) next.biometryQualityLevel = 'alto';
+        else if (q >= 0.70) next.biometryQualityLevel = 'medio';
+        else next.biometryQualityLevel = 'baixo';
+      }
+      return next;
+    });
+  };
+
+  const meta = levelMeta[config.biometryQualityLevel];
+  const LevelIcon = meta.icon;
+
+  if (loading) return <AppLayout><div className="flex items-center justify-center h-64 text-muted-foreground">Carregando...</div></AppLayout>;
+
+  return (
+    <AppLayout>
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Biometria Facial</h1>
+            <p className="text-muted-foreground">Configurações avançadas de qualidade da captura biométrica</p>
+          </div>
+          <Button onClick={handleSave}><Save className="w-4 h-4 mr-2" />Salvar</Button>
+        </div>
+
+        <Separator />
+
+        {/* Current Level Indicator */}
+        <div className={cn("flex items-center gap-3 p-4 rounded-lg border", meta.color)}>
+          <LevelIcon className="w-6 h-6" />
+          <div>
+            <p className="font-semibold">Nível atual: {meta.label}</p>
+            <p className="text-sm opacity-80">{meta.description}</p>
+          </div>
+        </div>
+
+        <div className="grid gap-6">
+          {/* Quality Level */}
+          <Card className="shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><ScanFace className="w-5 h-5" />Nível de Qualidade</CardTitle>
+              <CardDescription>Selecione um nível pré-definido ou ajuste manualmente o score mínimo</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {Object.entries(levelMeta).map(([key, m]) => {
+                  const Icon = m.icon;
+                  return (
+                    <button
+                      key={key}
+                      onClick={() => applyPreset(key)}
+                      className={cn(
+                        "flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all hover:scale-[1.02]",
+                        config.biometryQualityLevel === key
+                          ? "border-primary bg-primary/5 shadow-sm"
+                          : "border-border hover:border-primary/40"
+                      )}
+                    >
+                      <Icon className={cn("w-6 h-6", config.biometryQualityLevel === key ? "text-primary" : "text-muted-foreground")} />
+                      <span className={cn("text-sm font-medium", config.biometryQualityLevel === key ? "text-primary" : "text-foreground")}>{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <Separator />
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label>Score Mínimo de Qualidade</Label>
+                  <Badge variant="outline" className="font-mono">{Math.round(config.biometryMinQuality * 100)}%</Badge>
+                </div>
+                <Slider
+                  value={[config.biometryMinQuality * 100]}
+                  onValueChange={(val) => update('biometryMinQuality', val[0] / 100)}
+                  min={60}
+                  max={99}
+                  step={1}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Capturas com score abaixo deste valor serão rejeitadas automaticamente.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Blur Detection */}
+          <Card className="shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Eye className="w-5 h-5" />Detecção de Desfoque (Blur)</CardTitle>
+              <CardDescription>Rejeitar capturas com imagem desfocada</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Ativar Detecção de Desfoque</Label>
+                  <p className="text-sm text-muted-foreground">Imagens desfocadas serão bloqueadas</p>
+                </div>
+                <Switch checked={config.biometryBlurDetection} onCheckedChange={(v) => update('biometryBlurDetection', v)} />
+              </div>
+              {config.biometryBlurDetection && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Label>Sensibilidade (Variância mínima)</Label>
+                    <Badge variant="outline" className="font-mono">{config.biometryBlurThreshold}</Badge>
+                  </div>
+                  <Slider
+                    value={[config.biometryBlurThreshold]}
+                    onValueChange={(val) => update('biometryBlurThreshold', val[0])}
+                    min={100}
+                    max={2000}
+                    step={50}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Valores maiores = mais rigoroso. Imagens com variância abaixo deste valor são consideradas desfocadas.
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Lighting */}
+          <Card className="shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Sun className="w-5 h-5" />Iluminação</CardTitle>
+              <CardDescription>Validar luminosidade da captura</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Ativar Validação de Iluminação</Label>
+                  <p className="text-sm text-muted-foreground">Bloquear capturas muito escuras ou estouradas</p>
+                </div>
+                <Switch checked={config.biometryMinLighting} onCheckedChange={(v) => update('biometryMinLighting', v)} />
+              </div>
+              {config.biometryMinLighting && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Label>Faixa de Luminosidade (0–255)</Label>
+                    <Badge variant="outline" className="font-mono">{config.biometryLightingMin} — {config.biometryLightingMax}</Badge>
+                  </div>
+                  <Slider
+                    value={[config.biometryLightingMin, config.biometryLightingMax]}
+                    onValueChange={(val) => {
+                      update('biometryLightingMin', val[0]);
+                      update('biometryLightingMax', val[1]);
+                    }}
+                    min={0}
+                    max={255}
+                    step={5}
+                    minStepsBetweenThumbs={4}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Capturas com luminosidade média fora desta faixa serão rejeitadas.
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Framing */}
+          <Card className="shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Frame className="w-5 h-5" />Enquadramento do Rosto</CardTitle>
+              <CardDescription>Verificar se o rosto está bem posicionado na captura</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Ativar Verificação de Enquadramento</Label>
+                  <p className="text-sm text-muted-foreground">Rosto parcialmente fora do quadro será rejeitado</p>
+                </div>
+                <Switch checked={config.biometryFramingCheck} onCheckedChange={(v) => update('biometryFramingCheck', v)} />
+              </div>
+              {config.biometryFramingCheck && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Label>Percentual Mínimo de Padrão Facial</Label>
+                    <Badge variant="outline" className="font-mono">{Math.round(config.biometryFramingMinPercent * 100)}%</Badge>
+                  </div>
+                  <Slider
+                    value={[config.biometryFramingMinPercent * 100]}
+                    onValueChange={(val) => update('biometryFramingMinPercent', val[0] / 100)}
+                    min={10}
+                    max={70}
+                    step={5}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Score mínimo do padrão facial detectado. Valores maiores exigem enquadramento mais preciso.
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Audit */}
+          <Card className="shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><ClipboardCheck className="w-5 h-5" />Auditoria</CardTitle>
+              <CardDescription>Registrar scores de qualidade para rastreabilidade</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Salvar Scores nas Batidas</Label>
+                  <p className="text-sm text-muted-foreground">Registrar variance, iluminação e enquadramento no log de cada batida</p>
+                </div>
+                <Switch checked={config.biometrySaveScores} onCheckedChange={(v) => update('biometrySaveScores', v)} />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </AppLayout>
+  );
+}

@@ -46,6 +46,7 @@ import GeralConfig from "./pages/config/GeralConfig";
 import AparenciaConfig from "./pages/config/AparenciaConfig";
 import UsuariosConfig from "./pages/config/UsuariosConfig";
 import BackupConfig from "./pages/config/BackupConfig";
+import BiometriaConfig from "./pages/config/BiometriaConfig";
 import Ajuda from "./pages/Ajuda";
 
 const queryClient = new QueryClient();
@@ -100,6 +101,7 @@ const App = () => (
             <Route path="/config/aparencia" element={<Admin><AparenciaConfig /></Admin>} />
             <Route path="/config/usuarios" element={<Admin><UsuariosConfig /></Admin>} />
             <Route path="/config/backup" element={<Admin><BackupConfig /></Admin>} />
+            <Route path="/config/biometria" element={<Admin><BiometriaConfig /></Admin>} />
             <Route path="/ajuda" element={<P><Ajuda /></P>} />
 
             {/* Portal do Funcionário */}

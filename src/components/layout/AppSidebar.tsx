@@ -63,6 +63,7 @@ const menuItems: MenuItem[] = [
       { title: 'Controle de Acesso', href: '/config/usuarios' },
       { title: 'Backup e Dados', href: '/config/backup' },
       { title: 'Integrações', href: '/config/integracoes' },
+      { title: 'Biometria Facial', href: '/config/biometria' },
     ]
   },
 ];

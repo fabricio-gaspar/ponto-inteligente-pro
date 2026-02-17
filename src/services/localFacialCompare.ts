@@ -300,6 +300,43 @@ export async function compareImagesLocally(
 }
 
 /**
+ * Análise de qualidade da imagem — retorna métricas brutas para validação configurável.
+ */
+export async function analyzeImageQuality(imageBase64: string): Promise<{
+  variance: number;
+  meanLighting: number;
+  facialPattern: number;
+  overallQuality: number;
+}> {
+  try {
+    const img = await loadImage(imageBase64);
+    const gray = imageToGrayscale(img, ANALYSIS_SIZE);
+
+    let mean = 0;
+    for (let i = 0; i < gray.length; i++) mean += gray[i];
+    mean /= gray.length;
+
+    let variance = 0;
+    for (let i = 0; i < gray.length; i++) {
+      const d = gray[i] - mean;
+      variance += d * d;
+    }
+    variance /= gray.length;
+
+    const facialPattern = computeProportionScore(gray, ANALYSIS_SIZE);
+
+    // Combined quality score (0-1)
+    const blurScore = Math.min(variance / 1500, 1);
+    const lightScore = (mean >= 40 && mean <= 220) ? 1 : (mean >= 20 && mean <= 240) ? 0.5 : 0.2;
+    const overallQuality = blurScore * 0.4 + lightScore * 0.3 + facialPattern * 0.3;
+
+    return { variance, meanLighting: mean, facialPattern, overallQuality };
+  } catch {
+    return { variance: 0, meanLighting: 0, facialPattern: 0, overallQuality: 0 };
+  }
+}
+
+/**
  * Análise local básica de uma única imagem (substitui analyzeFacialImage via IA)
  */
 export async function analyzeImageLocally(imageBase64: string): Promise<{
@@ -315,7 +352,6 @@ export async function analyzeImageLocally(imageBase64: string): Promise<{
     const gray = imageToGrayscale(img, ANALYSIS_SIZE);
     const propScore = computeProportionScore(gray, ANALYSIS_SIZE);
 
-    // Calcular variância para qualidade
     let mean = 0;
     for (let i = 0; i < gray.length; i++) mean += gray[i];
     mean /= gray.length;
