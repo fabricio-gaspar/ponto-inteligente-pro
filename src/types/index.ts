@@ -26,6 +26,7 @@ export interface Employee {
   matricula: string;
   facial_enabled: boolean;
   ativo: boolean;
+  sexo?: string;
   
   // Metadados
   created_at: string;
