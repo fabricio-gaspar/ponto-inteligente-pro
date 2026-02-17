@@ -95,7 +95,7 @@ async function fetchFacialEmployees(): Promise<Employee[]> {
 }
 
 let facialConfigThreshold = 0.68;
-let facialConfigMinMargin = 0.01;
+let facialConfigMinMargin = 0.05;
 
 async function loadFacialConfig() {
   try {
@@ -118,8 +118,8 @@ async function identifyByFace(
   const employees = await fetchFacialEmployees();
   if (employees.length === 0) return null;
 
-  let bestMatch: { employee: Employee; score: number } | null = null;
-  let secondBestScore = 0;
+  // Collect ALL scores from all employees, regardless of threshold
+  const allScores: { employee: Employee; score: number }[] = [];
   const total = employees.filter(e => e.foto_base64).length;
   let current = 0;
 
@@ -128,30 +128,40 @@ async function identifyByFace(
     current++;
     onProgress?.(current, total);
     try {
-      const result = await compareImagesLocally(imageBase64, emp.foto_base64, facialConfigThreshold);
-      if (result.success && result.match_score !== undefined) {
-        if (!bestMatch || result.match_score > bestMatch.score) {
-          secondBestScore = bestMatch?.score ?? 0;
-          bestMatch = { employee: emp, score: result.match_score };
-        } else if (result.match_score > secondBestScore) {
-          secondBestScore = result.match_score;
-        }
+      // Pass a very low threshold (0) so compareImagesLocally always returns a score
+      const result = await compareImagesLocally(imageBase64, emp.foto_base64, 0);
+      if (result.match_score !== undefined) {
+        allScores.push({ employee: emp, score: result.match_score });
+        console.log(`[IdentifyByFace] ${emp.nome} (${emp.matricula}): score=${result.match_score.toFixed(3)}`);
       }
     } catch (err) {
       console.error(`[IdentifyByFace] Error comparing with ${emp.nome}:`, err);
     }
   }
 
-  if (bestMatch) {
-    const margin = bestMatch.score - secondBestScore;
-    console.log(`[IdentifyByFace] Best: ${bestMatch.employee.nome} (${bestMatch.score.toFixed(3)}), 2nd: ${secondBestScore.toFixed(3)}, margin: ${margin.toFixed(3)}, minMargin: ${facialConfigMinMargin}`);
-    if (margin < facialConfigMinMargin && secondBestScore > 0) {
-      console.warn(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${facialConfigMinMargin}). Rejeitando match ambíguo.`);
-      return null;
-    }
+  if (allScores.length === 0) return null;
+
+  // Sort by score descending
+  allScores.sort((a, b) => b.score - a.score);
+  const best = allScores[0];
+  const secondBestScore = allScores.length > 1 ? allScores[1].score : 0;
+  const margin = best.score - secondBestScore;
+
+  console.log(`[IdentifyByFace] Best: ${best.employee.nome} (${best.score.toFixed(3)}), 2nd: ${secondBestScore.toFixed(3)}, margin: ${margin.toFixed(3)}, threshold: ${facialConfigThreshold}, minMargin: ${facialConfigMinMargin}`);
+
+  // Check 1: best score must meet the threshold
+  if (best.score < facialConfigThreshold) {
+    console.warn(`[IdentifyByFace] Melhor score (${best.score.toFixed(3)}) abaixo do threshold (${facialConfigThreshold}). Rejeitando.`);
+    return null;
   }
 
-  return bestMatch;
+  // Check 2: margin between 1st and 2nd must be >= minMargin (if there are multiple candidates)
+  if (allScores.length > 1 && margin < facialConfigMinMargin) {
+    console.warn(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${facialConfigMinMargin}). Rejeitando match ambíguo entre ${best.employee.nome} e ${allScores[1].employee.nome}.`);
+    return null;
+  }
+
+  return { employee: best.employee, score: best.score };
 }
 
 async function fetchEmployeeByMatricula(matricula: string): Promise<Employee | null> {
