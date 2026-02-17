@@ -1,36 +1,69 @@
 
 
-## Calibracao de Biometria Facial nas Configuracoes REP-P
+## Correcao da Identificacao Facial - Falsos Positivos
 
-### Objetivo
-Adicionar controles deslizantes (sliders) na pagina de Configuracao REP-P para permitir ajustar a sensibilidade da validacao facial, incluindo o limiar de aceitacao (threshold) e a margem minima entre candidatos.
+### Problema Identificado
 
-### O que muda para o usuario
-Na secao "Biometria Facial" das configuracoes REP-P, aparecerao dois novos controles:
+O algoritmo `identifyByFace` no KioskMode tem uma falha critica: ele so rastreia scores de funcionarios que **ja passaram** no threshold. Como o threshold e 0.68 e muitos funcionarios diferentes atingem scores de 0.65-0.82 (por serem metricas de pixels, nao de rosto), o sistema aceita o "melhor entre muitos falsos positivos".
 
-- **Sensibilidade da Validacao** - Um slider de 50% a 90%, com valor padrao de 68%. Valores mais altos exigem maior semelhanca (mais seguro, porem mais rejeicoes). Valores mais baixos aceitam mais facilmente (menos seguro).
-- **Margem Minima de Diferenciacao** - Um slider de 0% a 10%, com valor padrao de 1%. Controla quanto o melhor resultado precisa ser superior ao segundo melhor para evitar identificacoes ambiguas.
+Nos logs, a foto de Fabricio foi comparada com todos os funcionarios e ADJANIA ALVES CARVALHO obteve o maior score (0.815), acima do threshold, sendo aceita como match mesmo sendo a pessoa errada.
 
-Cada slider mostra o valor atual em porcentagem e uma descricao explicativa do impacto.
+### Solucao
+
+Reestruturar o `identifyByFace` para:
+
+1. **Coletar TODOS os scores** de todos os funcionarios, nao apenas os que passam no threshold
+2. **Aplicar threshold apenas no melhor resultado** - o melhor score absoluto precisa estar acima do threshold
+3. **Margem baseada em TODOS os candidatos** - a diferenca entre o 1o e o 2o melhor (independente de terem passado no threshold) precisa ser >= margem minima
+4. **Aumentar margem padrao** de 0.01 para 0.05 (5%) - o valor atual de 1% e insuficiente para diferenciar pessoas distintas com este algoritmo
 
 ### Detalhes Tecnicos
 
-**1. Adicionar campos ao RepConfigData (`src/pages/config/RepConfig.tsx`)**
-- Novos campos: `facialThreshold` (padrao 0.68) e `facialMinMargin` (padrao 0.01)
-- Adicionar componentes Slider na secao "Biometria Facial" com labels, valores percentuais e descricoes
-- Importar o componente Slider de `@/components/ui/slider`
+**Arquivo: `src/components/kiosk/KioskMode.tsx`** - Funcao `identifyByFace`
 
-**2. Ler configuracao no Kiosk (`src/components/kiosk/KioskMode.tsx`)**
-- Ao iniciar, carregar `rep_config` da tabela `companies` e extrair `facialThreshold` e `facialMinMargin`
-- Passar o threshold para `compareImagesLocally` como parametro opcional
-- Usar o `facialMinMargin` carregado em vez da constante `MIN_MARGIN` fixa
+Mudancas:
+- Remover a condicao `if (result.success)` ao coletar scores. Todos os scores devem ser registrados
+- Apos comparar todos, selecionar o melhor score absoluto
+- Verificar se o melhor score >= threshold configurado
+- Verificar se a margem entre 1o e 2o >= margem minima configurada
+- Somente retornar match se AMBAS as condicoes forem satisfeitas
 
-**3. Tornar threshold parametrizavel (`src/services/localFacialCompare.ts`)**
-- Adicionar parametro opcional `threshold` na funcao `compareImagesLocally` com valor padrao de 0.68
-- Usar esse parametro em vez da constante fixa `THRESHOLD` para decidir aprovacao
+Logica atual (problematica):
+```
+for each employee:
+  compare -> if result.success (passed threshold):
+    track as bestMatch or secondBest
+```
 
-### Arquivos modificados
-- `src/pages/config/RepConfig.tsx` - UI dos sliders + novos campos de config
-- `src/components/kiosk/KioskMode.tsx` - Leitura dinamica do threshold e margem
-- `src/services/localFacialCompare.ts` - Threshold como parametro da funcao
+Nova logica (correta):
+```
+for each employee:
+  compare -> always track score (ignore threshold here)
+  
+after all comparisons:
+  if bestScore >= threshold AND (bestScore - secondBestScore) >= minMargin:
+    return match
+  else:
+    return null
+```
+
+**Arquivo: `src/pages/config/RepConfig.tsx`**
+
+- Alterar o valor padrao de `facialMinMargin` de 0.01 para 0.05 (5%)
+- Isso garante que o melhor resultado precisa ter pelo menos 5% de vantagem sobre o segundo
+
+**Arquivo: `src/components/kiosk/KioskMode.tsx`** - Variavel `facialConfigMinMargin`
+
+- Alterar o valor padrao da variavel global de 0.01 para 0.05
+
+### Resumo das Alteracoes
+
+| Arquivo | Mudanca |
+|---------|---------|
+| `src/components/kiosk/KioskMode.tsx` | Reestruturar `identifyByFace` para coletar todos os scores e aplicar threshold + margem no final. Margem padrao 0.05 |
+| `src/pages/config/RepConfig.tsx` | Margem padrao de 0.01 para 0.05 |
+
+### Impacto Esperado
+
+Com a margem de 5%, no cenario dos logs (best=0.815, 2nd=0.774, margin=0.041), o match seria **rejeitado** porque 0.041 < 0.05, forcando o fallback por matricula. Isso impede que funcionarios sejam confundidos quando os scores sao proximos.
 
