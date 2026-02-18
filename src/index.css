@@ -206,6 +206,7 @@
 @layer components {
   .kiosk-mode {
     @apply fixed inset-0 bg-gradient-to-br from-[hsl(var(--kiosk-background))] to-[hsl(215_28%_8%)] text-[hsl(var(--kiosk-foreground))];
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   .kiosk-card {
