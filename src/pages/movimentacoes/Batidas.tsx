@@ -8,9 +8,9 @@ import {
 } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Search, Trash2, Clock, AlertTriangle } from 'lucide-react';
+import { Search, Clock, AlertTriangle, Ban, EyeOff, Eye } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { Employee, Punch } from '@/types';
+import { Employee } from '@/types';
 import { format, parseISO } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -26,20 +26,37 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 
+interface PunchExtended {
+  id: string;
+  employee_id: string;
+  timestamp: string;
+  type: string;
+  device_id: string | null;
+  hash: string;
+  locked: boolean;
+  synced: boolean;
+  nsr: number;
+  status: string;
+  cancelado_por: string | null;
+  cancelado_em: string | null;
+  motivo_cancelamento: string | null;
+}
+
 const Batidas = () => {
   const { toast } = useToast();
   const { user } = useAuth();
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [punches, setPunches] = useState<Punch[]>([]);
+  const [punches, setPunches] = useState<PunchExtended[]>([]);
   const [selectedEmployee, setSelectedEmployee] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
+  const [mostrarCanceladas, setMostrarCanceladas] = useState(false);
 
-  // Estado do diálogo de confirmação de exclusão
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [punchToDelete, setPunchToDelete] = useState<Punch | null>(null);
-  const [motivoExclusao, setMotivoExclusao] = useState('');
-  const [deleting, setDeleting] = useState(false);
+  // Estado do diálogo de cancelamento lógico
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [punchToCancel, setPunchToCancel] = useState<PunchExtended | null>(null);
+  const [motivoCancelamento, setMotivoCancelamento] = useState('');
+  const [canceling, setCanceling] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -47,7 +64,11 @@ const Batidas = () => {
         const { data: emps } = await supabase.from('employees').select('*').eq('ativo', true).order('nome');
         setEmployees((emps || []) as any[]);
 
-        const { data: pnch } = await supabase.from('punches').select('*').order('timestamp', { ascending: false }).limit(500);
+        const { data: pnch } = await supabase
+          .from('punches')
+          .select('*')
+          .order('timestamp', { ascending: false })
+          .limit(500);
         setPunches((pnch || []) as any[]);
       } catch (err) {
         console.error('Erro ao carregar batidas:', err);
@@ -59,6 +80,7 @@ const Batidas = () => {
   }, []);
 
   const filteredPunches = punches.filter(p => {
+    if (!mostrarCanceladas && p.status === 'CANCELADO') return false;
     if (selectedEmployee && selectedEmployee !== 'all' && p.employee_id !== selectedEmployee) return false;
     if (searchTerm) {
       const emp = employees.find(e => e.id === p.employee_id);
@@ -71,61 +93,88 @@ const Batidas = () => {
     return employees.find(e => e.id === id)?.nome || 'Desconhecido';
   };
 
-  const openDeleteDialog = (punch: Punch) => {
-    setPunchToDelete(punch);
-    setMotivoExclusao('');
-    setDeleteDialogOpen(true);
+  const openCancelDialog = (punch: PunchExtended) => {
+    setPunchToCancel(punch);
+    setMotivoCancelamento('');
+    setCancelDialogOpen(true);
   };
 
-  const handleConfirmDelete = async () => {
-    if (!punchToDelete) return;
-    if (!motivoExclusao.trim()) {
-      toast({ title: 'Motivo obrigatório', description: 'Informe o motivo da exclusão para fins de auditoria.', variant: 'destructive' });
+  /**
+   * PORTARIA 671/2021 — CANCELAMENTO LÓGICO (soft delete)
+   * Nenhuma batida é excluída fisicamente. O status muda para 'CANCELADO'
+   * e um audit_log é gerado com os dados originais e o motivo.
+   */
+  const handleConfirmCancel = async () => {
+    if (!punchToCancel) return;
+    if (!motivoCancelamento.trim()) {
+      toast({ title: 'Motivo obrigatório', description: 'Informe o motivo do cancelamento para fins de auditoria.', variant: 'destructive' });
       return;
     }
 
-    setDeleting(true);
+    setCanceling(true);
     try {
-      // PORTARIA 671: Registrar no audit_log ANTES de excluir, com dados originais
+      const agora = new Date().toISOString();
+
+      // Registrar no audit_log ANTES do cancelamento, com dados originais completos
       const auditEntry = {
-        action: 'DELETE_PUNCH',
+        action: 'CANCEL_PUNCH',
         entity_type: 'punch',
-        entity_id: punchToDelete.id,
+        entity_id: punchToCancel.id,
         user_id: user?.id ?? null,
         details: {
-          motivo: motivoExclusao.trim(),
+          motivo: motivoCancelamento.trim(),
           dadosOriginais: {
-            employee_id: punchToDelete.employee_id,
-            timestamp: punchToDelete.timestamp,
-            type: punchToDelete.type,
-            device_id: punchToDelete.device_id,
-            hash: punchToDelete.hash,
-            locked: punchToDelete.locked,
-            synced: punchToDelete.synced,
+            employee_id: punchToCancel.employee_id,
+            timestamp: punchToCancel.timestamp,
+            type: punchToCancel.type,
+            device_id: punchToCancel.device_id,
+            hash: punchToCancel.hash,
+            nsr: punchToCancel.nsr,
+            locked: punchToCancel.locked,
+            synced: punchToCancel.synced,
           },
-          funcionario: getEmployeeName(punchToDelete.employee_id),
-          deletedBy: user?.email ?? 'desconhecido',
+          funcionario: getEmployeeName(punchToCancel.employee_id),
+          canceladoPor: user?.email ?? 'desconhecido',
+          canceladoEm: agora,
+          conformidade: 'Portaria 671/2021 — Cancelamento Lógico (soft delete)',
         },
       };
 
       const { error: auditError } = await supabase.from('audit_logs').insert(auditEntry as any);
       if (auditError) throw auditError;
 
-      const { error } = await supabase.from('punches').delete().eq('id', punchToDelete.id);
+      // UPDATE lógico — nunca DELETE (Portaria 671/2021)
+      const { error } = await supabase
+        .from('punches')
+        .update({
+          status: 'CANCELADO',
+          cancelado_por: user?.id ?? null,
+          cancelado_em: agora,
+          motivo_cancelamento: motivoCancelamento.trim(),
+        } as any)
+        .eq('id', punchToCancel.id);
       if (error) throw error;
 
-      setPunches(prev => prev.filter(p => p.id !== punchToDelete.id));
-      toast({ title: 'Batida excluída', description: 'Registro de auditoria gerado conforme Portaria 671.' });
-      setDeleteDialogOpen(false);
-      setPunchToDelete(null);
-      setMotivoExclusao('');
-    } catch (err) {
+      setPunches(prev =>
+        prev.map(p =>
+          p.id === punchToCancel.id
+            ? { ...p, status: 'CANCELADO', cancelado_por: user?.id ?? null, cancelado_em: agora, motivo_cancelamento: motivoCancelamento.trim() }
+            : p
+        )
+      );
+      toast({ title: 'Batida cancelada', description: 'Cancelamento lógico registrado conforme Portaria 671/2021. O registro original permanece no banco.' });
+      setCancelDialogOpen(false);
+      setPunchToCancel(null);
+      setMotivoCancelamento('');
+    } catch (err: any) {
       console.error(err);
-      toast({ title: 'Erro ao excluir batida', variant: 'destructive' });
+      toast({ title: 'Erro ao cancelar batida', description: err?.message || 'Tente novamente.', variant: 'destructive' });
     } finally {
-      setDeleting(false);
+      setCanceling(false);
     }
   };
+
+  const totalCanceladas = punches.filter(p => p.status === 'CANCELADO').length;
 
   return (
     <AppLayout>
@@ -134,6 +183,17 @@ const Batidas = () => {
           <div>
             <h1 className="text-2xl font-black uppercase tracking-tight">Batidas</h1>
             <p className="text-muted-foreground">Registros de ponto dos funcionários</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setMostrarCanceladas(v => !v)}
+              className="gap-2"
+            >
+              {mostrarCanceladas ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {mostrarCanceladas ? 'Ocultar canceladas' : `Exibir canceladas (${totalCanceladas})`}
+            </Button>
           </div>
         </div>
 
@@ -172,6 +232,7 @@ const Batidas = () => {
                     <TableHead>Funcionário</TableHead>
                     <TableHead>Data/Hora</TableHead>
                     <TableHead>Tipo</TableHead>
+                    <TableHead>NSR</TableHead>
                     <TableHead>Dispositivo</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="w-[80px]">Ações</TableHead>
@@ -180,49 +241,69 @@ const Batidas = () => {
                 <TableBody>
                   {filteredPunches.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                         Nenhuma batida encontrada
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredPunches.map(punch => (
-                      <TableRow key={punch.id}>
-                        <TableCell className="font-medium">{getEmployeeName(punch.employee_id)}</TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1">
-                            <Clock className="h-3 w-3 text-muted-foreground" />
-                            {format(parseISO(punch.timestamp), 'dd/MM/yyyy HH:mm:ss')}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={punch.type === 'ENTRADA' ? 'default' : 'secondary'}>
-                            {punch.type}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>{punch.device_id || '-'}</TableCell>
-                        <TableCell>
-                          {punch.locked ? (
-              <Badge variant="outline" className="text-destructive">Travado</Badge>
-                          ) : punch.synced ? (
-                            <Badge variant="outline" className="text-primary">Sincronizado</Badge>
-                          ) : (
-                            <Badge variant="outline">Pendente</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {!punch.locked && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => openDeleteDialog(punch)}
-                              title="Excluir batida (requer motivo — Portaria 671)"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))
+                    filteredPunches.map(punch => {
+                      const isCancelada = punch.status === 'CANCELADO';
+                      return (
+                        <TableRow key={punch.id} className={isCancelada ? 'opacity-50' : ''}>
+                          <TableCell className={`font-medium ${isCancelada ? 'line-through text-muted-foreground' : ''}`}>
+                            {getEmployeeName(punch.employee_id)}
+                          </TableCell>
+                          <TableCell className={isCancelada ? 'line-through text-muted-foreground' : ''}>
+                            <div className="flex items-center gap-1">
+                              <Clock className="h-3 w-3 text-muted-foreground" />
+                              {format(parseISO(punch.timestamp), 'dd/MM/yyyy HH:mm:ss')}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={isCancelada ? 'outline' : punch.type === 'ENTRADA' ? 'default' : 'secondary'}
+                              className={isCancelada ? 'text-muted-foreground line-through' : ''}>
+                              {punch.type}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground text-xs font-mono">
+                            {punch.nsr}
+                          </TableCell>
+                          <TableCell>{punch.device_id || '-'}</TableCell>
+                          <TableCell>
+                            {isCancelada ? (
+                              <Badge variant="destructive" className="gap-1">
+                                <Ban className="h-3 w-3" />
+                                Cancelado
+                              </Badge>
+                            ) : punch.locked ? (
+                              <Badge variant="outline" className="text-destructive">Travado</Badge>
+                            ) : punch.synced ? (
+                              <Badge variant="outline" className="text-primary">Sincronizado</Badge>
+                            ) : (
+                              <Badge variant="outline">Pendente</Badge>
+                            )}
+                            {isCancelada && punch.motivo_cancelamento && (
+                              <p className="text-xs text-muted-foreground mt-1 max-w-[200px] truncate" title={punch.motivo_cancelamento}>
+                                {punch.motivo_cancelamento}
+                              </p>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {!punch.locked && !isCancelada && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => openCancelDialog(punch)}
+                                title="Cancelar batida (Portaria 671/2021 — soft delete)"
+                                className="text-muted-foreground hover:text-destructive"
+                              >
+                                <Ban className="h-4 w-4" />
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
                   )}
                 </TableBody>
               </Table>
@@ -231,52 +312,53 @@ const Batidas = () => {
         </Card>
       </div>
 
-      {/* Diálogo de confirmação de exclusão com motivo obrigatório — Portaria 671/2021 */}
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      {/* Diálogo de cancelamento lógico — Portaria 671/2021 */}
+      <AlertDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-destructive" />
-              Excluir Registro de Ponto
+              Cancelar Registro de Ponto
             </AlertDialogTitle>
             <AlertDialogDescription className="space-y-2">
               <span className="block">
-                Esta ação excluirá o registro de ponto e gerará um log de auditoria conforme exigido pela{' '}
-                <strong>Portaria 671/2021</strong>.
+                O registro <strong>não será excluído</strong>. Conforme a{' '}
+                <strong>Portaria 671/2021</strong>, será aplicado um <strong>cancelamento lógico</strong> —
+                o registro permanece no banco com status CANCELADO para fins de auditoria.
               </span>
-              {punchToDelete && (
+              {punchToCancel && (
                 <span className="block text-sm bg-muted rounded p-2 font-mono">
-                  {getEmployeeName(punchToDelete.employee_id)} — {format(parseISO(punchToDelete.timestamp), 'dd/MM/yyyy HH:mm:ss')} ({punchToDelete.type})
+                  {getEmployeeName(punchToCancel.employee_id)} — {format(parseISO(punchToCancel.timestamp), 'dd/MM/yyyy HH:mm:ss')} ({punchToCancel.type}) — NSR {punchToCancel.nsr}
                 </span>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
 
           <div className="py-2 space-y-2">
-            <Label htmlFor="motivo-exclusao" className="text-sm font-medium">
-              Motivo da exclusão <span className="text-destructive">*</span>
+            <Label htmlFor="motivo-cancelamento" className="text-sm font-medium">
+              Motivo do cancelamento <span className="text-destructive">*</span>
             </Label>
             <Textarea
-              id="motivo-exclusao"
-              placeholder="Descreva o motivo da exclusão (ex: batida duplicada, erro de digitação, falha no equipamento...)"
-              value={motivoExclusao}
-              onChange={(e) => setMotivoExclusao(e.target.value)}
+              id="motivo-cancelamento"
+              placeholder="Descreva o motivo do cancelamento (ex: batida duplicada, erro de equipamento, batida indevida...)"
+              value={motivoCancelamento}
+              onChange={(e) => setMotivoCancelamento(e.target.value)}
               rows={3}
               className="resize-none"
             />
             <p className="text-xs text-muted-foreground">
-              O motivo será registrado permanentemente no log de auditoria junto com os dados originais da batida.
+              O motivo será registrado permanentemente no log de auditoria junto com os dados originais da batida (hash, NSR, timestamp).
             </p>
           </div>
 
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel disabled={canceling}>Voltar</AlertDialogCancel>
             <Button
               variant="destructive"
-              onClick={handleConfirmDelete}
-              disabled={deleting || !motivoExclusao.trim()}
+              onClick={handleConfirmCancel}
+              disabled={canceling || !motivoCancelamento.trim()}
             >
-              {deleting ? 'Excluindo...' : 'Confirmar Exclusão'}
+              {canceling ? 'Cancelando...' : 'Confirmar Cancelamento'}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

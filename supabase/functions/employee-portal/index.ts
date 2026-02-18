@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import * as bcrypt from 'https://deno.land/x/bcrypt@v0.4.1/mod.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -47,10 +48,20 @@ Deno.serve(async (req) => {
         return json({ error: 'Acesso ao portal não autorizado' }, 403)
       }
 
-      // Check password: if portal_senha is set, use it; otherwise use identificador
-      const expectedPass = emp.portal_senha || identificador
+      // Verificação de senha com suporte a bcrypt (LGPD) e legado (texto plano)
       const providedPass = senha || identificador
-      if (providedPass !== expectedPass) {
+      const storedPass = emp.portal_senha || identificador
+
+      let senhaValida = false
+      if (storedPass.startsWith('$2')) {
+        // Hash bcrypt — verificação segura (LGPD)
+        senhaValida = await bcrypt.compare(providedPass, storedPass)
+      } else {
+        // Legado: texto plano (compatibilidade durante migração gradual)
+        senhaValida = providedPass === storedPass
+      }
+
+      if (!senhaValida) {
         return json({ error: 'Senha incorreta' }, 401)
       }
 
@@ -132,7 +143,7 @@ Deno.serve(async (req) => {
       const { employee_id, ano, mes } = body
       if (!employee_id || !ano || !mes) return json({ error: 'employee_id, ano e mes obrigatórios' }, 400)
 
-      // Get punches for the month
+      // Get punches for the month (apenas batidas ATIVAS — Portaria 671)
       const startDate = `${ano}-${String(mes).padStart(2, '0')}-01T00:00:00`
       const endMonth = mes === 12 ? 1 : mes + 1
       const endYear = mes === 12 ? ano + 1 : ano
@@ -140,8 +151,9 @@ Deno.serve(async (req) => {
 
       const { data: punches, error } = await supabase
         .from('punches')
-        .select('id, timestamp, type')
+        .select('id, timestamp, type, status')
         .eq('employee_id', employee_id)
+        .eq('status', 'ATIVO')
         .gte('timestamp', startDate)
         .lt('timestamp', endDate)
         .order('timestamp', { ascending: true })

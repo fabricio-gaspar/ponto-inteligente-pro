@@ -1005,8 +1005,29 @@ export default function FuncionarioForm() {
                 Cancelar
               </Button>
               <Button
-                onClick={async () => {
-                  // Registrar consentimento no audit_log
+              onClick={async () => {
+                  const agora = new Date().toISOString();
+
+                  // Hash do texto do termo (SHA-256 via Web Crypto)
+                  const textoTermo = 'TERMO_CONSENTIMENTO_BIOMETRICO_v1.0_LGPD_Art11_Lei13709_2018';
+                  const encoder = new TextEncoder();
+                  const hashBuffer = await crypto.subtle.digest('SHA-256', encoder.encode(textoTermo));
+                  const hashTermo = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+
+                  // 1. Registrar na tabela biometric_consents (LGPD Art. 11)
+                  if (id) {
+                    await supabase.from('biometric_consents').insert({
+                      employee_id: id,
+                      versao_termo: '1.0',
+                      data_aceite: agora,
+                      ip: null, // IP obtido via API externa é opcional aqui
+                      hash_termo: hashTermo,
+                      admin_id: user?.id ?? null,
+                      admin_email: user?.email ?? null,
+                    } as any);
+                  }
+
+                  // 2. Registrar no audit_log para rastreabilidade completa
                   await supabase.from('audit_logs').insert({
                     action: 'LGPD_CONSENT_FACIAL',
                     entity_type: 'employee',
@@ -1014,10 +1035,12 @@ export default function FuncionarioForm() {
                     user_id: user?.id ?? null,
                     details: {
                       funcionario_nome: formData.nome,
-                      consentido_em: new Date().toISOString(),
+                      consentido_em: agora,
                       admin_email: user?.email ?? 'desconhecido',
                       base_legal: 'Art. 11 LGPD — Lei 13.709/2018',
                       finalidade: 'Controle de jornada via reconhecimento facial',
+                      versao_termo: '1.0',
+                      hash_termo: hashTermo,
                     },
                   } as any);
 
@@ -1026,7 +1049,7 @@ export default function FuncionarioForm() {
                   setLgpdConsentDialogOpen(false);
                   toast({
                     title: 'Consentimento LGPD registrado',
-                    description: 'O termo de consentimento foi gravado no log de auditoria.',
+                    description: 'Termo gravado na tabela de consentimentos biométricos e no log de auditoria.',
                   });
                 }}
               >
