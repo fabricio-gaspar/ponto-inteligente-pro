@@ -237,13 +237,13 @@ export function compareWithPreProcessed(
   const edgeScore = compareEdgeMaps(capturedData.edgeMap, registeredData.edgeMap, analysisSize);
   const propScore = (capturedData.proportionScore + registeredData.proportionScore) / 2;
 
-  // Pesos originais que funcionavam
+  // Pesos rebalanceados: hist↑ (mais confiável), pHash↓ (impreciso em baixa res), zone↑
   const finalScore =
-    histScore * 0.10 +
-    pHashScore * 0.45 +
-    zoneScore * 0.20 +
+    histScore * 0.30 +
+    pHashScore * 0.25 +
+    zoneScore * 0.25 +
     edgeScore * 0.15 +
-    propScore * 0.10;
+    propScore * 0.05;
 
   const approved = finalScore >= threshold;
 

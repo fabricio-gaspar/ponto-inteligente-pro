@@ -142,10 +142,10 @@ function applyDeviceFilters(employees: Employee[]): Employee[] {
 }
 
 let facialConfigThreshold = 0.68;
-let facialConfigMinMargin = 0.08;
+let facialConfigMinMargin = 0.03;
 let performanceConfig = {
   biometryCaptureResolution: 480,
-  biometryComparisonSize: 32,
+  biometryComparisonSize: 48,
   biometryPreloadPhotos: true,
   biometryCacheTTL: 300,
 };
@@ -167,7 +167,10 @@ async function loadFacialConfig() {
     if (data?.rep_config) {
       const cfg = data.rep_config as any;
       if (typeof cfg.facialThreshold === 'number') facialConfigThreshold = cfg.facialThreshold;
-      if (typeof cfg.facialMinMargin === 'number') facialConfigMinMargin = cfg.facialMinMargin;
+      if (typeof cfg.facialMinMargin === 'number') {
+        // Proteção: nunca aceitar margem mais restritiva que 4% (inviável com 30+ funcionários)
+        facialConfigMinMargin = Math.min(cfg.facialMinMargin, 0.04);
+      }
       // Load biometry quality config
       // Protective layer: only accept values from DB if not more restrictive than safe defaults
       if (typeof cfg.biometryMinQuality === 'number') {
@@ -295,22 +298,24 @@ async function runFacialComparison(
     return null;
   }
 
-  console.log(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${facialConfigMinMargin}). Usando IA para desempatar...`);
-  const topCandidates = allScores.slice(0, Math.min(3, allScores.length)).filter(c => c.employee.foto_base64);
-  let bestAI: { employee: Employee; score: number } | null = null;
+  console.log(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${facialConfigMinMargin}). Usando IA para desempatar (paralelo)...`);
+  // Top 2 em paralelo — reduz de ~18s (sequencial) para ~6s
+  const top2 = allScores.slice(0, 2).filter(c => c.employee.foto_base64);
 
-  for (const candidate of topCandidates) {
-    try {
-      const aiResult = await compareFacesWithAI(imageBase64, candidate.employee.foto_base64!);
-      if (aiResult.success && aiResult.match_score !== undefined) {
-        if (!bestAI || aiResult.match_score > bestAI.score) {
-          bestAI = { employee: candidate.employee, score: aiResult.match_score };
-        }
+  const aiResults = await Promise.allSettled(
+    top2.map(c => compareFacesWithAI(imageBase64, c.employee.foto_base64!))
+  );
+
+  let bestAI: { employee: Employee; score: number } | null = null;
+  aiResults.forEach((res, i) => {
+    if (res.status === 'fulfilled' && res.value.success && res.value.match_score !== undefined) {
+      if (!bestAI || res.value.match_score > bestAI.score) {
+        bestAI = { employee: top2[i].employee, score: res.value.match_score };
       }
-    } catch (err) {
-      console.error(`[IdentifyByFace][AI] Error verifying ${candidate.employee.nome}:`, err);
+    } else if (res.status === 'rejected') {
+      console.error(`[IdentifyByFace][AI] Error verifying ${top2[i]?.employee.nome}:`, res.reason);
     }
-  }
+  });
 
   if (bestAI) return bestAI;
   return null;
