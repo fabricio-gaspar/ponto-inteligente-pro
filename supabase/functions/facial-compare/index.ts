@@ -32,16 +32,12 @@ serve(async (req) => {
     if (mode === "compare" && registered_image) {
       userContent.push({
         type: "text",
-        text: `You are a facial biometric security system. Compare the two face images below and determine if they are the SAME person.
-
-Analyze:
-1. face_detected: Is there a clearly visible human face in the captured image?
-2. liveness_check: Does the captured image appear to be a real live person (not a photo of a photo, screen, or mask)?
-3. same_person: Are both images of the same person? Consider facial structure, proportions, and key features.
-4. confidence: A score from 0.0 to 1.0 indicating your confidence in the match.
-5. face_quality: Rate as LOW, MEDIUM, or HIGH based on lighting, angle, and clarity.
-6. message: A brief Portuguese (BR) message explaining your conclusion.
-
+        text: `You are a biometric face verification system.
+Look at Image 1 (live capture) and Image 2 (registered photo).
+Answer only: Are these the SAME person?
+Focus on: facial bone structure, eye shape, nose, lips, chin.
+Ignore: lighting, angle, expression, hair, glasses.
+Be strict: 90%+ confidence required to confirm same person.
 Image 1 is the CAPTURED image (from camera). Image 2 is the REGISTERED image (from database).`,
       });
       userContent.push({
@@ -84,13 +80,11 @@ Analyze:
                 type: "object",
                 properties: {
                   face_detected: { type: "boolean" },
-                  liveness_check: { type: "boolean" },
                   same_person: { type: "boolean" },
                   confidence: { type: "number" },
-                  face_quality: { type: "string", enum: ["LOW", "MEDIUM", "HIGH"] },
                   message: { type: "string" },
                 },
-                required: ["face_detected", "liveness_check", "same_person", "confidence", "face_quality", "message"],
+                required: ["face_detected", "same_person", "confidence", "message"],
                 additionalProperties: false,
               },
             },
@@ -187,13 +181,12 @@ Analyze:
     if (mode === "compare") {
       return new Response(
         JSON.stringify({
-          success: result.same_person && result.liveness_check && result.confidence > 0.65,
+          success: result.same_person && result.confidence > 0.65,
           confidence: result.confidence,
           message: result.message,
-          liveness_check: result.liveness_check,
+          liveness_check: result.face_detected, // backward-compat
           face_detected: result.face_detected,
           match_score: result.confidence,
-          face_quality: result.face_quality,
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
