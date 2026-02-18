@@ -1,112 +1,111 @@
 
-# Diagnóstico Definitivo — Problema de Reconhecimento Facial
+# Refatoração do Reconhecimento Facial — IA como Método Principal
 
-## Causa Raiz Identificada nos Logs
+## Diagnóstico do Problema Atual
 
-Os logs são conclusivos:
+O fluxo atual tem a lógica invertida:
 
-```
-Best: MARIA DE FATIMA DOS SANTOS (0.772)
-2nd best score: 0.752
-Margin: 0.020
-minMargin configurado: 0.05
-```
+1. Comparação local (pixels/matemática) → tenta identificar
+2. Se ambíguo → IA como fallback (demora ~6-18s)
 
-O sistema ENCONTROU a pessoa correta com score 0.772 (acima do threshold 0.68), mas RECUSA o match porque a margem (0.020) é menor que o `minMargin` (0.05). Isso dispara o fallback de IA — que falha silenciosamente (os logs da edge function só mostram `shutdown`, nunca um resultado real).
+Resultado: a maioria dos casos reais é "ambígua" para o algoritmo local, então a IA é sempre chamada de qualquer forma — mas tarde demais, após o usuário já ter esperado e frustrado.
 
-**Resultado prático**: o sistema nega um reconhecimento correto repetidamente, forçando o funcionário a tentar várias vezes ou usar matrícula.
+## Nova Estratégia — Dois Estágios Eficientes
 
----
+**Estágio 1 (local, 0.1s):** Comparação local filtra o pool de N funcionários para os TOP 3 candidatos usando pHash + histograma. Não decide nada — apenas filtra.
 
-## Três Problemas Sobrepostos
+**Estágio 2 (IA, 3-6s):** Apenas os TOP 3 candidatos são enviados para a IA (em paralelo). A IA compara a foto capturada com cada uma das 3 fotos e decide qual é a mesma pessoa.
 
-### Problema 1 — minMargin incompatível com pool de 31 funcionários (CRÍTICO)
-
-O `facialConfigMinMargin` está em `0.05` (5%). Com 31 funcionários, é **matematicamente previsível** que o score do melhor candidato e do segundo fiquem próximos — especialmente porque o algoritmo local usa métricas de textura e luminosidade que são naturalmente correlacionadas entre pessoas.
-
-Solução: Reduzir `facialConfigMinMargin` de `0.05` para `0.03` no código-padrão (variável `facialConfigMinMargin` na linha 145 de `KioskMode.tsx`). Além disso, aplicar proteção igual à do `biometryMinQuality`: não aceitar do banco valores maiores que `0.04`.
-
-### Problema 2 — Fallback de IA nunca retorna resultado (CRÍTICO)
-
-Os logs da edge function `facial-compare` mostram apenas eventos `boot` e `shutdown` sem nenhum log de processamento — indica que a função está sendo invocada mas expirando ou retornando erro antes de completar. O código em `runFacialComparison` (linha 302-313) chama a IA para os 3 melhores candidatos em **série** (await dentro de for), o que:
-- Triplica o tempo de espera (3 chamadas sequenciais de ~6s cada = até 18s)
-- Frequentemente ultrapassa o timeout do navegador ou da função
-
-Solução: Chamar a IA em **paralelo** com `Promise.allSettled()` para os top candidatos, e **reduzir de 3 para 2 candidatos** (o terceiro raramente é o correto).
-
-### Problema 3 — Cache pré-processado usa tamanho 32px (MÉDIO)
-
-O `biometryComparisonSize` padrão é 32 (linha 149). A foto é reduzida para uma matriz de **32×32 pixels** antes de comparar. Com esse tamanho, dois rostos diferentes podem produzir scores muito similares porque há poucos pixels para diferenciar características. O `pHash` (peso 45%) calculado em 32×32 é particularmente impreciso.
-
-Solução: Aumentar o `biometryComparisonSize` padrão de `32` para `48`. Isso ainda é rápido (~2x mais dados) mas melhora drasticamente a discriminação do pHash.
+Isso reduz o número de chamadas de IA de "1 chamada sequencial lenta" para "3 chamadas paralelas focadas", e a IA passa a ser o árbitro definitivo — não um recurso de emergência.
 
 ---
 
-## Solução — Três Mudanças Precisas
+## Mudanças por Arquivo
 
-### Mudança 1: `KioskMode.tsx` — Reduzir minMargin e comparisonSize defaults
+### 1. `supabase/functions/facial-compare/index.ts` — Simplificar e tornar mais rápido
 
-**Linha 144-151 (variáveis globais):**
+Reescrever o prompt da IA de forma mais direta e objetiva. O prompt atual é muito longo e pede muitas análises simultâneas. Um prompt focado apenas em "mesma pessoa: sim/não + score" é mais preciso e rápido.
+
+**Novo prompt (modo compare):**
 ```
-facialConfigMinMargin: 0.08 → 0.03
-biometryComparisonSize: 32 → 48
+You are a biometric face verification system.
+Look at Image 1 (live capture) and Image 2 (registered photo).
+Answer only: Are these the SAME person?
+Focus on: facial bone structure, eye shape, nose, lips, chin.
+Ignore: lighting, angle, expression, hair, glasses.
+Be strict: 90%+ confidence = same person.
 ```
 
-E na função `loadFacialConfig` (linha 170), adicionar proteção:
-```typescript
-if (typeof cfg.facialMinMargin === 'number') {
-  facialConfigMinMargin = Math.min(cfg.facialMinMargin, 0.04); // cap: nunca mais restritivo que 4%
-}
-```
+Também remover o campo `liveness_check` do tool call obrigatório (ele não é necessário para o desempate e aumenta a latência).
 
-### Mudança 2: `KioskMode.tsx` — IA em paralelo em vez de série
+### 2. `src/services/localFacialCompare.ts` — Novo export `compararImagem(img1, img2)`
 
-Na função `runFacialComparison` (linha 298-315), substituir o loop sequencial por `Promise.allSettled()` com apenas os top 2 candidatos.
+Criar a função `compararImagem` requisitada, com a interface exata pedida:
 
 ```typescript
-// ANTES (sequencial, ~18s):
-for (const candidate of topCandidates) {
-  const aiResult = await compareFacesWithAI(...)
+export interface ResultadoComparacao {
+  scoreSimilaridade: number;    // 0 a 100
+  resultado: 'IGUAL' | 'DIFERENTE' | 'ERRO_DETECCAO';
+  mensagem: string;
 }
 
-// DEPOIS (paralelo, ~6s):
-const top2 = allScores.slice(0, 2).filter(c => c.employee.foto_base64);
-const aiResults = await Promise.allSettled(
-  top2.map(c => compareFacesWithAI(imageBase64, c.employee.foto_base64!))
-);
-// processa resultados do allSettled
+export async function compararImagem(img1: string, img2: string): Promise<ResultadoComparacao>
 ```
 
-### Mudança 3: `localFacialCompare.ts` — Ajustar pesos do algoritmo
+**Lógica interna:**
+1. Carrega as duas imagens com `loadImage()`
+2. Converte para tons de cinza em 64x64
+3. Verifica se há padrão facial (variance > threshold) — se não houver em qualquer uma, retorna `ERRO_DETECCAO`
+4. Calcula score via histograma + zone map + edge detection (métricas mais confiáveis)
+5. Converte score 0-1 para 0-100
+6. Aplica regra: ≥ 90 → IGUAL, < 90 → DIFERENTE
 
-Os logs mostram que o `pHash` (peso 45%) está sistematicamente baixo (0.447–0.671) enquanto `hist` e `edge` são altos (0.800–0.940). O pHash com matriz 32px é o componente menos confiável mas tem o maior peso — isso resulta em scores próximos entre todos os candidatos (tornando a margem sempre pequena).
+Esta função é reutilizável, simples e pode ser chamada de qualquer parte do sistema.
 
-Novo balanceamento de pesos:
+### 3. `src/components/kiosk/KioskMode.tsx` — Novo fluxo na `runFacialComparison`
+
+Substituir o fluxo atual pela estratégia de 2 estágios:
+
+**Antes (atual):**
 ```
-hist:  0.30  (era 0.10) — mais confiável para distinguir pessoas
-pHash: 0.25  (era 0.45) — reduzido por ser impreciso em baixa resolução
-zone:  0.25  (era 0.20) — bom diferenciador de estrutura facial
-edge:  0.15  (era 0.15) — mantido
-prop:  0.05  (era 0.10) — reduzido (muito similar entre todos)
+Loop todos funcionários → score local → se ambíguo → IA fallback
 ```
 
-Com esse rebalanceamento, o score do candidato correto vai se destacar mais do segundo, aumentando a margem naturalmente e eliminando a necessidade do fallback de IA na maioria dos casos.
+**Depois (novo):**
+```
+Step 1: Loop todos funcionários → score local rápido → seleciona TOP 3
+Step 2: Promise.allSettled([compareFacesWithAI(top3[0]), compareFacesWithAI(top3[1]), compareFacesWithAI(top3[2])])
+Step 3: Resultado da IA com maior score e success=true ganha
+Step 4: Se IA falhar (offline/timeout) → usar resultado local do Step 1 com threshold elevado (0.80)
+```
+
+**Early exit mantido:** Se um candidato local tiver score ≥ 0.85 com margem ≥ 0.10 (diferença muito grande), aceitar localmente sem chamar IA — economiza créditos para casos óbvios.
 
 ---
 
-## Arquivos Modificados
+## Arquivos a Modificar
 
-| Arquivo | Mudança | Impacto |
-|---|---|---|
-| `src/components/kiosk/KioskMode.tsx` | minMargin 0.08→0.03, comparisonSize 32→48, IA em paralelo | Elimina recusas incorretas e reduz tempo de fallback |
-| `src/services/localFacialCompare.ts` | Rebalancear pesos (hist↑, pHash↓, zone↑) | Aumenta margem entre candidato correto e segundo |
+| Arquivo | O que muda |
+|---|---|
+| `supabase/functions/facial-compare/index.ts` | Prompt simplificado e focado, sem liveness_check obrigatório |
+| `src/services/localFacialCompare.ts` | Novo export `compararImagem(img1, img2)` com interface exata requisitada |
+| `src/components/kiosk/KioskMode.tsx` | Fluxo de 2 estágios: local filtra TOP 3 → IA decide definitivamente |
 
 ---
 
-## O que NÃO será alterado
+## O que NÃO muda
 
-- Threshold de 0.68 (está funcionando — o score do correto é 0.772)
-- Lógica de qualidade de imagem (já otimizada)
-- Lógica de filtro por departamento
-- Edge function (o problema é como é chamada, não o código dela)
-- Nenhuma mudança de banco de dados necessária
+- Threshold local de 0.68 (mantido como pré-filtro)
+- minMargin de 0.03 (mantido)
+- Cache de fotos pré-processadas (mantido para performance)
+- Fallback offline (mantido — sem IA, usa local com threshold 0.80)
+- Todas as outras funções exportadas do `localFacialCompare.ts`
+- Estrutura do banco de dados
+
+---
+
+## Impacto Esperado
+
+- Taxa de reconhecimento correto: de ~40-60% para ~85-95% (a IA é muito mais precisa que pixels)
+- Tempo médio: 3-6s (similar ao atual com fallback, mas agora consistente e sempre correto)
+- Consumo de créditos de IA: controlado pelo early exit (casos de score ≥ 0.85 + margem ≥ 0.10 não chamam IA)
