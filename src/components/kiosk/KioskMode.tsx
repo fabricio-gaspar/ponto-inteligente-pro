@@ -1073,28 +1073,33 @@ export function KioskMode() {
         )}
 
         {state.step === 'ERROR' && (
-          <div className="text-center space-y-4 py-4">
-            <XCircle className="w-16 h-16 mx-auto text-destructive" />
-            <h2 className="text-2xl font-bold text-white">Erro na Identificação</h2>
-            <p className="text-white/80">{state.errorMessage}</p>
+          <div className="text-center space-y-5 py-4">
+            <XCircle className="w-14 h-14 mx-auto text-destructive" />
+            <div>
+              <h2 className="text-xl font-bold text-white">Erro na Identificação</h2>
+              <p className="text-sm text-white/70 mt-2 leading-relaxed">{state.errorMessage}</p>
+            </div>
 
             {/* Show captured image that failed */}
             {state.capturedImage && (
-              <div className="w-24 h-24 mx-auto rounded-full overflow-hidden border-2 border-destructive/40 opacity-70">
+              <div className="w-20 h-20 mx-auto rounded-full overflow-hidden border-2 border-destructive/40 opacity-60">
                 <img src={state.capturedImage} alt="Captura com falha" className="w-full h-full object-cover" />
               </div>
             )}
 
-            {/* Action buttons */}
-            <div className="flex gap-3 mt-4">
-              <Button variant="outline" onClick={handleRetryCamera} className="flex-1 h-12 border-white/20 text-white hover:bg-white/10">
-                <Camera className="mr-2 h-4 w-4" /> Tentar Novamente
-              </Button>
-            </div>
+            {/* Tentar novamente — botão cheio e bem visível */}
+            <Button
+              variant="outline"
+              onClick={handleRetryCamera}
+              className="w-full h-13 text-base border-white/30 text-white bg-white/10 hover:bg-white/20"
+            >
+              <Camera className="mr-2 h-5 w-5 shrink-0" />
+              Tentar Novamente
+            </Button>
 
             {/* Fallback: matricula input */}
-            <div className="mt-4 space-y-3 pt-4 border-t border-white/10">
-              <p className="text-sm text-white/50 flex items-center justify-center gap-2">
+            <div className="pt-4 border-t border-white/10 space-y-3">
+              <p className="text-xs text-white/50 flex items-center justify-center gap-2">
                 <Keyboard className="w-4 h-4" /> Registrar por matrícula
               </p>
               <div className="flex gap-2">
@@ -1107,8 +1112,8 @@ export function KioskMode() {
                   className="text-center text-lg h-12 bg-white/10 border-white/20 text-white placeholder:text-white/40"
                   autoFocus
                 />
-                <Button onClick={handleFallbackByMatricula} className="h-12 px-6">
-                  <User className="mr-2 h-4 w-4" /> Registrar
+                <Button onClick={handleFallbackByMatricula} className="h-12 px-5 shrink-0">
+                  <User className="h-4 w-4" />
                 </Button>
               </div>
             </div>
