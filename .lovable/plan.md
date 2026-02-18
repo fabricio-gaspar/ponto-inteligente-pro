@@ -1,109 +1,112 @@
 
-# Plano de Conformidade Legal — Portaria 671/2021, CLT e LGPD
+# Diagnóstico Definitivo — Problema de Reconhecimento Facial
 
-## Diagnóstico Completo do Sistema
+## Causa Raiz Identificada nos Logs
 
-Após análise técnica detalhada de todos os arquivos relevantes, foram identificadas 5 lacunas críticas de conformidade:
+Os logs são conclusivos:
 
----
+```
+Best: MARIA DE FATIMA DOS SANTOS (0.772)
+2nd best score: 0.752
+Margin: 0.020
+minMargin configurado: 0.05
+```
 
-### LACUNA 1 — Exclusão de Batidas sem Audit Log (CRÍTICO)
-**Arquivo:** `src/pages/movimentacoes/Batidas.tsx`
+O sistema ENCONTROU a pessoa correta com score 0.772 (acima do threshold 0.68), mas RECUSA o match porque a margem (0.020) é menor que o `minMargin` (0.05). Isso dispara o fallback de IA — que falha silenciosamente (os logs da edge function só mostram `shutdown`, nunca um resultado real).
 
-O `handleDelete` executa `supabase.from('punches').delete()` diretamente, sem:
-- Registrar quem excluiu (user_id)
-- Gravar o conteúdo original antes da exclusão
-- Adicionar confirmação de motivo
-
-**Impacto legal:** Portaria 671/2021 exige trilha completa de auditoria em qualquer alteração de registro de ponto.
-
-**Correção:**
-- Adicionar diálogo de confirmação com campo de motivo obrigatório
-- Registrar na tabela `audit_logs` antes de excluir: `{ action: 'DELETE_PUNCH', entity_type: 'punch', entity_id, user_id, details: { motivo, dadosOriginais } }`
-- Usar `useAuth()` para capturar o `user.id` do usuário logado
+**Resultado prático**: o sistema nega um reconhecimento correto repetidamente, forçando o funcionário a tentar várias vezes ou usar matrícula.
 
 ---
 
-### LACUNA 2 — Interjornada de 11 horas ausente na Auditoria (CRÍTICO)
-**Arquivo:** `src/pages/relatorios/Auditoria.tsx`
+## Três Problemas Sobrepostos
 
-A auditoria verifica jornada excessiva (>12h) e intervalos curtos intradiários, mas **não verifica** o descanso mínimo de 11 horas entre o fim de um turno e o início do próximo (Art. 66 CLT).
+### Problema 1 — minMargin incompatível com pool de 31 funcionários (CRÍTICO)
 
-**Impacto legal:** Violação sistemática deste direito pode gerar passivo trabalhista significativo.
+O `facialConfigMinMargin` está em `0.05` (5%). Com 31 funcionários, é **matematicamente previsível** que o score do melhor candidato e do segundo fiquem próximos — especialmente porque o algoritmo local usa métricas de textura e luminosidade que são naturalmente correlacionadas entre pessoas.
 
-**Correção:**
-- Dentro do loop de auditoria, para cada par de punches consecutivos entre dias diferentes (fim do dia N e início do dia N+1), calcular a diferença em minutos
-- Se `diferença < 660 minutos (11h)`, gerar finding CRÍTICO: "Interjornada insuficiente" com detalhes do intervalo real
+Solução: Reduzir `facialConfigMinMargin` de `0.05` para `0.03` no código-padrão (variável `facialConfigMinMargin` na linha 145 de `KioskMode.tsx`). Além disso, aplicar proteção igual à do `biometryMinQuality`: não aceitar do banco valores maiores que `0.04`.
 
----
+### Problema 2 — Fallback de IA nunca retorna resultado (CRÍTICO)
 
-### LACUNA 3 — ACJEF exporta dados mockados (CRÍTICO)
-**Arquivo:** `src/services/exportService.ts`
+Os logs da edge function `facial-compare` mostram apenas eventos `boot` e `shutdown` sem nenhum log de processamento — indica que a função está sendo invocada mas expirando ou retornando erro antes de completar. O código em `runFacialComparison` (linha 302-313) chama a IA para os 3 melhores candidatos em **série** (await dentro de for), o que:
+- Triplica o tempo de espera (3 chamadas sequenciais de ~6s cada = até 18s)
+- Frequentemente ultrapassa o timeout do navegador ou da função
 
-O `generateACJEF` usa valores hardcoded `'0800'` para horas trabalhadas diurnas e `'0000'` para todas as demais — tornando o arquivo inválido para qualquer fiscalização.
+Solução: Chamar a IA em **paralelo** com `Promise.allSettled()` para os top candidatos, e **reduzir de 3 para 2 candidatos** (o terceiro raramente é o correto).
 
-**Impacto legal:** Arquivo fiscal inválido. Pode caracterizar fraude documental perante o Ministério do Trabalho.
+### Problema 3 — Cache pré-processado usa tamanho 32px (MÉDIO)
 
-**Correção:**
-- Integrar o `generateTimecard` do `timecardService.ts` para obter as horas reais calculadas por funcionário e por dia
-- Preencher `horasTrabalhadasDiurnas` com as horas normais reais (campo `normais` do `TimecardDayRow`)
-- Calcular e preencher `horasExtrasDiurnas` com `ex50 + ex70 + ex100`
-- Preencher `horasFaltaAtrasos` com `faltas`
-- Formatar todos os campos no padrão `HHMM` com 4 dígitos
+O `biometryComparisonSize` padrão é 32 (linha 149). A foto é reduzida para uma matriz de **32×32 pixels** antes de comparar. Com esse tamanho, dois rostos diferentes podem produzir scores muito similares porque há poucos pixels para diferenciar características. O `pHash` (peso 45%) calculado em 32×32 é particularmente impreciso.
+
+Solução: Aumentar o `biometryComparisonSize` padrão de `32` para `48`. Isso ainda é rápido (~2x mais dados) mas melhora drasticamente a discriminação do pHash.
 
 ---
 
-### LACUNA 4 — Consentimento LGPD para biometria facial ausente (ALTO)
-**Arquivo:** `src/pages/cadastros/FuncionarioForm.tsx`
+## Solução — Três Mudanças Precisas
 
-Quando `facial_enabled` é ativado no cadastro do funcionário, nenhum termo de consentimento é gerado, armazenado ou exibido.
+### Mudança 1: `KioskMode.tsx` — Reduzir minMargin e comparisonSize defaults
 
-**Impacto legal:** A Lei Geral de Proteção de Dados (LGPD — Lei 13.709/2018) classifica dados biométricos como dados sensíveis (Art. 11), exigindo consentimento específico e registrado.
+**Linha 144-151 (variáveis globais):**
+```
+facialConfigMinMargin: 0.08 → 0.03
+biometryComparisonSize: 32 → 48
+```
 
-**Correção:**
-- Ao ativar o `Switch` de biometria facial, exibir um `Dialog` com o texto do Termo de Consentimento (LGPD Art. 11)
-- O usuário admin deve confirmar que o funcionário consentiu
-- Salvar no `audit_log`: `{ action: 'LGPD_CONSENT_FACIAL', entity_type: 'employee', entity_id, user_id, details: { timestamp, ip: 'admin_session' } }`
-- Mostrar badge "Consentimento LGPD Registrado" na aba de biometria
+E na função `loadFacialConfig` (linha 170), adicionar proteção:
+```typescript
+if (typeof cfg.facialMinMargin === 'number') {
+  facialConfigMinMargin = Math.min(cfg.facialMinMargin, 0.04); // cap: nunca mais restritivo que 4%
+}
+```
+
+### Mudança 2: `KioskMode.tsx` — IA em paralelo em vez de série
+
+Na função `runFacialComparison` (linha 298-315), substituir o loop sequencial por `Promise.allSettled()` com apenas os top 2 candidatos.
+
+```typescript
+// ANTES (sequencial, ~18s):
+for (const candidate of topCandidates) {
+  const aiResult = await compareFacesWithAI(...)
+}
+
+// DEPOIS (paralelo, ~6s):
+const top2 = allScores.slice(0, 2).filter(c => c.employee.foto_base64);
+const aiResults = await Promise.allSettled(
+  top2.map(c => compareFacesWithAI(imageBase64, c.employee.foto_base64!))
+);
+// processa resultados do allSettled
+```
+
+### Mudança 3: `localFacialCompare.ts` — Ajustar pesos do algoritmo
+
+Os logs mostram que o `pHash` (peso 45%) está sistematicamente baixo (0.447–0.671) enquanto `hist` e `edge` são altos (0.800–0.940). O pHash com matriz 32px é o componente menos confiável mas tem o maior peso — isso resulta em scores próximos entre todos os candidatos (tornando a margem sempre pequena).
+
+Novo balanceamento de pesos:
+```
+hist:  0.30  (era 0.10) — mais confiável para distinguir pessoas
+pHash: 0.25  (era 0.45) — reduzido por ser impreciso em baixa resolução
+zone:  0.25  (era 0.20) — bom diferenciador de estrutura facial
+edge:  0.15  (era 0.15) — mantido
+prop:  0.05  (era 0.10) — reduzido (muito similar entre todos)
+```
+
+Com esse rebalanceamento, o score do candidato correto vai se destacar mais do segundo, aumentando a margem naturalmente e eliminando a necessidade do fallback de IA na maioria dos casos.
 
 ---
 
-### LACUNA 5 — Rastreabilidade de usuário nas edições do Cartão Ponto (MÉDIO)
-**Arquivo:** `src/pages/CartaoPonto.tsx` + `src/services/databaseService.ts`
+## Arquivos Modificados
 
-O `saveTimecardEdits` salva as edições mas a tabela `timecard_edits` não tem campo `edited_by`. O `audit_log` não é gerado ao salvar edições manuais no cartão ponto.
-
-**Impacto legal:** Sem rastreabilidade do responsável pela edição, o sistema não atende ao requisito de trilha de auditoria da Portaria 671.
-
-**Correção:**
-- No `handleSave` do `CartaoPonto.tsx`, usar `useAuth()` para obter o `user.id`
-- Registrar em `audit_logs` ao salvar: `{ action: 'TIMECARD_EDIT', entity_type: 'timecard_edits', entity_id: employeeId+month+year, user_id, details: { manualEditsCount, flagOverridesCount, justificativasCount } }`
-
----
-
-## Resumo dos Arquivos a Modificar
-
-| Arquivo | Lacuna | Complexidade |
+| Arquivo | Mudança | Impacto |
 |---|---|---|
-| `src/pages/movimentacoes/Batidas.tsx` | Audit log na exclusão + confirmação com motivo | Média |
-| `src/pages/relatorios/Auditoria.tsx` | Verificação de interjornada 11h (Art. 66 CLT) | Baixa |
-| `src/services/exportService.ts` | ACJEF com dados reais via `timecardService` | Alta |
-| `src/pages/cadastros/FuncionarioForm.tsx` | Fluxo de consentimento LGPD para biometria | Média |
-| `src/pages/CartaoPonto.tsx` | Audit log ao salvar edições manuais | Baixa |
+| `src/components/kiosk/KioskMode.tsx` | minMargin 0.08→0.03, comparisonSize 32→48, IA em paralelo | Elimina recusas incorretas e reduz tempo de fallback |
+| `src/services/localFacialCompare.ts` | Rebalancear pesos (hist↑, pHash↓, zone↑) | Aumenta margem entre candidato correto e segundo |
 
 ---
 
-## Nenhuma alteração de banco de dados é necessária
+## O que NÃO será alterado
 
-As tabelas `audit_logs` e `timecard_edits` já existem com a estrutura correta para receber todas as informações necessárias.
-
----
-
-## O que o sistema já tem (não será alterado)
-
-- Imutabilidade das batidas originais via campo `locked` e hash SHA-256
-- NSR sequencial na tabela `punches`
-- Estrutura de `timecard_edits` separada das batidas originais
-- Geração correta do AFDT (arquivo de batidas brutas)
-- Verificação de jornada >12h, intervalos curtos intradiários e excesso de extras
-- Exportação do Espelho de Ponto com assinatura digital
+- Threshold de 0.68 (está funcionando — o score do correto é 0.772)
+- Lógica de qualidade de imagem (já otimizada)
+- Lógica de filtro por departamento
+- Edge function (o problema é como é chamada, não o código dela)
+- Nenhuma mudança de banco de dados necessária
