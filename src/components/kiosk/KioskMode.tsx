@@ -239,6 +239,7 @@ async function runFacialComparison(
   const pSize = performanceConfig.biometryComparisonSize;
   const aSize = Math.max(pSize * 2, 64);
 
+  // ── Estágio 1: Pré-processar imagem capturada ───────────────────────
   let capturedData: PreProcessedData | null = null;
   try {
     capturedData = await preProcessImage(imageBase64, pSize, aSize);
@@ -246,6 +247,7 @@ async function runFacialComparison(
     console.error('[IdentifyByFace] Failed to pre-process captured image:', err);
   }
 
+  // ── Estágio 1: Score local rápido em todos os funcionários ──────────
   const allScores: { employee: Employee; score: number }[] = [];
   const total = employees.filter(e => e.foto_base64).length;
   let current = 0;
@@ -281,43 +283,59 @@ async function runFacialComparison(
 
   console.log(`[IdentifyByFace] Best: ${best.employee.nome} (${best.score.toFixed(3)}), 2nd: ${secondBestScore.toFixed(3)}, margin: ${margin.toFixed(3)}, threshold: ${facialConfigThreshold}, minMargin: ${facialConfigMinMargin}`);
 
-  if (best.score < facialConfigThreshold) {
-    console.warn(`[IdentifyByFace] Melhor score (${best.score.toFixed(3)}) abaixo do threshold (${facialConfigThreshold}). Rejeitando.`);
-    return null;
-  }
-
-  if (allScores.length <= 1 || margin >= facialConfigMinMargin) {
+  // ── Early Exit: score muito alto com margem segura → sem IA ─────────
+  const EARLY_EXIT_SCORE = 0.85;
+  const EARLY_EXIT_MARGIN = 0.10;
+  if (best.score >= EARLY_EXIT_SCORE && margin >= EARLY_EXIT_MARGIN) {
+    console.log(`[IdentifyByFace] Early exit: match local claro (${best.score.toFixed(3)}, margin ${margin.toFixed(3)}). Sem IA.`);
     return { employee: best.employee, score: best.score };
   }
 
+  // ── Offline: usar local com threshold elevado ────────────────────────
   if (!navigator.onLine) {
     const offlineBoostThreshold = facialConfigThreshold + 0.10;
     if (best.score >= offlineBoostThreshold) {
+      console.log(`[IdentifyByFace] Offline: aceitando com score elevado (${best.score.toFixed(3)}).`);
       return { employee: best.employee, score: best.score, offlineAccepted: true };
     }
+    console.warn(`[IdentifyByFace] Offline: score insuficiente (${best.score.toFixed(3)} < ${offlineBoostThreshold}). Rejeitando.`);
     return null;
   }
 
-  console.log(`[IdentifyByFace] Margem insuficiente (${margin.toFixed(3)} < ${facialConfigMinMargin}). Usando IA para desempatar (paralelo)...`);
-  // Top 2 em paralelo — reduz de ~18s (sequencial) para ~6s
-  const top2 = allScores.slice(0, 2).filter(c => c.employee.foto_base64);
+  // ── Estágio 2: IA decide entre os TOP 3 candidatos em paralelo ──────
+  const top3 = allScores.slice(0, 3).filter(c => c.employee.foto_base64);
+  console.log(`[IdentifyByFace] Enviando TOP ${top3.length} para IA (paralelo): ${top3.map(c => c.employee.nome).join(', ')}`);
 
   const aiResults = await Promise.allSettled(
-    top2.map(c => compareFacesWithAI(imageBase64, c.employee.foto_base64!))
+    top3.map(c => compareFacesWithAI(imageBase64, c.employee.foto_base64!))
   );
 
-  let bestAI: { employee: Employee; score: number } | null = null;
+  let bestAI: { employee: Employee; aiScore: number; localScore: number } | null = null;
   aiResults.forEach((res, i) => {
-    if (res.status === 'fulfilled' && res.value.success && res.value.match_score !== undefined) {
-      if (!bestAI || res.value.match_score > bestAI.score) {
-        bestAI = { employee: top2[i].employee, score: res.value.match_score };
+    const candidate = top3[i];
+    if (res.status === 'fulfilled') {
+      const aiScore = res.value.match_score ?? res.value.confidence ?? 0;
+      console.log(`[IdentifyByFace][AI] ${candidate.employee.nome}: success=${res.value.success}, aiScore=${aiScore.toFixed(3)}`);
+      if (res.value.success && (!bestAI || aiScore > bestAI.aiScore)) {
+        bestAI = { employee: candidate.employee, aiScore, localScore: candidate.score };
       }
-    } else if (res.status === 'rejected') {
-      console.error(`[IdentifyByFace][AI] Error verifying ${top2[i]?.employee.nome}:`, res.reason);
+    } else {
+      console.error(`[IdentifyByFace][AI] Erro para ${candidate?.employee.nome}:`, res.reason);
     }
   });
 
-  if (bestAI) return bestAI;
+  if (bestAI) {
+    console.log(`[IdentifyByFace] IA confirmou: ${(bestAI as any).employee.nome} (aiScore=${((bestAI as any).aiScore).toFixed(3)})`);
+    return { employee: (bestAI as any).employee, score: (bestAI as any).aiScore };
+  }
+
+  // ── Fallback final: se IA falhou mas local tem score acima do threshold ─
+  if (best.score >= facialConfigThreshold && margin >= facialConfigMinMargin) {
+    console.log(`[IdentifyByFace] IA sem resultado, usando fallback local (score=${best.score.toFixed(3)}, margin=${margin.toFixed(3)})`);
+    return { employee: best.employee, score: best.score };
+  }
+
+  console.warn(`[IdentifyByFace] Nenhuma confirmação (IA falhou, local insuficiente). Rejeitando.`);
   return null;
 }
 

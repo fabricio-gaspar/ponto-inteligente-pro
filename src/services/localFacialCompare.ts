@@ -296,6 +296,87 @@ export async function compareImagesLocally(
   }
 }
 
+// ─── compararImagem — função reutilizável pública ─────────────────────
+
+export interface ResultadoComparacao {
+  scoreSimilaridade: number;   // 0 a 100
+  resultado: 'IGUAL' | 'DIFERENTE' | 'ERRO_DETECCAO';
+  mensagem: string;
+}
+
+/**
+ * Compara duas imagens e retorna similaridade de 0-100%.
+ * Regra: ≥ 90 → IGUAL | < 90 → DIFERENTE | sem padrão → ERRO_DETECCAO
+ */
+export async function compararImagem(img1: string, img2: string): Promise<ResultadoComparacao> {
+  const SIZE = 64;
+  const VARIANCE_THRESHOLD = 150; // mínimo para considerar que há conteúdo detectável
+
+  try {
+    const [image1, image2] = await Promise.all([loadImage(img1), loadImage(img2)]);
+    const gray1 = imageToGrayscale(image1, SIZE);
+    const gray2 = imageToGrayscale(image2, SIZE);
+
+    // Verificar se há padrão visual suficiente em cada imagem
+    function calcVariance(gray: Uint8ClampedArray): number {
+      let mean = 0;
+      for (let i = 0; i < gray.length; i++) mean += gray[i];
+      mean /= gray.length;
+      let v = 0;
+      for (let i = 0; i < gray.length; i++) { const d = gray[i] - mean; v += d * d; }
+      return v / gray.length;
+    }
+
+    const variance1 = calcVariance(gray1);
+    const variance2 = calcVariance(gray2);
+
+    if (variance1 < VARIANCE_THRESHOLD || variance2 < VARIANCE_THRESHOLD) {
+      return {
+        scoreSimilaridade: 0,
+        resultado: 'ERRO_DETECCAO',
+        mensagem: 'Não foi possível detectar um rosto ou objeto válido em uma das imagens.',
+      };
+    }
+
+    // Calcular features: histograma + zone map + edge detection
+    const hist1 = computeHistogram(gray1);
+    const hist2 = computeHistogram(gray2);
+    const zone1 = computeZoneMap(gray1, SIZE);
+    const zone2 = computeZoneMap(gray2, SIZE);
+    const edge1 = computeEdgeMap(gray1, SIZE);
+    const edge2 = computeEdgeMap(gray2, SIZE);
+
+    const histScore = compareHistograms(hist1, hist2);
+    const zoneScore = compareZoneMaps(zone1, zone2);
+    const edgeScore = compareEdgeMaps(edge1, edge2, SIZE);
+
+    // Score ponderado: hist 40%, zone 35%, edge 25%
+    const rawScore = histScore * 0.40 + zoneScore * 0.35 + edgeScore * 0.25;
+    const scoreSimilaridade = Math.round(rawScore * 100);
+
+    if (scoreSimilaridade >= 90) {
+      return {
+        scoreSimilaridade,
+        resultado: 'IGUAL',
+        mensagem: `Imagens correspondem à mesma pessoa (${scoreSimilaridade}% de similaridade).`,
+      };
+    }
+
+    return {
+      scoreSimilaridade,
+      resultado: 'DIFERENTE',
+      mensagem: `Imagens não correspondem (${scoreSimilaridade}% de similaridade). Mínimo: 90%.`,
+    };
+  } catch (err) {
+    console.error('[compararImagem] Erro:', err);
+    return {
+      scoreSimilaridade: 0,
+      resultado: 'ERRO_DETECCAO',
+      mensagem: 'Erro ao processar as imagens. Verifique o formato e tente novamente.',
+    };
+  }
+}
+
 // ─── Análise de qualidade ──────────────────────────────────────────────
 
 export async function analyzeImageQuality(imageBase64: string): Promise<{
