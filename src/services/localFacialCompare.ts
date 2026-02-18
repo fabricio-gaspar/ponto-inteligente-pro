@@ -320,9 +320,12 @@ export async function analyzeImageQuality(imageBase64: string): Promise<{
     variance /= gray.length;
 
     const facialPattern = computeProportionScore(gray, ANALYSIS_SIZE);
-    const blurScore = Math.min(variance / 1500, 1);
-    const lightScore = (mean >= 40 && mean <= 220) ? 1 : (mean >= 20 && mean <= 240) ? 0.5 : 0.2;
-    const overallQuality = blurScore * 0.4 + lightScore * 0.3 + facialPattern * 0.3;
+    // blurScore: lowered divisor from 1500→800 so common tablet cameras pass more easily
+    const blurScore = Math.min(variance / 800, 1);
+    // lightScore: widened acceptable range for indoor / artificial lighting
+    const lightScore = (mean >= 30 && mean <= 230) ? 1 : (mean >= 15 && mean <= 245) ? 0.6 : 0.2;
+    // overallQuality: reduced facialPattern weight (unreliable on zoomed crops) and boosted blur weight
+    const overallQuality = blurScore * 0.55 + lightScore * 0.30 + facialPattern * 0.15;
 
     return { variance, meanLighting: mean, facialPattern, overallQuality };
   } catch {

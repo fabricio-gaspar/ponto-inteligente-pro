@@ -150,14 +150,14 @@ let performanceConfig = {
   biometryCacheTTL: 300,
 };
 let biometryConfig = {
-  biometryMinQuality: 0.70,
+  biometryMinQuality: 0.55,          // lowered: 0.70→0.55 (more permissive for tablets)
   biometryBlurDetection: true,
-  biometryBlurThreshold: 500,
+  biometryBlurThreshold: 200,        // lowered: 500→200 (tablet cameras have lower variance)
   biometryMinLighting: true,
-  biometryLightingMin: 40,
-  biometryLightingMax: 220,
-  biometryFramingCheck: true,
-  biometryFramingMinPercent: 0.30,
+  biometryLightingMin: 30,           // widened: 40→30
+  biometryLightingMax: 230,          // widened: 220→230
+  biometryFramingCheck: false,       // disabled by default: unreliable on facial-cropped captures
+  biometryFramingMinPercent: 0.20,   // lowered: 0.30→0.20
   biometrySaveScores: true,
 };
 
@@ -175,7 +175,10 @@ async function loadFacialConfig() {
       if (typeof cfg.biometryMinLighting === 'boolean') biometryConfig.biometryMinLighting = cfg.biometryMinLighting;
       if (typeof cfg.biometryLightingMin === 'number') biometryConfig.biometryLightingMin = cfg.biometryLightingMin;
       if (typeof cfg.biometryLightingMax === 'number') biometryConfig.biometryLightingMax = cfg.biometryLightingMax;
-      if (typeof cfg.biometryFramingCheck === 'boolean') biometryConfig.biometryFramingCheck = cfg.biometryFramingCheck;
+      // biometryFramingCheck: only override if explicitly set in server config (default is false for reliability)
+      if (Object.prototype.hasOwnProperty.call(cfg, 'biometryFramingCheck') && typeof cfg.biometryFramingCheck === 'boolean') {
+        biometryConfig.biometryFramingCheck = cfg.biometryFramingCheck;
+      }
       if (typeof cfg.biometryFramingMinPercent === 'number') biometryConfig.biometryFramingMinPercent = cfg.biometryFramingMinPercent;
       if (typeof cfg.biometrySaveScores === 'boolean') biometryConfig.biometrySaveScores = cfg.biometrySaveScores;
       // Performance config
@@ -592,25 +595,35 @@ export function KioskMode() {
 
     // Quality validation before identification
     const quality = await analyzeImageQuality(imageBase64);
-    console.log('[BiometryQuality]', quality);
+    console.log('[BiometryQuality]', {
+      variance: Math.round(quality.variance),
+      meanLighting: Math.round(quality.meanLighting),
+      facialPattern: (quality.facialPattern * 100).toFixed(0) + '%',
+      overallQuality: (quality.overallQuality * 100).toFixed(0) + '%',
+      thresholdMin: (biometryConfig.biometryMinQuality * 100).toFixed(0) + '%',
+    });
 
     const qualityErrors: string[] = [];
     if (quality.overallQuality < biometryConfig.biometryMinQuality) {
-      qualityErrors.push(`Qualidade geral insuficiente (${Math.round(quality.overallQuality * 100)}% < ${Math.round(biometryConfig.biometryMinQuality * 100)}%)`);
+      qualityErrors.push(`Qualidade insuficiente: ${Math.round(quality.overallQuality * 100)}% (mín. ${Math.round(biometryConfig.biometryMinQuality * 100)}%)`);
     }
     if (biometryConfig.biometryBlurDetection && quality.variance < biometryConfig.biometryBlurThreshold) {
-      qualityErrors.push(`Imagem desfocada (variância ${Math.round(quality.variance)} < ${biometryConfig.biometryBlurThreshold})`);
+      qualityErrors.push(`Imagem desfocada: variância ${Math.round(quality.variance)} (mín. ${biometryConfig.biometryBlurThreshold})`);
     }
     if (biometryConfig.biometryMinLighting && (quality.meanLighting < biometryConfig.biometryLightingMin || quality.meanLighting > biometryConfig.biometryLightingMax)) {
-      qualityErrors.push(`Iluminação inadequada (${Math.round(quality.meanLighting)} fora da faixa ${biometryConfig.biometryLightingMin}–${biometryConfig.biometryLightingMax})`);
+      qualityErrors.push(`Iluminação fora do intervalo: ${Math.round(quality.meanLighting)} (aceito: ${biometryConfig.biometryLightingMin}–${biometryConfig.biometryLightingMax})`);
     }
     if (biometryConfig.biometryFramingCheck && quality.facialPattern < biometryConfig.biometryFramingMinPercent) {
-      qualityErrors.push(`Enquadramento insuficiente (${Math.round(quality.facialPattern * 100)}% < ${Math.round(biometryConfig.biometryFramingMinPercent * 100)}%)`);
+      qualityErrors.push(`Enquadramento insuficiente: ${Math.round(quality.facialPattern * 100)}% (mín. ${Math.round(biometryConfig.biometryFramingMinPercent * 100)}%)`);
     }
 
     if (qualityErrors.length > 0) {
       BEEP_ERROR();
-      setState({ step: 'ERROR', errorMessage: `Captura rejeitada:\n• ${qualityErrors.join('\n• ')}`, capturedImage: imageBase64 });
+      setState({
+        step: 'ERROR',
+        errorMessage: `Captura rejeitada. Ajuste a posição/iluminação:\n• ${qualityErrors.join('\n• ')}`,
+        capturedImage: imageBase64,
+      });
       setFallbackMatricula('');
       return;
     }
@@ -641,7 +654,11 @@ export function KioskMode() {
       await registerPunch(match.employee, imageBase64, punches.length, match.score, match.offlineAccepted);
     } else {
       BEEP_ERROR();
-      setState({ step: 'ERROR', errorMessage: 'Não foi possível identificar o funcionário pela biometria facial.', capturedImage: imageBase64 });
+      setState({
+        step: 'ERROR',
+        errorMessage: 'Não foi possível identificar o funcionário. Tente aproximar o rosto da câmera e garantir boa iluminação. Use a matrícula como alternativa.',
+        capturedImage: imageBase64,
+      });
       setFallbackMatricula('');
     }
   };
