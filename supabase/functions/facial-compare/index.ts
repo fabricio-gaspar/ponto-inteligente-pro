@@ -32,13 +32,15 @@ serve(async (req) => {
     if (mode === "compare" && registered_image) {
       userContent.push({
         type: "text",
-        text: `You are a biometric face verification system.
-Look at Image 1 (live capture) and Image 2 (registered photo).
+        text: `You are a biometric face verification system for workplace attendance.
+Look at Image 1 (live capture from kiosk camera) and Image 2 (registered employee photo).
 Answer only: Are these the SAME person?
-Focus on: facial bone structure, eye shape, nose, lips, chin.
-Ignore: lighting, angle, expression, hair, glasses.
-Be strict: 90%+ confidence required to confirm same person.
-Image 1 is the CAPTURED image (from camera). Image 2 is the REGISTERED image (from database).`,
+Focus on: facial bone structure, eye shape, nose bridge, lips, chin shape.
+Ignore: lighting differences, angle variations, expression, hair, glasses, image quality.
+Be balanced: 70%+ confidence is sufficient to confirm same person.
+This is a workplace attendance system, not a high-security application.
+Err on the side of acceptance if facial structure matches — false rejections are more disruptive than false acceptances here.
+Image 1 is the CAPTURED image (from kiosk camera). Image 2 is the REGISTERED image (from database).`,
       });
       userContent.push({
         type: "image_url",

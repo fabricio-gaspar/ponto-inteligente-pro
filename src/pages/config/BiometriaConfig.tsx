@@ -5,13 +5,14 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Slider } from '@/components/ui/slider';
-import { Save, ScanFace, Eye, Sun, Frame, ClipboardCheck, ShieldCheck, ShieldAlert, Shield, ShieldOff, Zap, Loader2, Star } from 'lucide-react';
+import { Save, ScanFace, Eye, Sun, Frame, ClipboardCheck, ShieldCheck, ShieldAlert, Shield, ShieldOff, Zap, Loader2, Star, RefreshCw } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { Progress } from '@/components/ui/progress';
 
 interface BiometryConfig {
   biometryQualityLevel: 'baixo' | 'medio' | 'alto' | 'rigoroso';
@@ -61,10 +62,38 @@ const levelMeta: Record<string, { label: string; icon: React.ElementType; color:
   rigoroso: { label: 'Rigoroso', icon: ShieldCheck, color: 'text-red-600 bg-red-100 border-red-300', description: 'Máxima segurança — pode rejeitar capturas válidas' },
 };
 
+/**
+ * Aplica crop facial (60%x70%, offset 15%) numa foto base64 via Canvas.
+ * Mesmo algoritmo do captureFrame do quiosque.
+ */
+async function normalizarFotoCanvas(base64: string): Promise<string> {
+  return new Promise((resolve) => {
+    const src = base64.startsWith('data:') ? base64 : `data:image/jpeg;base64,${base64}`;
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const cropW = img.naturalWidth * 0.6;
+      const cropH = img.naturalHeight * 0.7;
+      const sx = (img.naturalWidth - cropW) / 2;
+      const sy = img.naturalHeight * 0.15;
+      canvas.width = Math.round(cropW);
+      canvas.height = Math.round(cropH);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) { resolve(base64); return; }
+      ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => resolve(base64);
+    img.src = src;
+  });
+}
+
 export default function BiometriaConfig() {
   const [config, setConfig] = useState<BiometryConfig>(defaultConfig);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [normalizing, setNormalizing] = useState(false);
+  const [normalizeProgress, setNormalizeProgress] = useState<{ current: number; total: number } | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -113,6 +142,52 @@ export default function BiometriaConfig() {
       toast({ title: 'Erro ao salvar', description: err?.message || 'Falha ao salvar configurações.', variant: 'destructive' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleNormalizarFotos = async () => {
+    setNormalizing(true);
+    setNormalizeProgress(null);
+    try {
+      const { data: employees, error } = await supabase
+        .from('employees')
+        .select('id, nome, foto_base64')
+        .eq('facial_enabled', true)
+        .eq('ativo', true)
+        .not('foto_base64', 'is', null);
+
+      if (error) throw error;
+      const total = (employees || []).length;
+      if (total === 0) {
+        toast({ title: 'Nenhum funcionário', description: 'Nenhum funcionário com biometria ativa e foto cadastrada.' });
+        return;
+      }
+
+      let processados = 0;
+      let erros = 0;
+
+      for (const emp of employees || []) {
+        setNormalizeProgress({ current: processados + 1, total });
+        try {
+          const normalizada = await normalizarFotoCanvas(emp.foto_base64!);
+          await supabase.from('employees').update({ foto_base64: normalizada } as any).eq('id', emp.id);
+          processados++;
+        } catch (e) {
+          console.error(`[Normalizar] Erro em ${emp.nome}:`, e);
+          erros++;
+          processados++;
+        }
+      }
+
+      toast({
+        title: 'Normalização concluída',
+        description: `${processados - erros} fotos normalizadas com sucesso.${erros > 0 ? ` ${erros} erros.` : ''}`,
+      });
+    } catch (err: any) {
+      toast({ title: 'Erro na normalização', description: err?.message, variant: 'destructive' });
+    } finally {
+      setNormalizing(false);
+      setNormalizeProgress(null);
     }
   };
 
@@ -405,6 +480,44 @@ export default function BiometriaConfig() {
                   Quanto tempo as fotos ficam em cache no navegador antes de recarregar do servidor.
                 </p>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Normalização de Fotos */}
+          <Card className="shadow-sm border-primary/30">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><RefreshCw className="w-5 h-5 text-primary" />Normalização de Fotos para Biometria</CardTitle>
+              <CardDescription>
+                Re-aplica o corte facial (60%×70%) em todas as fotos cadastradas para garantir que o enquadramento seja compatível com as capturas do quiosque. Recomendado quando o reconhecimento retorna sempre negativo.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {normalizeProgress && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-muted-foreground">Normalizando fotos...</span>
+                    <span className="font-mono font-medium">{normalizeProgress.current}/{normalizeProgress.total}</span>
+                  </div>
+                  <Progress value={(normalizeProgress.current / normalizeProgress.total) * 100} className="h-2" />
+                </div>
+              )}
+              <div className="flex items-start gap-3 p-3 rounded-lg bg-primary/5 border border-primary/20">
+                <RefreshCw className="w-4 h-4 text-primary mt-0.5 shrink-0" />
+                <p className="text-sm text-muted-foreground">
+                  Esta operação busca todos os funcionários com biometria ativa e re-processa suas fotos aplicando o mesmo enquadramento facial usado pelo quiosque. Fotos antigas de documentos ou corpo inteiro serão recortadas focando no rosto.
+                </p>
+              </div>
+              <Button
+                onClick={handleNormalizarFotos}
+                disabled={normalizing}
+                variant="outline"
+                className="border-primary text-primary hover:bg-primary hover:text-primary-foreground"
+              >
+                {normalizing
+                  ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Normalizando...</>
+                  : <><RefreshCw className="w-4 h-4 mr-2" />Normalizar Fotos para Biometria</>
+                }
+              </Button>
             </CardContent>
           </Card>
 

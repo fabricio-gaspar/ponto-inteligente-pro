@@ -231,6 +231,71 @@ async function preloadAndProcessPhotos() {
   console.log(`[Preload] Pre-processed ${count} new photos, total cached: ${preProcessedCache.size}`);
 }
 
+/**
+ * Normaliza uma foto do banco para ter o mesmo crop facial que a captura do quiosque.
+ * Aplica crop central 60% largura x 70% altura com 15% de offset superior.
+ * Isso garante que a IA compare imagens com o mesmo enquadramento.
+ */
+function normalizeFotoParaIA(base64: string): string {
+  try {
+    // Already a data URL? use as-is for the canvas; otherwise convert
+    const src = base64.startsWith('data:') ? base64 : `data:image/jpeg;base64,${base64}`;
+    const img = new Image();
+    img.src = src;
+    // Synchronous trick: if not loaded yet, return original (canvas drawImage handles it async)
+    // For async path we return the original and the AI will still work (just without crop)
+    if (!img.complete || !img.naturalWidth) return base64;
+
+    const canvas = document.createElement('canvas');
+    const cropW = img.naturalWidth * 0.6;
+    const cropH = img.naturalHeight * 0.7;
+    const sx = (img.naturalWidth - cropW) / 2;
+    const sy = img.naturalHeight * 0.15; // 15% from top, same as captureFrame
+    canvas.width = Math.round(cropW);
+    canvas.height = Math.round(cropH);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return base64;
+    ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.8);
+  } catch {
+    return base64;
+  }
+}
+
+/**
+ * Normaliza uma foto do banco de forma assíncrona para garantir que a imagem
+ * seja carregada antes do crop. Versão assíncrona do normalizeFotoParaIA.
+ */
+async function normalizeFotoParaIAAsync(base64: string): Promise<string> {
+  return new Promise((resolve) => {
+    try {
+      const src = base64.startsWith('data:') ? base64 : `data:image/jpeg;base64,${base64}`;
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          const cropW = img.naturalWidth * 0.6;
+          const cropH = img.naturalHeight * 0.7;
+          const sx = (img.naturalWidth - cropW) / 2;
+          const sy = img.naturalHeight * 0.15;
+          canvas.width = Math.round(cropW);
+          canvas.height = Math.round(cropH);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) { resolve(base64); return; }
+          ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        } catch {
+          resolve(base64);
+        }
+      };
+      img.onerror = () => resolve(base64);
+      img.src = src;
+    } catch {
+      resolve(base64);
+    }
+  });
+}
+
 async function runFacialComparison(
   employees: Employee[],
   imageBase64: string,
@@ -306,8 +371,13 @@ async function runFacialComparison(
   const top3 = allScores.slice(0, 3).filter(c => c.employee.foto_base64);
   console.log(`[IdentifyByFace] Enviando TOP ${top3.length} para IA (paralelo): ${top3.map(c => c.employee.nome).join(', ')}`);
 
+  // Normalizar fotos do banco com o mesmo crop da captura antes de enviar à IA
+  const normalizedPhotos = await Promise.all(
+    top3.map(c => normalizeFotoParaIAAsync(c.employee.foto_base64!))
+  );
+
   const aiResults = await Promise.allSettled(
-    top3.map(c => compareFacesWithAI(imageBase64, c.employee.foto_base64!))
+    top3.map((c, i) => compareFacesWithAI(imageBase64, normalizedPhotos[i]))
   );
 
   let bestAI: { employee: Employee; aiScore: number; localScore: number } | null = null;
@@ -329,8 +399,8 @@ async function runFacialComparison(
     return { employee: (bestAI as any).employee, score: (bestAI as any).aiScore };
   }
 
-  // ── Fallback final: se IA falhou mas local tem score acima do threshold ─
-  if (best.score >= facialConfigThreshold && margin >= facialConfigMinMargin) {
+  // ── Fallback final: se IA falhou mas local tem score acima do threshold (reduzido para 0.60) ─
+  if (best.score >= Math.min(facialConfigThreshold, 0.60) && margin >= facialConfigMinMargin) {
     console.log(`[IdentifyByFace] IA sem resultado, usando fallback local (score=${best.score.toFixed(3)}, margin=${margin.toFixed(3)})`);
     return { employee: best.employee, score: best.score };
   }
