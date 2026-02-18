@@ -48,8 +48,29 @@ export default function Auditoria() {
         const prev = empPunches[i - 1];
         const curr = empPunches[i];
         const diffMinutes = differenceInMinutes(parseISO(curr.timestamp), parseISO(prev.timestamp));
+
+        // Batidas rápidas no mesmo dia
         if (diffMinutes < 1 && prev.timestamp.split('T')[0] === curr.timestamp.split('T')[0]) {
           allFindings.push({ id: `rapid-${emp.id}-${i}`, tipo: 'ALERTA', categoria: 'Batidas Rápidas', funcionario: emp.nome, data: format(parseISO(curr.timestamp), 'dd/MM/yyyy'), descricao: 'Batidas registradas em menos de 1 minuto', detalhes: `Intervalo de apenas ${diffMinutes} minuto(s) entre marcações` });
+        }
+
+        // ART. 66 CLT — Interjornada mínima de 11 horas (660 minutos) entre dias diferentes
+        const prevDay = prev.timestamp.split('T')[0];
+        const currDay = curr.timestamp.split('T')[0];
+        if (prevDay !== currDay && prev.type === 'SAIDA' && curr.type === 'ENTRADA') {
+          if (diffMinutes < 660) {
+            const horasReais = Math.floor(diffMinutes / 60);
+            const minutosReais = diffMinutes % 60;
+            allFindings.push({
+              id: `interjornada-${emp.id}-${i}`,
+              tipo: 'CRITICO',
+              categoria: 'Interjornada (Art. 66 CLT)',
+              funcionario: emp.nome,
+              data: format(parseISO(currDay), 'dd/MM/yyyy'),
+              descricao: `Descanso interjornada insuficiente: apenas ${horasReais}h${minutosReais > 0 ? `${minutosReais}min` : ''} (mínimo legal: 11 horas)`,
+              detalhes: `Saída: ${format(parseISO(prev.timestamp), 'dd/MM HH:mm')} → Entrada: ${format(parseISO(curr.timestamp), 'dd/MM HH:mm')}. Violação do Art. 66 da CLT.`,
+            });
+          }
         }
       }
 

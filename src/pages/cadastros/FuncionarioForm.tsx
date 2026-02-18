@@ -19,8 +19,9 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { Settings, Plus, CalendarIcon, User, Table2, ShieldCheck, ShieldOff, Camera, Loader2, Globe } from 'lucide-react';
+import { Settings, Plus, CalendarIcon, User, Table2, ShieldCheck, ShieldOff, Camera, Loader2, Globe, ShieldAlert } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
+import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
 import { TabDadosAdicionais } from '@/components/funcionario/TabDadosAdicionais';
 import { TabCentral } from '@/components/funcionario/TabCentral';
@@ -28,9 +29,18 @@ import { TabAfastamentos } from '@/components/funcionario/TabAfastamentos';
 import { TabArquivos } from '@/components/funcionario/TabArquivos';
 import { TabEquipamentos } from '@/components/funcionario/TabEquipamentos';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/contexts/AuthContext';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from '@/components/ui/dialog';
 
 // Máscaras
 const formatCPF = (value: string) => {
@@ -45,9 +55,12 @@ export default function FuncionarioForm() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEditing = Boolean(id);
   const [loading, setLoading] = useState(false);
+  const [lgpdConsentDialogOpen, setLgpdConsentDialogOpen] = useState(false);
+  const [lgpdConsentRegistered, setLgpdConsentRegistered] = useState(false);
 
   const [companies, setCompanies] = useState<{ id: string; nome: string }[]>([]);
   const [schedules, setSchedules] = useState<{ id: string; descricao: string }[]>([]);
@@ -880,10 +893,26 @@ export default function FuncionarioForm() {
                     </div>
                     <Switch
                       checked={formData.facial_enabled}
-                      onCheckedChange={(checked) => setFormData({ ...formData, facial_enabled: checked })}
+                      onCheckedChange={(checked) => {
+                        if (checked && !lgpdConsentRegistered) {
+                          // LGPD Art. 11 — exibir termo de consentimento antes de ativar
+                          setLgpdConsentDialogOpen(true);
+                        } else {
+                          setFormData({ ...formData, facial_enabled: checked });
+                          if (!checked) setLgpdConsentRegistered(false);
+                        }
+                      }}
                       disabled={!formData.foto_base64}
                     />
                   </div>
+                  {lgpdConsentRegistered && (
+                    <div className="flex items-center gap-2 p-3 rounded-lg border border-primary/30 bg-primary/5">
+                      <ShieldAlert className="w-4 h-4 text-primary shrink-0" />
+                      <p className="text-xs text-primary font-medium">
+                        Consentimento LGPD registrado — Dados biométricos tratados com base legal (Art. 11, Lei 13.709/2018)
+                      </p>
+                    </div>
+                  )}
                   {!formData.foto_base64 && (
                     <p className="text-center text-sm text-muted-foreground">
                       Para ativar a biometria facial, adicione uma foto do funcionário na seção "Dados de Identificação".
@@ -932,6 +961,80 @@ export default function FuncionarioForm() {
             </div>
           </div>
         </form>
+
+        {/* Diálogo de Consentimento LGPD — Art. 11, Lei 13.709/2018 */}
+        <Dialog open={lgpdConsentDialogOpen} onOpenChange={setLgpdConsentDialogOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ShieldAlert className="h-5 w-5 text-primary" />
+                Termo de Consentimento — LGPD
+              </DialogTitle>
+              <DialogDescription>
+                Dados biométricos são dados sensíveis conforme Art. 11 da Lei 13.709/2018
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-2 text-sm text-foreground">
+              <div className="bg-muted/40 rounded-lg p-4 space-y-2 text-xs leading-relaxed border">
+                <p className="font-semibold text-foreground">TERMO DE CONSENTIMENTO PARA TRATAMENTO DE DADOS BIOMÉTRICOS</p>
+                <p>
+                  Nos termos da <strong>Lei Geral de Proteção de Dados (Lei 13.709/2018 — LGPD)</strong>, especificamente do <strong>Art. 11</strong>, que classifica dados biométricos como dados pessoais sensíveis, confirmo que:
+                </p>
+                <ul className="list-disc list-inside space-y-1">
+                  <li>O funcionário <strong>{/* nome inserido abaixo */}</strong> foi informado sobre o tratamento de sua imagem biométrica;</li>
+                  <li>O funcionário <strong>consentiu expressamente</strong> com o uso de reconhecimento facial para registro de ponto;</li>
+                  <li>Os dados serão usados <strong>exclusivamente</strong> para controle de jornada (base legal: execução de contrato de trabalho);</li>
+                  <li>O armazenamento é seguro, criptografado e com acesso restrito;</li>
+                  <li>O funcionário tem direito de revogar este consentimento a qualquer momento.</li>
+                </ul>
+                <p className="text-muted-foreground">
+                  Ao confirmar, o administrador declara que o consentimento foi obtido e este registro será gravado permanentemente no log de auditoria com data, hora e usuário responsável.
+                </p>
+              </div>
+            </div>
+
+            <DialogFooter className="flex gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setLgpdConsentDialogOpen(false);
+                  setFormData(prev => ({ ...prev, facial_enabled: false }));
+                }}
+              >
+                Cancelar
+              </Button>
+              <Button
+                onClick={async () => {
+                  // Registrar consentimento no audit_log
+                  await supabase.from('audit_logs').insert({
+                    action: 'LGPD_CONSENT_FACIAL',
+                    entity_type: 'employee',
+                    entity_id: id || 'novo_cadastro',
+                    user_id: user?.id ?? null,
+                    details: {
+                      funcionario_nome: formData.nome,
+                      consentido_em: new Date().toISOString(),
+                      admin_email: user?.email ?? 'desconhecido',
+                      base_legal: 'Art. 11 LGPD — Lei 13.709/2018',
+                      finalidade: 'Controle de jornada via reconhecimento facial',
+                    },
+                  } as any);
+
+                  setLgpdConsentRegistered(true);
+                  setFormData(prev => ({ ...prev, facial_enabled: true }));
+                  setLgpdConsentDialogOpen(false);
+                  toast({
+                    title: 'Consentimento LGPD registrado',
+                    description: 'O termo de consentimento foi gravado no log de auditoria.',
+                  });
+                }}
+              >
+                Confirmar Consentimento
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </AppLayout>
   );
