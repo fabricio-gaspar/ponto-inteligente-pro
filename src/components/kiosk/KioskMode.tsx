@@ -434,7 +434,7 @@ async function createPunchRecord(data: {
   }
 }
 
-const COUNTDOWN_SECONDS = 5;
+const COUNTDOWN_SECONDS = 3;
 const SUCCESS_DISPLAY_SECONDS = 7;
 
 const PUNCH_TYPE_LABELS: Record<string, string> = {
