@@ -117,6 +117,9 @@ export default function FuncionarioForm() {
     conta: '',
     pix: '',
     portal_nivel: 'leitura',
+    // Características Biométricas Auxiliares
+    cor_cabelo: '',
+    usa_oculos: false,
   });
 
   useEffect(() => {
@@ -201,6 +204,9 @@ export default function FuncionarioForm() {
       conta: (employee as any).conta || '',
       pix: (employee as any).pix || '',
       portal_nivel: (employee as any).portal_nivel || 'leitura',
+      // Características Biométricas Auxiliares
+      cor_cabelo: (employee as any).cor_cabelo || '',
+      usa_oculos: (employee as any).usa_oculos ?? false,
     });
     if (employee.data_admissao) {
       const d = new Date(employee.data_admissao + 'T00:00:00');
@@ -338,6 +344,8 @@ export default function FuncionarioForm() {
         conta: formData.conta || null,
         pix: formData.pix || null,
         portal_nivel: formData.portal_nivel || 'leitura',
+        cor_cabelo: formData.cor_cabelo || null,
+        usa_oculos: formData.usa_oculos ?? false,
       };
 
       if (isEditing && id) {
@@ -918,6 +926,47 @@ export default function FuncionarioForm() {
                       Para ativar a biometria facial, adicione uma foto do funcionário na seção "Dados de Identificação".
                     </p>
                   )}
+
+                  {/* Características Biométricas Auxiliares */}
+                  <div className="border rounded-lg p-4 space-y-4 bg-muted/20">
+                    <div>
+                      <p className="text-sm font-semibold text-foreground">Características Biométricas Auxiliares</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Usadas como filtros de pré-seleção no reconhecimento sem IA
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3">
+                      <div className="space-y-1.5">
+                        <Label className="text-sm">Cor de cabelo predominante</Label>
+                        <Select
+                          value={formData.cor_cabelo || 'nao_informado'}
+                          onValueChange={(v) => setFormData({ ...formData, cor_cabelo: v === 'nao_informado' ? '' : v })}
+                        >
+                          <SelectTrigger className="h-9">
+                            <SelectValue placeholder="Selecione..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="nao_informado">Não informado</SelectItem>
+                            <SelectItem value="preto">Preto</SelectItem>
+                            <SelectItem value="castanho">Castanho</SelectItem>
+                            <SelectItem value="loiro">Loiro</SelectItem>
+                            <SelectItem value="grisalho">Grisalho / Branco</SelectItem>
+                            <SelectItem value="ruivo">Ruivo</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="flex items-center justify-between py-1">
+                        <div>
+                          <p className="text-sm font-medium text-foreground">Usa óculos</p>
+                          <p className="text-xs text-muted-foreground">Óculos de grau ou solar habitualmente</p>
+                        </div>
+                        <Switch
+                          checked={formData.usa_oculos}
+                          onCheckedChange={(v) => setFormData({ ...formData, usa_oculos: v })}
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </TabsContent>
 

@@ -143,6 +143,15 @@ function applyDeviceFilters(employees: Employee[]): Employee[] {
 
 let facialConfigThreshold = 0.68;
 let facialConfigMinMargin = 0.03;
+let geminiEnabled = true; // toggle de IA
+let geminiThreshold = 0.70; // threshold mínimo da IA (0–1)
+
+// Filtros físicos de pré-seleção (sem IA)
+let facialPhysicalFilters: {
+  sexo: string | null; // 'M' | 'F' | null
+  cabelo: string | null;
+  oculos: string | null; // 'sim' | 'nao' | null
+} = { sexo: null, cabelo: null, oculos: null };
 let performanceConfig = {
   biometryCaptureResolution: 480,
   biometryComparisonSize: 48,
@@ -172,18 +181,16 @@ async function loadFacialConfig() {
         facialConfigMinMargin = Math.min(cfg.facialMinMargin, 0.04);
       }
       // Load biometry quality config
-      // Protective layer: only accept values from DB if not more restrictive than safe defaults
       if (typeof cfg.biometryMinQuality === 'number') {
-        biometryConfig.biometryMinQuality = Math.min(cfg.biometryMinQuality, 0.70); // cap at 0.70
+        biometryConfig.biometryMinQuality = Math.min(cfg.biometryMinQuality, 0.70);
       }
       if (typeof cfg.biometryBlurDetection === 'boolean') biometryConfig.biometryBlurDetection = cfg.biometryBlurDetection;
       if (typeof cfg.biometryBlurThreshold === 'number') {
-        biometryConfig.biometryBlurThreshold = Math.min(cfg.biometryBlurThreshold, 300); // cap at 300
+        biometryConfig.biometryBlurThreshold = Math.min(cfg.biometryBlurThreshold, 300);
       }
       if (typeof cfg.biometryMinLighting === 'boolean') biometryConfig.biometryMinLighting = cfg.biometryMinLighting;
       if (typeof cfg.biometryLightingMin === 'number') biometryConfig.biometryLightingMin = cfg.biometryLightingMin;
       if (typeof cfg.biometryLightingMax === 'number') biometryConfig.biometryLightingMax = cfg.biometryLightingMax;
-      // biometryFramingCheck: only override if explicitly set in server config (default is false for reliability)
       if (Object.prototype.hasOwnProperty.call(cfg, 'biometryFramingCheck') && typeof cfg.biometryFramingCheck === 'boolean') {
         biometryConfig.biometryFramingCheck = cfg.biometryFramingCheck;
       }
@@ -194,13 +201,24 @@ async function loadFacialConfig() {
       if (typeof cfg.biometryComparisonSize === 'number') performanceConfig.biometryComparisonSize = cfg.biometryComparisonSize;
       if (typeof cfg.biometryPreloadPhotos === 'boolean') performanceConfig.biometryPreloadPhotos = cfg.biometryPreloadPhotos;
       if (typeof cfg.biometryCacheTTL === 'number') performanceConfig.biometryCacheTTL = cfg.biometryCacheTTL;
-      // Update cache TTL
       configuredCacheTTL = performanceConfig.biometryCacheTTL * 1000;
-      // Load device filters
+      // Load device filters (legado)
       if (cfg.deviceFilters) {
         deviceFiltersConfig = { ...deviceFiltersConfig, ...cfg.deviceFilters };
       }
-      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, minMargin=${facialConfigMinMargin}, deviceFilters=`, deviceFiltersConfig);
+      // ── NOVOS CAMPOS ──────────────────────────────────────────────────
+      // Toggle de IA
+      if (typeof cfg.geminiEnabled === 'boolean') geminiEnabled = cfg.geminiEnabled;
+      if (typeof cfg.geminiThreshold === 'number') geminiThreshold = cfg.geminiThreshold / 100; // converte de 0-100 para 0-1
+      // Filtros físicos de pré-seleção (sem IA)
+      facialPhysicalFilters.sexo = (cfg.filtroSexo && cfg.filtroSexo !== 'nao_filtrar') ? cfg.filtroSexo : null;
+      facialPhysicalFilters.cabelo = (cfg.filtroCabelo && cfg.filtroCabelo !== 'nao_filtrar') ? cfg.filtroCabelo : null;
+      facialPhysicalFilters.oculos = (cfg.filtroOculos && cfg.filtroOculos !== 'nao_filtrar') ? cfg.filtroOculos : null;
+      // Threshold de reconhecimento (confiancaMinReconhecimento converte de 0-100 para 0-1)
+      if (typeof cfg.confiancaMinReconhecimento === 'number') {
+        facialConfigThreshold = cfg.confiancaMinReconhecimento / 100;
+      }
+      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, geminiEnabled=${geminiEnabled}, physicalFilters=`, facialPhysicalFilters);
     }
   } catch (err) {
     console.warn('[FacialConfig] Failed to load, using defaults:', err);
@@ -296,6 +314,29 @@ async function normalizeFotoParaIAAsync(base64: string): Promise<string> {
   });
 }
 
+
+async function applyPhysicalFilters(employees: Employee[]): Promise<Employee[]> {
+  const { sexo, cabelo, oculos } = facialPhysicalFilters;
+  if (!sexo && !cabelo && !oculos) return employees;
+  
+  const filtered = employees.filter(emp => {
+    const e = emp as any;
+    if (sexo && e.sexo && e.sexo !== sexo) return false;
+    if (cabelo && e.cor_cabelo && e.cor_cabelo !== cabelo) return false;
+    if (oculos !== null && oculos !== undefined) {
+      const empOculos = e.usa_oculos;
+      if (oculos === 'sim' && empOculos === false) return false;
+      if (oculos === 'nao' && empOculos === true) return false;
+    }
+    return true;
+  });
+
+  // Se o filtro eliminar todos (atributos não preenchidos), usa lista original para não bloquear todos
+  const result = filtered.length > 0 ? filtered : employees;
+  console.log(`[PhysicalFilter] ${employees.length} → ${result.length} (sexo=${sexo}, cabelo=${cabelo}, óculos=${oculos})`);
+  return result;
+}
+
 async function runFacialComparison(
   employees: Employee[],
   imageBase64: string,
@@ -303,6 +344,9 @@ async function runFacialComparison(
 ): Promise<{ employee: Employee; score: number; offlineAccepted?: boolean } | null> {
   const pSize = performanceConfig.biometryComparisonSize;
   const aSize = Math.max(pSize * 2, 64);
+
+  // ── Pré-filtragem por atributos físicos (sexo, cabelo, óculos) ────────
+  const filteredEmployees = await applyPhysicalFilters(employees);
 
   // ── Estágio 1: Pré-processar imagem capturada ───────────────────────
   let capturedData: PreProcessedData | null = null;
@@ -312,12 +356,12 @@ async function runFacialComparison(
     console.error('[IdentifyByFace] Failed to pre-process captured image:', err);
   }
 
-  // ── Estágio 1: Score local rápido em todos os funcionários ──────────
+  // ── Estágio 1: Score local rápido em todos os funcionários filtrados ──
   const allScores: { employee: Employee; score: number }[] = [];
-  const total = employees.filter(e => e.foto_base64).length;
+  const total = filteredEmployees.filter(e => e.foto_base64).length;
   let current = 0;
 
-  for (const emp of employees) {
+  for (const emp of filteredEmployees) {
     if (!emp.foto_base64) continue;
     current++;
     onProgress?.(current, total);
@@ -346,7 +390,7 @@ async function runFacialComparison(
   const secondBestScore = allScores.length > 1 ? allScores[1].score : 0;
   const margin = best.score - secondBestScore;
 
-  console.log(`[IdentifyByFace] Best: ${best.employee.nome} (${best.score.toFixed(3)}), 2nd: ${secondBestScore.toFixed(3)}, margin: ${margin.toFixed(3)}, threshold: ${facialConfigThreshold}, minMargin: ${facialConfigMinMargin}`);
+  console.log(`[IdentifyByFace] Best: ${best.employee.nome} (${best.score.toFixed(3)}), 2nd: ${secondBestScore.toFixed(3)}, margin: ${margin.toFixed(3)}, threshold: ${facialConfigThreshold}, geminiEnabled: ${geminiEnabled}`);
 
   // ── Early Exit: score muito alto com margem segura → sem IA ─────────
   const EARLY_EXIT_SCORE = 0.85;
@@ -367,11 +411,22 @@ async function runFacialComparison(
     return null;
   }
 
+  // ── Estágio 2: IA (apenas se geminiEnabled = true) ──────────────────
+  if (!geminiEnabled) {
+    // Modo local puro — sem chamada à IA
+    const localThreshold = Math.min(facialConfigThreshold, 0.60);
+    if (best.score >= localThreshold && margin >= facialConfigMinMargin) {
+      console.log(`[IdentifyByFace][LocalPuro] Aceito por score local (${best.score.toFixed(3)}, margin=${margin.toFixed(3)})`);
+      return { employee: best.employee, score: best.score };
+    }
+    console.warn(`[IdentifyByFace][LocalPuro] Score insuficiente (${best.score.toFixed(3)} < ${localThreshold}). Rejeitando.`);
+    return null;
+  }
+
   // ── Estágio 2: IA decide entre os TOP 3 candidatos em paralelo ──────
   const top3 = allScores.slice(0, 3).filter(c => c.employee.foto_base64);
   console.log(`[IdentifyByFace] Enviando TOP ${top3.length} para IA (paralelo): ${top3.map(c => c.employee.nome).join(', ')}`);
 
-  // Normalizar fotos do banco com o mesmo crop da captura antes de enviar à IA
   const normalizedPhotos = await Promise.all(
     top3.map(c => normalizeFotoParaIAAsync(c.employee.foto_base64!))
   );
@@ -399,7 +454,7 @@ async function runFacialComparison(
     return { employee: (bestAI as any).employee, score: (bestAI as any).aiScore };
   }
 
-  // ── Fallback final: se IA falhou mas local tem score acima do threshold (reduzido para 0.60) ─
+  // ── Fallback final: IA falhou, usar local ────────────────────────────
   if (best.score >= Math.min(facialConfigThreshold, 0.60) && margin >= facialConfigMinMargin) {
     console.log(`[IdentifyByFace] IA sem resultado, usando fallback local (score=${best.score.toFixed(3)}, margin=${margin.toFixed(3)})`);
     return { employee: best.employee, score: best.score };
@@ -408,6 +463,7 @@ async function runFacialComparison(
   console.warn(`[IdentifyByFace] Nenhuma confirmação (IA falhou, local insuficiente). Rejeitando.`);
   return null;
 }
+
 
 async function identifyByFace(
   imageBase64: string,

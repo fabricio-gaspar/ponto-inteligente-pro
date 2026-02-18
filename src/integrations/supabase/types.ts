@@ -402,6 +402,7 @@ export type Database = {
           cep: string | null
           cidade: string | null
           conta: string | null
+          cor_cabelo: string | null
           cpf: string
           created_at: string
           ctps: string | null
@@ -442,6 +443,7 @@ export type Database = {
           telefone: string | null
           titulo_eleitor: string | null
           updated_at: string
+          usa_oculos: boolean | null
         }
         Insert: {
           agencia?: string | null
@@ -452,6 +454,7 @@ export type Database = {
           cep?: string | null
           cidade?: string | null
           conta?: string | null
+          cor_cabelo?: string | null
           cpf: string
           created_at?: string
           ctps?: string | null
@@ -492,6 +495,7 @@ export type Database = {
           telefone?: string | null
           titulo_eleitor?: string | null
           updated_at?: string
+          usa_oculos?: boolean | null
         }
         Update: {
           agencia?: string | null
@@ -502,6 +506,7 @@ export type Database = {
           cep?: string | null
           cidade?: string | null
           conta?: string | null
+          cor_cabelo?: string | null
           cpf?: string
           created_at?: string
           ctps?: string | null
@@ -542,6 +547,7 @@ export type Database = {
           telefone?: string | null
           titulo_eleitor?: string | null
           updated_at?: string
+          usa_oculos?: boolean | null
         }
         Relationships: [
           {

@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import { Plug, Database, Cloud, Sparkles, ExternalLink, Info, CheckCircle, XCircle } from 'lucide-react';
+import { Database, Cloud, Sparkles, ExternalLink, Info, CheckCircle, XCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { supabase } from '@/integrations/supabase/client';
 
 interface Integracao {
   id: string;
@@ -50,10 +51,51 @@ export default function Integracoes() {
     gemini: true,
     folha: false,
   });
+  const [loadingGemini, setLoadingGemini] = useState(false);
 
-  const handleToggle = (id: string, checked: boolean) => {
-    setEnabled(prev => ({ ...prev, [id]: checked }));
+  // Carregar estado do geminiEnabled da rep_config
+  useEffect(() => {
+    const load = async () => {
+      const { data } = await supabase.from('companies').select('rep_config').limit(1).maybeSingle();
+      if (data?.rep_config) {
+        const rc = data.rep_config as any;
+        if (typeof rc.geminiEnabled === 'boolean') {
+          setEnabled(prev => ({ ...prev, gemini: rc.geminiEnabled }));
+        }
+      }
+    };
+    load();
+  }, []);
+
+  const handleToggle = async (id: string, checked: boolean) => {
     const integ = integracoesList.find(i => i.id === id);
+
+    // Toggle Gemini persiste na rep_config
+    if (id === 'gemini') {
+      setLoadingGemini(true);
+      try {
+        const { data: company } = await supabase.from('companies').select('id, rep_config').limit(1).maybeSingle();
+        if (company) {
+          const merged = { ...((company.rep_config as any) || {}), geminiEnabled: checked };
+          await supabase.from('companies').update({ rep_config: merged as any }).eq('id', company.id);
+        }
+        setEnabled(prev => ({ ...prev, [id]: checked }));
+        toast({
+          title: checked ? `${integ?.nome} ativado` : `${integ?.nome} desativado`,
+          description: checked
+            ? 'Verificação facial por IA ativada. Os candidatos locais serão confirmados pelo Gemini.'
+            : 'Modo local puro ativado. O reconhecimento usará apenas o algoritmo local (histograma, pHash, bordas).',
+          variant: checked ? 'default' : 'destructive',
+        });
+      } catch (err: any) {
+        toast({ title: 'Erro', description: err?.message || 'Falha ao salvar.', variant: 'destructive' });
+      } finally {
+        setLoadingGemini(false);
+      }
+      return;
+    }
+
+    setEnabled(prev => ({ ...prev, [id]: checked }));
     toast({
       title: checked ? `${integ?.nome} ativado` : `${integ?.nome} desativado`,
       description: checked
@@ -129,6 +171,7 @@ export default function Integracoes() {
                         <Switch
                           checked={isOn}
                           onCheckedChange={(checked) => handleToggle(int.id, checked)}
+                          disabled={int.id === 'gemini' && loadingGemini}
                         />
                       )}
                     </div>

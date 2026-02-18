@@ -1,71 +1,76 @@
 import React, { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Slider } from '@/components/ui/slider';
-import { Save, ScanFace, Eye, Sun, Frame, ClipboardCheck, ShieldCheck, ShieldAlert, Shield, ShieldOff, Zap, Loader2, Star, RefreshCw } from 'lucide-react';
-import { Separator } from '@/components/ui/separator';
-import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Save, Loader2, RefreshCw, Info, ScanFace, Sparkles, Zap, WifiOff, AlertCircle
+} from 'lucide-react';
+import { Separator } from '@/components/ui/separator';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { cn } from '@/lib/utils';
 import { Progress } from '@/components/ui/progress';
+import { cn } from '@/lib/utils';
 
-interface BiometryConfig {
-  biometryQualityLevel: 'baixo' | 'medio' | 'alto' | 'rigoroso';
-  biometryMinQuality: number;
+interface BiometriaState {
+  // Manutenção de Biometrias
+  salvarFotoQuiosque: boolean;
+  provaVidaCadastro: boolean;
+  provaVidaCadastroConfianca: number;
+  provaVidaReconhecimento: boolean;
+  provaVidaReconhecimentoConfianca: number;
+  confiancaMinReconhecimento: number;
+
+  // Padrão para reconhecimento (sem IA)
+  filtroSexo: string; // 'M' | 'F' | 'nao_filtrar'
+  filtroFaixaEtaria: string; // 'nao_filtrar' | '18-30' | '30-50' | '50+'
+  filtroCabelo: string; // 'nao_filtrar' | 'preto' | 'castanho' | 'loiro' | 'grisalho' | 'ruivo'
+  filtroOculos: string; // 'nao_filtrar' | 'sim' | 'nao'
+
+  // Inteligência Artificial
+  geminiEnabled: boolean;
+  geminiThreshold: number; // 50–95%
+
+  // Performance
+  biometryCaptureResolution: number;
+
+  // Legados (preservar compatibilidade)
   biometryBlurDetection: boolean;
   biometryBlurThreshold: number;
   biometryMinLighting: boolean;
   biometryLightingMin: number;
   biometryLightingMax: number;
   biometryFramingCheck: boolean;
-  biometryFramingMinPercent: number;
-  biometrySaveScores: boolean;
-  biometryCaptureResolution: number;
-  biometryComparisonSize: number;
-  biometryPreloadPhotos: boolean;
-  biometryCacheTTL: number;
+  biometryMinQuality: number;
 }
 
-const PRESETS: Record<string, Omit<BiometryConfig, 'biometryBlurDetection' | 'biometryMinLighting' | 'biometryFramingCheck' | 'biometrySaveScores' | 'biometryCaptureResolution' | 'biometryComparisonSize' | 'biometryPreloadPhotos' | 'biometryCacheTTL'>> = {
-  baixo: { biometryQualityLevel: 'baixo', biometryMinQuality: 0.55, biometryBlurThreshold: 200, biometryLightingMin: 30, biometryLightingMax: 230, biometryFramingMinPercent: 0.15 },
-  medio: { biometryQualityLevel: 'medio', biometryMinQuality: 0.70, biometryBlurThreshold: 500, biometryLightingMin: 40, biometryLightingMax: 220, biometryFramingMinPercent: 0.30 },
-  alto: { biometryQualityLevel: 'alto', biometryMinQuality: 0.80, biometryBlurThreshold: 800, biometryLightingMin: 50, biometryLightingMax: 210, biometryFramingMinPercent: 0.40 },
-  rigoroso: { biometryQualityLevel: 'rigoroso', biometryMinQuality: 0.90, biometryBlurThreshold: 1200, biometryLightingMin: 60, biometryLightingMax: 200, biometryFramingMinPercent: 0.50 },
-};
-
-const defaultConfig: BiometryConfig = {
-  biometryQualityLevel: 'medio',
-  biometryMinQuality: 0.70,
-  biometryBlurDetection: true,
-  biometryBlurThreshold: 500,
-  biometryMinLighting: true,
-  biometryLightingMin: 40,
-  biometryLightingMax: 220,
-  biometryFramingCheck: true,
-  biometryFramingMinPercent: 0.30,
-  biometrySaveScores: true,
+const defaultState: BiometriaState = {
+  salvarFotoQuiosque: true,
+  provaVidaCadastro: false,
+  provaVidaCadastroConfianca: 50,
+  provaVidaReconhecimento: true,
+  provaVidaReconhecimentoConfianca: 30,
+  confiancaMinReconhecimento: 60,
+  filtroSexo: 'nao_filtrar',
+  filtroFaixaEtaria: 'nao_filtrar',
+  filtroCabelo: 'nao_filtrar',
+  filtroOculos: 'nao_filtrar',
+  geminiEnabled: true,
+  geminiThreshold: 70,
   biometryCaptureResolution: 480,
-  biometryComparisonSize: 32,
-  biometryPreloadPhotos: true,
-  biometryCacheTTL: 300,
+  biometryBlurDetection: true,
+  biometryBlurThreshold: 200,
+  biometryMinLighting: true,
+  biometryLightingMin: 30,
+  biometryLightingMax: 230,
+  biometryFramingCheck: false,
+  biometryMinQuality: 0.55,
 };
 
-const levelMeta: Record<string, { label: string; icon: React.ElementType; color: string; description: string; recommended?: boolean }> = {
-  baixo: { label: 'Baixo', icon: ShieldOff, color: 'text-primary bg-primary/10 border-primary/40', description: 'Recomendado para tablets — aceita variações de câmeras comuns', recommended: true },
-  medio: { label: 'Médio', icon: Shield, color: 'text-blue-600 bg-blue-100 border-blue-300', description: 'Equilibrado — bom para uso geral' },
-  alto: { label: 'Alto', icon: ShieldAlert, color: 'text-orange-600 bg-orange-100 border-orange-300', description: 'Rigoroso — exige boa iluminação e enquadramento' },
-  rigoroso: { label: 'Rigoroso', icon: ShieldCheck, color: 'text-red-600 bg-red-100 border-red-300', description: 'Máxima segurança — pode rejeitar capturas válidas' },
-};
-
-/**
- * Aplica crop facial (60%x70%, offset 15%) numa foto base64 via Canvas.
- * Mesmo algoritmo do captureFrame do quiosque.
- */
 async function normalizarFotoCanvas(base64: string): Promise<string> {
   return new Promise((resolve) => {
     const src = base64.startsWith('data:') ? base64 : `data:image/jpeg;base64,${base64}`;
@@ -88,8 +93,29 @@ async function normalizarFotoCanvas(base64: string): Promise<string> {
   });
 }
 
+// Row: label + switch or select in a uniform layout
+function ConfigRow({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-3">
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium text-foreground">{label}</p>
+        {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function SectionHeader({ title }: { title: string }) {
+  return (
+    <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-1 mt-1">
+      {title}
+    </p>
+  );
+}
+
 export default function BiometriaConfig() {
-  const [config, setConfig] = useState<BiometryConfig>(defaultConfig);
+  const [state, setState] = useState<BiometriaState>(defaultState);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [normalizing, setNormalizing] = useState(false);
@@ -101,22 +127,28 @@ export default function BiometriaConfig() {
       const { data } = await supabase.from('companies').select('rep_config').limit(1).maybeSingle();
       if (data?.rep_config) {
         const rc = data.rep_config as any;
-        setConfig(prev => ({
+        setState(prev => ({
           ...prev,
-          ...(rc.biometryQualityLevel !== undefined && { biometryQualityLevel: rc.biometryQualityLevel }),
-          ...(rc.biometryMinQuality !== undefined && { biometryMinQuality: rc.biometryMinQuality }),
+          ...(rc.salvarFotoQuiosque !== undefined && { salvarFotoQuiosque: rc.salvarFotoQuiosque }),
+          ...(rc.provaVidaCadastro !== undefined && { provaVidaCadastro: rc.provaVidaCadastro }),
+          ...(rc.provaVidaCadastroConfianca !== undefined && { provaVidaCadastroConfianca: rc.provaVidaCadastroConfianca }),
+          ...(rc.provaVidaReconhecimento !== undefined && { provaVidaReconhecimento: rc.provaVidaReconhecimento }),
+          ...(rc.provaVidaReconhecimentoConfianca !== undefined && { provaVidaReconhecimentoConfianca: rc.provaVidaReconhecimentoConfianca }),
+          ...(rc.confiancaMinReconhecimento !== undefined && { confiancaMinReconhecimento: rc.confiancaMinReconhecimento }),
+          ...(rc.filtroSexo !== undefined && { filtroSexo: rc.filtroSexo }),
+          ...(rc.filtroFaixaEtaria !== undefined && { filtroFaixaEtaria: rc.filtroFaixaEtaria }),
+          ...(rc.filtroCabelo !== undefined && { filtroCabelo: rc.filtroCabelo }),
+          ...(rc.filtroOculos !== undefined && { filtroOculos: rc.filtroOculos }),
+          ...(rc.geminiEnabled !== undefined && { geminiEnabled: rc.geminiEnabled }),
+          ...(rc.geminiThreshold !== undefined && { geminiThreshold: rc.geminiThreshold }),
+          ...(rc.biometryCaptureResolution !== undefined && { biometryCaptureResolution: rc.biometryCaptureResolution }),
           ...(rc.biometryBlurDetection !== undefined && { biometryBlurDetection: rc.biometryBlurDetection }),
           ...(rc.biometryBlurThreshold !== undefined && { biometryBlurThreshold: rc.biometryBlurThreshold }),
           ...(rc.biometryMinLighting !== undefined && { biometryMinLighting: rc.biometryMinLighting }),
           ...(rc.biometryLightingMin !== undefined && { biometryLightingMin: rc.biometryLightingMin }),
           ...(rc.biometryLightingMax !== undefined && { biometryLightingMax: rc.biometryLightingMax }),
           ...(rc.biometryFramingCheck !== undefined && { biometryFramingCheck: rc.biometryFramingCheck }),
-          ...(rc.biometryFramingMinPercent !== undefined && { biometryFramingMinPercent: rc.biometryFramingMinPercent }),
-          ...(rc.biometrySaveScores !== undefined && { biometrySaveScores: rc.biometrySaveScores }),
-          ...(rc.biometryCaptureResolution !== undefined && { biometryCaptureResolution: rc.biometryCaptureResolution }),
-          ...(rc.biometryComparisonSize !== undefined && { biometryComparisonSize: rc.biometryComparisonSize }),
-          ...(rc.biometryPreloadPhotos !== undefined && { biometryPreloadPhotos: rc.biometryPreloadPhotos }),
-          ...(rc.biometryCacheTTL !== undefined && { biometryCacheTTL: rc.biometryCacheTTL }),
+          ...(rc.biometryMinQuality !== undefined && { biometryMinQuality: rc.biometryMinQuality }),
         }));
       }
       setLoading(false);
@@ -133,13 +165,12 @@ export default function BiometriaConfig() {
         return;
       }
       const existingConfig = (company.rep_config as any) || {};
-      const merged = { ...existingConfig, ...config };
+      const merged = { ...existingConfig, ...state };
       const { error } = await supabase.from('companies').update({ rep_config: merged as any }).eq('id', company.id);
       if (error) throw error;
-      toast({ title: 'Configurações salvas', description: 'As configurações de biometria facial foram salvas com sucesso.' });
+      toast({ title: 'Configurações salvas', description: 'Configurações de biometria facial salvas com sucesso.' });
     } catch (err: any) {
-      console.error('[BiometriaConfig] Erro ao salvar:', err);
-      toast({ title: 'Erro ao salvar', description: err?.message || 'Falha ao salvar configurações.', variant: 'destructive' });
+      toast({ title: 'Erro ao salvar', description: err?.message || 'Falha ao salvar.', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -162,10 +193,8 @@ export default function BiometriaConfig() {
         toast({ title: 'Nenhum funcionário', description: 'Nenhum funcionário com biometria ativa e foto cadastrada.' });
         return;
       }
-
       let processados = 0;
       let erros = 0;
-
       for (const emp of employees || []) {
         setNormalizeProgress({ current: processados + 1, total });
         try {
@@ -173,58 +202,35 @@ export default function BiometriaConfig() {
           await supabase.from('employees').update({ foto_base64: normalizada } as any).eq('id', emp.id);
           processados++;
         } catch (e) {
-          console.error(`[Normalizar] Erro em ${emp.nome}:`, e);
           erros++;
           processados++;
         }
       }
-
       toast({
         title: 'Normalização concluída',
-        description: `${processados - erros} fotos normalizadas com sucesso.${erros > 0 ? ` ${erros} erros.` : ''}`,
+        description: `${processados - erros} fotos normalizadas.${erros > 0 ? ` ${erros} erros.` : ''}`,
       });
     } catch (err: any) {
-      toast({ title: 'Erro na normalização', description: err?.message, variant: 'destructive' });
+      toast({ title: 'Erro', description: err?.message, variant: 'destructive' });
     } finally {
       setNormalizing(false);
       setNormalizeProgress(null);
     }
   };
 
-  const applyPreset = (level: string) => {
-    const preset = PRESETS[level];
-    if (preset) {
-      setConfig(prev => ({ ...prev, ...preset }));
-    }
-  };
-
-  const update = <K extends keyof BiometryConfig>(key: K, value: BiometryConfig[K]) => {
-    setConfig(prev => {
-      const next = { ...prev, [key]: value };
-      // If manually adjusting quality, determine closest preset level
-      if (key === 'biometryMinQuality') {
-        const q = value as number;
-        if (q >= 0.90) next.biometryQualityLevel = 'rigoroso';
-        else if (q >= 0.80) next.biometryQualityLevel = 'alto';
-        else if (q >= 0.70) next.biometryQualityLevel = 'medio';
-        else next.biometryQualityLevel = 'baixo';
-      }
-      return next;
-    });
-  };
-
-  const meta = levelMeta[config.biometryQualityLevel];
-  const LevelIcon = meta.icon;
+  const set = <K extends keyof BiometriaState>(key: K, value: BiometriaState[K]) =>
+    setState(prev => ({ ...prev, [key]: value }));
 
   if (loading) return <AppLayout><div className="flex items-center justify-center h-64 text-muted-foreground">Carregando...</div></AppLayout>;
 
   return (
     <AppLayout>
-      <div className="space-y-6">
+      <div className="space-y-5 max-w-2xl">
+        {/* Header */}
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground">Biometria Facial</h1>
-            <p className="text-muted-foreground">Configurações avançadas de qualidade da captura biométrica</p>
+            <p className="text-muted-foreground text-sm">Configurações de reconhecimento e qualidade biométrica</p>
           </div>
           <Button onClick={handleSave} disabled={saving}>
             {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
@@ -232,312 +238,299 @@ export default function BiometriaConfig() {
           </Button>
         </div>
 
-        <Separator />
+        {/* ── MANUTENÇÃO DE BIOMETRIAS ─────────────────────────── */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ScanFace className="w-4 h-4 text-primary" />
+              Manutenção de Biometrias
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            <ConfigRow
+              label="Salvar foto na captura do quiosque (se vazia)"
+              description="Foto capturada no quiosque é salva no cadastro do funcionário caso ele não tenha uma"
+            >
+              <Switch checked={state.salvarFotoQuiosque} onCheckedChange={v => set('salvarFotoQuiosque', v)} />
+            </ConfigRow>
 
-        {/* Current Level Indicator */}
-        <div className={cn("flex items-center gap-3 p-4 rounded-lg border", meta.color)}>
-          <LevelIcon className="w-6 h-6" />
-          <div>
-            <p className="font-semibold">Nível atual: {meta.label}</p>
-            <p className="text-sm opacity-80">{meta.description}</p>
-          </div>
-        </div>
+            <Separator />
 
-        <div className="grid gap-6">
-          {/* Quality Level */}
-          <Card className="shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><ScanFace className="w-5 h-5" />Nível de Qualidade</CardTitle>
-              <CardDescription>Selecione um nível pré-definido ou ajuste manualmente o score mínimo</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {Object.entries(levelMeta).map(([key, m]) => {
-                  const Icon = m.icon;
-                  const isActive = config.biometryQualityLevel === key;
-                  return (
-                    <button
-                      key={key}
-                      onClick={() => applyPreset(key)}
-                      className={cn(
-                        "relative flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all hover:scale-[1.02]",
-                        isActive
-                          ? "border-primary bg-primary/5 shadow-sm"
-                          : "border-border hover:border-primary/40"
-                      )}
-                    >
-                      {m.recommended && (
-                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-primary text-primary-foreground text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap">
-                          <Star className="w-2.5 h-2.5" /> Recomendado
-                        </span>
-                      )}
-                      <Icon className={cn("w-6 h-6", isActive ? "text-primary" : "text-muted-foreground")} />
-                      <span className={cn("text-sm font-medium", isActive ? "text-primary" : "text-foreground")}>{m.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            <ConfigRow
+              label="Realizar prova de vida durante o cadastramento"
+              description="Verifica que há uma pessoa real na câmera ao cadastrar biometria"
+            >
+              <Switch checked={state.provaVidaCadastro} onCheckedChange={v => set('provaVidaCadastro', v)} />
+            </ConfigRow>
 
-              <Separator />
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label>Score Mínimo de Qualidade</Label>
-                  <Badge variant="outline" className="font-mono">{Math.round(config.biometryMinQuality * 100)}%</Badge>
-                </div>
-                <Slider
-                  value={[config.biometryMinQuality * 100]}
-                  onValueChange={(val) => update('biometryMinQuality', val[0] / 100)}
-                  min={60}
-                  max={99}
-                  step={1}
+            {state.provaVidaCadastro && (
+              <div className="flex items-center gap-3 pl-4 py-1">
+                <Label className="text-sm text-muted-foreground whitespace-nowrap">Nível mínimo de confiança (0–100):</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={state.provaVidaCadastroConfianca}
+                  onChange={e => set('provaVidaCadastroConfianca', Number(e.target.value))}
+                  className="w-20 h-8 text-center"
                 />
-                <p className="text-xs text-muted-foreground">
-                  Capturas com score abaixo deste valor serão rejeitadas automaticamente.
-                </p>
               </div>
-            </CardContent>
-          </Card>
+            )}
 
-          {/* Blur Detection */}
-          <Card className="shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Eye className="w-5 h-5" />Detecção de Desfoque (Blur)</CardTitle>
-              <CardDescription>Rejeitar capturas com imagem desfocada</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Ativar Detecção de Desfoque</Label>
-                  <p className="text-sm text-muted-foreground">Imagens desfocadas serão bloqueadas</p>
-                </div>
-                <Switch checked={config.biometryBlurDetection} onCheckedChange={(v) => update('biometryBlurDetection', v)} />
-              </div>
-              {config.biometryBlurDetection && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label>Sensibilidade (Variância mínima)</Label>
-                    <Badge variant="outline" className="font-mono">{config.biometryBlurThreshold}</Badge>
-                  </div>
-                  <Slider
-                    value={[config.biometryBlurThreshold]}
-                    onValueChange={(val) => update('biometryBlurThreshold', val[0])}
-                    min={100}
-                    max={2000}
-                    step={50}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Valores maiores = mais rigoroso. Imagens com variância abaixo deste valor são consideradas desfocadas.
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            <Separator />
 
-          {/* Lighting */}
-          <Card className="shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Sun className="w-5 h-5" />Iluminação</CardTitle>
-              <CardDescription>Validar luminosidade da captura</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Ativar Validação de Iluminação</Label>
-                  <p className="text-sm text-muted-foreground">Bloquear capturas muito escuras ou estouradas</p>
-                </div>
-                <Switch checked={config.biometryMinLighting} onCheckedChange={(v) => update('biometryMinLighting', v)} />
-              </div>
-              {config.biometryMinLighting && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label>Faixa de Luminosidade (0–255)</Label>
-                    <Badge variant="outline" className="font-mono">{config.biometryLightingMin} — {config.biometryLightingMax}</Badge>
-                  </div>
-                  <Slider
-                    value={[config.biometryLightingMin, config.biometryLightingMax]}
-                    onValueChange={(val) => {
-                      update('biometryLightingMin', val[0]);
-                      update('biometryLightingMax', val[1]);
-                    }}
-                    min={0}
-                    max={255}
-                    step={5}
-                    minStepsBetweenThumbs={4}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Capturas com luminosidade média fora desta faixa serão rejeitadas.
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            <ConfigRow
+              label="Realizar prova de vida durante o reconhecimento"
+              description="Verifica que há uma pessoa real antes de cada batida de ponto"
+            >
+              <Switch checked={state.provaVidaReconhecimento} onCheckedChange={v => set('provaVidaReconhecimento', v)} />
+            </ConfigRow>
 
-          {/* Framing */}
-          <Card className="shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Frame className="w-5 h-5" />Enquadramento do Rosto</CardTitle>
-              <CardDescription>Verificar se o rosto está bem posicionado na captura</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Ativar Verificação de Enquadramento</Label>
-                  <p className="text-sm text-muted-foreground">Rosto parcialmente fora do quadro será rejeitado</p>
-                </div>
-                <Switch checked={config.biometryFramingCheck} onCheckedChange={(v) => update('biometryFramingCheck', v)} />
-              </div>
-              {config.biometryFramingCheck && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label>Percentual Mínimo de Padrão Facial</Label>
-                    <Badge variant="outline" className="font-mono">{Math.round(config.biometryFramingMinPercent * 100)}%</Badge>
-                  </div>
-                  <Slider
-                    value={[config.biometryFramingMinPercent * 100]}
-                    onValueChange={(val) => update('biometryFramingMinPercent', val[0] / 100)}
-                    min={10}
-                    max={70}
-                    step={5}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Score mínimo do padrão facial detectado. Valores maiores exigem enquadramento mais preciso.
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Performance */}
-          <Card className="shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Zap className="w-5 h-5" />Performance da Captura</CardTitle>
-              <CardDescription>Otimize a velocidade de leitura e comparação biométrica</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <Label>Resolução da Captura</Label>
-                    <p className="text-sm text-muted-foreground">Menor = mais rápido, maior = mais preciso</p>
-                  </div>
-                  <Select value={String(config.biometryCaptureResolution)} onValueChange={(v) => update('biometryCaptureResolution', Number(v))}>
-                    <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="320">320p</SelectItem>
-                      <SelectItem value="480">480p</SelectItem>
-                      <SelectItem value="640">640p</SelectItem>
-                      <SelectItem value="720">720p</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <Separator />
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <Label>Tamanho de Processamento</Label>
-                    <p className="text-sm text-muted-foreground">Tamanho interno da comparação (pixels). Menor = mais rápido</p>
-                  </div>
-                  <Select value={String(config.biometryComparisonSize)} onValueChange={(v) => update('biometryComparisonSize', Number(v))}>
-                    <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="16">16×16</SelectItem>
-                      <SelectItem value="32">32×32</SelectItem>
-                      <SelectItem value="64">64×64</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <Separator />
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Pré-carregar Fotos</Label>
-                  <p className="text-sm text-muted-foreground">Carregar e processar fotos ao iniciar o quiosque</p>
-                </div>
-                <Switch checked={config.biometryPreloadPhotos} onCheckedChange={(v) => update('biometryPreloadPhotos', v)} />
-              </div>
-
-              <Separator />
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label>Tempo de Cache (segundos)</Label>
-                  <Badge variant="outline" className="font-mono">{config.biometryCacheTTL}s</Badge>
-                </div>
-                <Slider
-                  value={[config.biometryCacheTTL]}
-                  onValueChange={(val) => update('biometryCacheTTL', val[0])}
-                  min={60}
-                  max={600}
-                  step={30}
+            {state.provaVidaReconhecimento && (
+              <div className="flex items-center gap-3 pl-4 py-1">
+                <Label className="text-sm text-muted-foreground whitespace-nowrap">Nível mínimo de confiança (0–100):</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={state.provaVidaReconhecimentoConfianca}
+                  onChange={e => set('provaVidaReconhecimentoConfianca', Number(e.target.value))}
+                  className="w-20 h-8 text-center"
                 />
-                <p className="text-xs text-muted-foreground">
-                  Quanto tempo as fotos ficam em cache no navegador antes de recarregar do servidor.
-                </p>
               </div>
-            </CardContent>
-          </Card>
+            )}
 
-          {/* Normalização de Fotos */}
-          <Card className="shadow-sm border-primary/30">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><RefreshCw className="w-5 h-5 text-primary" />Normalização de Fotos para Biometria</CardTitle>
-              <CardDescription>
-                Re-aplica o corte facial (60%×70%) em todas as fotos cadastradas para garantir que o enquadramento seja compatível com as capturas do quiosque. Recomendado quando o reconhecimento retorna sempre negativo.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {normalizeProgress && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">Normalizando fotos...</span>
-                    <span className="font-mono font-medium">{normalizeProgress.current}/{normalizeProgress.total}</span>
+            <Separator />
+
+            <div className="flex items-center gap-4 py-3">
+              <div className="flex-1">
+                <p className="text-sm font-medium text-foreground">Nível mínimo de confiança no reconhecimento</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Score mínimo para aceitar uma identificação facial (0–100)</p>
+              </div>
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                value={state.confiancaMinReconhecimento}
+                onChange={e => set('confiancaMinReconhecimento', Number(e.target.value))}
+                className="w-20 h-8 text-center shrink-0"
+              />
+            </div>
+
+            <div className="flex items-start gap-2 p-3 bg-muted/50 rounded-lg">
+              <Info className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
+              <p className="text-xs text-muted-foreground">
+                Quanto mais alto o nível mínimo, maior a confiança exigida para reconhecer um funcionário. 
+                Valores muito altos podem aumentar as rejeições em câmeras de menor qualidade.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* ── PADRÃO PARA RECONHECIMENTO FACIAL (SEM IA) ───────── */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <WifiOff className="w-4 h-4 text-primary" />
+              Padrão para o Reconhecimento Facial
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Filtros físicos usados para pré-selecionar candidatos antes da comparação local (sem IA). 
+              Reduz o pool de comparação e aumenta a precisão offline.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label className="text-sm">Sexo</Label>
+                <Select value={state.filtroSexo} onValueChange={v => set('filtroSexo', v)}>
+                  <SelectTrigger className="h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="nao_filtrar">Não filtrar</SelectItem>
+                    <SelectItem value="M">Masculino</SelectItem>
+                    <SelectItem value="F">Feminino</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-sm">Faixa etária estimada</Label>
+                <Select value={state.filtroFaixaEtaria} onValueChange={v => set('filtroFaixaEtaria', v)}>
+                  <SelectTrigger className="h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="nao_filtrar">Não filtrar</SelectItem>
+                    <SelectItem value="18-30">18 – 30 anos</SelectItem>
+                    <SelectItem value="30-50">30 – 50 anos</SelectItem>
+                    <SelectItem value="50+">50+ anos</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-sm">Cor de cabelo predominante</Label>
+                <Select value={state.filtroCabelo} onValueChange={v => set('filtroCabelo', v)}>
+                  <SelectTrigger className="h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="nao_filtrar">Não filtrar</SelectItem>
+                    <SelectItem value="preto">Preto</SelectItem>
+                    <SelectItem value="castanho">Castanho</SelectItem>
+                    <SelectItem value="loiro">Loiro</SelectItem>
+                    <SelectItem value="grisalho">Grisalho / Branco</SelectItem>
+                    <SelectItem value="ruivo">Ruivo</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-sm">Usa óculos</Label>
+                <Select value={state.filtroOculos} onValueChange={v => set('filtroOculos', v)}>
+                  <SelectTrigger className="h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="nao_filtrar">Não filtrar</SelectItem>
+                    <SelectItem value="sim">Sim</SelectItem>
+                    <SelectItem value="nao">Não</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2 p-3 bg-muted/50 rounded-lg">
+              <Info className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
+              <p className="text-xs text-muted-foreground">
+                Para que os filtros funcionem, os funcionários precisam ter esses atributos preenchidos no cadastro 
+                (Características Biométricas Auxiliares). Filtros não configurados são ignorados.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* ── INTELIGÊNCIA ARTIFICIAL ───────────────────────────── */}
+        <Card className={cn(!state.geminiEnabled && 'border-muted')}>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Sparkles className="w-4 h-4 text-primary" />
+              Inteligência Artificial (Lovable AI)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <ConfigRow
+              label="Ativar Lovable AI (Gemini) para verificação facial"
+              description="Quando ativado, a IA verifica os candidatos identificados localmente antes de aceitar"
+            >
+              <Switch checked={state.geminiEnabled} onCheckedChange={v => set('geminiEnabled', v)} />
+            </ConfigRow>
+
+            {state.geminiEnabled ? (
+              <>
+                <Separator />
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Confiança mínima da IA</Label>
+                    <span className="text-sm font-mono font-semibold text-primary">{state.geminiThreshold}%</span>
                   </div>
+                  <Slider
+                    value={[state.geminiThreshold]}
+                    onValueChange={([v]) => set('geminiThreshold', v)}
+                    min={50}
+                    max={95}
+                    step={5}
+                  />
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>50% (permissivo)</span>
+                    <span>95% (rigoroso)</span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="p-4 bg-muted/40 rounded-lg border border-dashed space-y-2">
+                <div className="flex items-center gap-2">
+                  <WifiOff className="w-4 h-4 text-muted-foreground" />
+                  <p className="text-sm font-medium text-foreground">Modo local puro ativado</p>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  O reconhecimento funciona inteiramente no dispositivo, sem chamadas externas. 
+                  O algoritmo usa comparação por <strong>histograma (30%)</strong>, <strong>mapeamento zonal (25%)</strong>, 
+                  <strong> pHash (25%)</strong>, <strong>detecção de bordas (15%)</strong> e <strong>proporções (5%)</strong>. 
+                  Funciona offline e sem consumo de créditos de IA.
+                </p>
+                <div className="flex items-start gap-1.5 mt-1">
+                  <AlertCircle className="w-3.5 h-3.5 text-warning mt-0.5 shrink-0" />
+                  <p className="text-xs text-warning">
+                    Sem IA, a precisão pode ser menor em grupos grandes de funcionários com características similares.
+                  </p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* ── PERFORMANCE ──────────────────────────────────────────── */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Zap className="w-4 h-4 text-primary" />
+              Performance
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center gap-4">
+              <div className="flex-1">
+                <p className="text-sm font-medium text-foreground">Resolução de captura</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Resolução usada na captura da câmera do quiosque</p>
+              </div>
+              <Select
+                value={String(state.biometryCaptureResolution)}
+                onValueChange={v => set('biometryCaptureResolution', Number(v))}
+              >
+                <SelectTrigger className="w-28 h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="320">320p</SelectItem>
+                  <SelectItem value="480">480p</SelectItem>
+                  <SelectItem value="720">720p</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-foreground">Normalizar Fotos para Biometria</p>
+              <p className="text-xs text-muted-foreground">
+                Aplica o recorte facial padrão (60% × 70%) em todas as fotos dos funcionários com biometria ativa, 
+                alinhando-as com o enquadramento da câmera do quiosque.
+              </p>
+              {normalizing && normalizeProgress && (
+                <div className="space-y-1">
                   <Progress value={(normalizeProgress.current / normalizeProgress.total) * 100} className="h-2" />
+                  <p className="text-xs text-muted-foreground text-center">
+                    {normalizeProgress.current} / {normalizeProgress.total} fotos processadas...
+                  </p>
                 </div>
               )}
-              <div className="flex items-start gap-3 p-3 rounded-lg bg-primary/5 border border-primary/20">
-                <RefreshCw className="w-4 h-4 text-primary mt-0.5 shrink-0" />
-                <p className="text-sm text-muted-foreground">
-                  Esta operação busca todos os funcionários com biometria ativa e re-processa suas fotos aplicando o mesmo enquadramento facial usado pelo quiosque. Fotos antigas de documentos ou corpo inteiro serão recortadas focando no rosto.
-                </p>
-              </div>
               <Button
+                variant="outline"
                 onClick={handleNormalizarFotos}
                 disabled={normalizing}
-                variant="outline"
-                className="border-primary text-primary hover:bg-primary hover:text-primary-foreground"
+                className="w-full sm:w-auto"
               >
                 {normalizing
                   ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Normalizando...</>
                   : <><RefreshCw className="w-4 h-4 mr-2" />Normalizar Fotos para Biometria</>
                 }
               </Button>
-            </CardContent>
-          </Card>
-
-          {/* Audit */}
-          <Card className="shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><ClipboardCheck className="w-5 h-5" />Auditoria</CardTitle>
-              <CardDescription>Registrar scores de qualidade para rastreabilidade</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Salvar Scores nas Batidas</Label>
-                  <p className="text-sm text-muted-foreground">Registrar variance, iluminação e enquadramento no log de cada batida</p>
-                </div>
-                <Switch checked={config.biometrySaveScores} onCheckedChange={(v) => update('biometrySaveScores', v)} />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </AppLayout>
   );

@@ -1,0 +1,3 @@
+ALTER TABLE public.employees 
+  ADD COLUMN IF NOT EXISTS cor_cabelo TEXT,
+  ADD COLUMN IF NOT EXISTS usa_oculos BOOLEAN DEFAULT FALSE;
