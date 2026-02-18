@@ -169,9 +169,14 @@ async function loadFacialConfig() {
       if (typeof cfg.facialThreshold === 'number') facialConfigThreshold = cfg.facialThreshold;
       if (typeof cfg.facialMinMargin === 'number') facialConfigMinMargin = cfg.facialMinMargin;
       // Load biometry quality config
-      if (typeof cfg.biometryMinQuality === 'number') biometryConfig.biometryMinQuality = cfg.biometryMinQuality;
+      // Protective layer: only accept values from DB if not more restrictive than safe defaults
+      if (typeof cfg.biometryMinQuality === 'number') {
+        biometryConfig.biometryMinQuality = Math.min(cfg.biometryMinQuality, 0.70); // cap at 0.70
+      }
       if (typeof cfg.biometryBlurDetection === 'boolean') biometryConfig.biometryBlurDetection = cfg.biometryBlurDetection;
-      if (typeof cfg.biometryBlurThreshold === 'number') biometryConfig.biometryBlurThreshold = cfg.biometryBlurThreshold;
+      if (typeof cfg.biometryBlurThreshold === 'number') {
+        biometryConfig.biometryBlurThreshold = Math.min(cfg.biometryBlurThreshold, 300); // cap at 300
+      }
       if (typeof cfg.biometryMinLighting === 'boolean') biometryConfig.biometryMinLighting = cfg.biometryMinLighting;
       if (typeof cfg.biometryLightingMin === 'number') biometryConfig.biometryLightingMin = cfg.biometryLightingMin;
       if (typeof cfg.biometryLightingMax === 'number') biometryConfig.biometryLightingMax = cfg.biometryLightingMax;

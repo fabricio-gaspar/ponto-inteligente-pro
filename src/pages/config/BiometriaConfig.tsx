@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Slider } from '@/components/ui/slider';
-import { Save, ScanFace, Eye, Sun, Frame, ClipboardCheck, ShieldCheck, ShieldAlert, Shield, ShieldOff, Zap, Loader2 } from 'lucide-react';
+import { Save, ScanFace, Eye, Sun, Frame, ClipboardCheck, ShieldCheck, ShieldAlert, Shield, ShieldOff, Zap, Loader2, Star } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -31,7 +31,7 @@ interface BiometryConfig {
 }
 
 const PRESETS: Record<string, Omit<BiometryConfig, 'biometryBlurDetection' | 'biometryMinLighting' | 'biometryFramingCheck' | 'biometrySaveScores' | 'biometryCaptureResolution' | 'biometryComparisonSize' | 'biometryPreloadPhotos' | 'biometryCacheTTL'>> = {
-  baixo: { biometryQualityLevel: 'baixo', biometryMinQuality: 0.60, biometryBlurThreshold: 300, biometryLightingMin: 30, biometryLightingMax: 230, biometryFramingMinPercent: 0.20 },
+  baixo: { biometryQualityLevel: 'baixo', biometryMinQuality: 0.55, biometryBlurThreshold: 200, biometryLightingMin: 30, biometryLightingMax: 230, biometryFramingMinPercent: 0.15 },
   medio: { biometryQualityLevel: 'medio', biometryMinQuality: 0.70, biometryBlurThreshold: 500, biometryLightingMin: 40, biometryLightingMax: 220, biometryFramingMinPercent: 0.30 },
   alto: { biometryQualityLevel: 'alto', biometryMinQuality: 0.80, biometryBlurThreshold: 800, biometryLightingMin: 50, biometryLightingMax: 210, biometryFramingMinPercent: 0.40 },
   rigoroso: { biometryQualityLevel: 'rigoroso', biometryMinQuality: 0.90, biometryBlurThreshold: 1200, biometryLightingMin: 60, biometryLightingMax: 200, biometryFramingMinPercent: 0.50 },
@@ -54,8 +54,8 @@ const defaultConfig: BiometryConfig = {
   biometryCacheTTL: 300,
 };
 
-const levelMeta: Record<string, { label: string; icon: React.ElementType; color: string; description: string }> = {
-  baixo: { label: 'Baixo', icon: ShieldOff, color: 'text-yellow-600 bg-yellow-100 border-yellow-300', description: 'Aceita variações maiores — menor segurança' },
+const levelMeta: Record<string, { label: string; icon: React.ElementType; color: string; description: string; recommended?: boolean }> = {
+  baixo: { label: 'Baixo', icon: ShieldOff, color: 'text-primary bg-primary/10 border-primary/40', description: 'Recomendado para tablets — aceita variações de câmeras comuns', recommended: true },
   medio: { label: 'Médio', icon: Shield, color: 'text-blue-600 bg-blue-100 border-blue-300', description: 'Equilibrado — bom para uso geral' },
   alto: { label: 'Alto', icon: ShieldAlert, color: 'text-orange-600 bg-orange-100 border-orange-300', description: 'Rigoroso — exige boa iluminação e enquadramento' },
   rigoroso: { label: 'Rigoroso', icon: ShieldCheck, color: 'text-red-600 bg-red-100 border-red-300', description: 'Máxima segurança — pode rejeitar capturas válidas' },
@@ -179,19 +179,25 @@ export default function BiometriaConfig() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {Object.entries(levelMeta).map(([key, m]) => {
                   const Icon = m.icon;
+                  const isActive = config.biometryQualityLevel === key;
                   return (
                     <button
                       key={key}
                       onClick={() => applyPreset(key)}
                       className={cn(
-                        "flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all hover:scale-[1.02]",
-                        config.biometryQualityLevel === key
+                        "relative flex flex-col items-center gap-2 p-4 rounded-lg border-2 transition-all hover:scale-[1.02]",
+                        isActive
                           ? "border-primary bg-primary/5 shadow-sm"
                           : "border-border hover:border-primary/40"
                       )}
                     >
-                      <Icon className={cn("w-6 h-6", config.biometryQualityLevel === key ? "text-primary" : "text-muted-foreground")} />
-                      <span className={cn("text-sm font-medium", config.biometryQualityLevel === key ? "text-primary" : "text-foreground")}>{m.label}</span>
+                      {m.recommended && (
+                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 flex items-center gap-1 bg-primary text-primary-foreground text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap">
+                          <Star className="w-2.5 h-2.5" /> Recomendado
+                        </span>
+                      )}
+                      <Icon className={cn("w-6 h-6", isActive ? "text-primary" : "text-muted-foreground")} />
+                      <span className={cn("text-sm font-medium", isActive ? "text-primary" : "text-foreground")}>{m.label}</span>
                     </button>
                   );
                 })}
