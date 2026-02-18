@@ -1,121 +1,151 @@
 
-# Diagnóstico Completo — Reconhecimento Facial Retornando Sempre Negativo
+# Plano: Reconfiguração da Biometria Facial + Toggle de IA + Reconhecimento sem IA
 
-## Causa Raiz Identificada (Confirmada por Evidências)
+## O que será feito
 
-Foram encontrados **dois problemas encadeados** que juntos causam o reconhecimento falhar 100% das vezes:
+### 1 — Redesign da tela de Biometria Facial (inspirado na imagem de referência)
 
-### Problema 1 — Mismatch de Enquadramento: Captura vs. Registro (CRÍTICO)
+A interface atual é muito técnica, com sliders e jargões de programação. O novo design seguirá o modelo da imagem: linguagem simples, checkboxes/switches claros, e campos de configuração objetivos.
 
-A câmera do Quiosque captura frames com **crop facial automático** (`captureFrame(..., facialCrop=true)`), que recorta:
-- 60% da largura central
-- 70% da altura, com 15% de offset superior (foca no rosto)
+**Novo layout em `src/pages/config/BiometriaConfig.tsx`:**
 
-Porém, as **fotos cadastradas no banco** (`foto_base64` na tabela `employees`) são fotos **originais sem esse recorte** — fotos de documentos, fotos do corpo inteiro, ou enquadramentos diferentes.
+**Seção "Manutenção de Biometrias"**
+- Switch: `Salvar foto na captura do quiosque (se vazia)`
+- Switch: `Realizar prova de vida durante o cadastramento`
+  - Campo numérico: Nível Mínimo de Confiança de Prova de Vida (0–100)
+- Switch: `Realizar prova de vida durante o reconhecimento`
+  - Campo numérico: Nível Mínimo de Confiança de Prova de Vida (0–100)
+- Campo numérico: `Nível Mínimo de Confiança no Reconhecimento` (0–100)
+- Aviso informativo: "Quanto mais alto o nível mínimo, maior a confiança..."
 
-Quando a IA compara:
-- **Imagem 1 (captura):** rosto em close, recortado, bem centrado
-- **Imagem 2 (registro):** foto inteira original, sem crop
+**Seção "Padrão para o Reconhecimento Facial"** (nova — reconhecimento sem IA)
+- Campos de texto para características físicas usadas como filtros de pré-seleção:
+  - Sexo (masculino/feminino/não filtrar)
+  - Faixa etária estimada (não filtrar / 18-30 / 30-50 / 50+)
+  - Cor de cabelo predominante (não filtrar / preto / castanho / loiro / grisalho / ruivo)
+  - Uso de óculos (não filtrar / sim / não)
+- Esses filtros são usados pelo algoritmo local para pré-selecionar candidatos antes da comparação pixel-a-pixel
 
-A IA vê duas imagens com enquadramentos completamente diferentes e retorna: `"clearly different person"` com `match_score: 0`.
+**Seção "Inteligência Artificial (Lovable AI)"**
+- Toggle: `Ativar Lovable AI (Gemini) para verificação facial`
+- Quando desativado: exibir informação sobre como o sistema opera em modo local puro (comparação por histograma, zonas e bordas)
+- Quando ativado: mostrar threshold de confiança da IA (slider 50–95%)
 
-**Evidência direta nos logs de rede:**
-```
-Response: {"success":false,"confidence":0,"message":"The individual in the captured image is clearly different from the individual in the registered image...","match_score":0}
-```
-
-### Problema 2 — Prompt da IA exige 90%+ de confiança (AGRAVANTE)
-
-O prompt do `facial-compare` diz explicitamente:
-```
-"Be strict: 90%+ confidence required to confirm same person."
-```
-
-Mesmo que a IA reconheça a mesma pessoa com 85-89% de confiança, ela retorna `same_person: false`. Para reconhecimento facial em quiosque (não em sistema de segurança de alta restrição), 70-75% de confiança já é suficiente e compatível com a Portaria 671.
-
-### Problema 3 — Foto minúscula de Jessica (15KB vs 90-230KB das outras) (SECUNDÁRIO)
-
-A funcionária JESSICA SILVA DE MENEZES tem `foto_base64` de apenas 15.547 bytes — uma imagem muito pequena/de baixa qualidade que prejudica toda a comparação.
+**Seção "Performance"** (mantida, simplificada)
+- Resolução de captura
+- Botão Normalizar Fotos
 
 ---
 
-## Solução Proposta
+### 2 — Persistência do toggle de IA na `rep_config`
 
-### Correção 1 — Normalizar fotos do banco com o mesmo crop facial da captura
+O estado do toggle `geminiEnabled` (true/false) será salvo em `companies.rep_config.geminiEnabled`.
 
-**Arquivo:** `src/components/kiosk/KioskMode.tsx`
-
-A função `preloadAndProcessPhotos()` já pré-processa as fotos para comparação local — mas a **foto crua** (`emp.foto_base64`) ainda é enviada para a IA sem crop.
-
-Solução: antes de enviar para `compareFacesWithAI`, aplicar o mesmo crop facial na foto registrada usando `captureFrame`-equivalente via Canvas. Criar uma função `normalizeFotoParaIA(base64)` que:
-1. Carrega a imagem em um `<canvas>`
-2. Aplica o crop 60%×70% (mesmo parâmetros do `captureFrame`)
-3. Retorna a imagem como `data:image/jpeg;base64,...`
-
-Isso garante que **ambas as imagens enviadas à IA tenham o mesmo enquadramento**.
-
-### Correção 2 — Reduzir o limiar de confiança da IA de 90% para 70%
-
-**Arquivo:** `supabase/functions/facial-compare/index.ts`
-
-Alterar o prompt de:
-```
-Be strict: 90%+ confidence required to confirm same person.
-```
-Para:
-```
-Be balanced: 70%+ confidence is sufficient to confirm same person.
-This is a workplace attendance system, not a high-security application.
-Err on the side of acceptance if facial structure matches.
-```
-
-E ajustar o threshold de aceitação no retorno:
-```ts
-// ANTES:
-success: result.same_person && result.confidence > 0.65,
-
-// DEPOIS (já estava em 0.65, mas o prompt gerava same_person=false mesmo com match):
-// Manter 0.65 mas corrigir o prompt
-```
-
-### Correção 3 — Fallback local mais agressivo quando IA falha
-
-**Arquivo:** `src/components/kiosk/KioskMode.tsx`
-
-No `runFacialComparison`, quando a IA retorna `success: false` para **todos** os top 3 candidatos, o sistema cai no fallback local com threshold de `0.68`. Mas dado o mismatch de enquadramento, os scores locais também ficam baixos.
-
-Solução: quando o score local do melhor candidato estiver entre `0.55` e `0.68`, e a IA falhar por timeout/erro (não por "pessoa diferente"), tentar **uma segunda captura com enquadramento diferente** (sem crop, imagem completa) antes de rejeitar.
-
-Alternativamente: **rebaixar o threshold local para `0.60`** temporariamente como medida de alívio, até que as fotos do banco sejam normalizadas.
-
-### Correção 4 — Ferramenta admin: Re-normalizar fotos do banco (RECOMENDADO)
-
-**Arquivo:** `src/pages/config/BiometriaConfig.tsx`
-
-Adicionar botão **"Normalizar Fotos para Biometria"** que:
-1. Busca todos funcionários com `facial_enabled = true`
-2. Para cada um, carrega `foto_base64`, aplica o crop facial via Canvas
-3. Salva a imagem normalizada de volta no banco (`UPDATE employees SET foto_base64 = ?`)
-4. Exibe progresso (ex: "Normalizando 12/31...")
-
-Isso resolve permanentemente o mismatch histórico entre fotos antigas e capturas novas.
+Quando `false`:
+- A função `runFacialComparison` no `KioskMode.tsx` pula completamente o Estágio 2 (chamada à `compareFacesWithAI`) e usa apenas o algoritmo local com o threshold configurado.
 
 ---
 
-## Ordem de Implementação
+### 3 — Reconhecimento local com atributos físicos (sem IA)
 
-| Prioridade | Ação | Arquivo | Impacto |
-|---|---|---|---|
-| 1 - URGENTE | Reduzir limiar IA de 90% para 70% no prompt | `supabase/functions/facial-compare/index.ts` | Imediato |
-| 2 - URGENTE | Normalizar foto do banco antes de enviar à IA | `src/components/kiosk/KioskMode.tsx` | Imediato |
-| 3 - MÉDIO | Botão admin para re-normalizar todas as fotos | `src/pages/config/BiometriaConfig.tsx` | Permanente |
-| 4 - BAIXO | Ajustar fallback local (threshold 0.60 temporário) | `src/components/kiosk/KioskMode.tsx` | Segurança extra |
+Adicionar ao `rep_config` os novos campos de configuração de atributos físicos:
+```
+facialFilterSexo: 'M' | 'F' | null
+facialFilterHairColor: 'preto' | 'castanho' | 'loiro' | 'grisalho' | 'ruivo' | null
+facialFilterGlasses: true | false | null
+```
+
+Esses atributos serão armazenados no perfil do funcionário (`employees`) para permitir a pré-filtragem antes da comparação biométrica. Para que isso funcione, será adicionado na tela do funcionário um campo de "Características Biométricas Auxiliares" (expansível/opcional).
+
+Na função `runFacialComparison`, antes de comparar todos os funcionários, o sistema filtrará a lista por esses atributos físicos configurados — reduzindo o pool de comparação e aumentando a precisão sem IA.
 
 ---
 
-## O que NÃO será alterado
+### 4 — Toggle de IA na tela de Integrações
 
-- Lógica de qualidade da captura (blur, lighting, framing)
-- Estrutura de tabelas e RLS
-- Fluxo de autenticação e consentimento biométrico
-- Edge function em si — apenas o prompt e o threshold interno
+Na página `src/pages/config/Integracoes.tsx`, o switch de "Lovable AI (Gemini)" passará a ser **funcional**: ao desativar, salva `geminiEnabled: false` na `rep_config` da empresa, e ao ativar, salva `true`.
+
+Isso sincroniza com a configuração de Biometria (ambos leem/escrevem o mesmo campo).
+
+---
+
+## Arquivos a modificar
+
+| Arquivo | O que muda |
+|---|---|
+| `src/pages/config/BiometriaConfig.tsx` | Redesign completo do layout (inspirado na imagem), toggle de IA, campos de atributos físicos, seção de inteligência artificial |
+| `src/pages/config/Integracoes.tsx` | Toggle Gemini funcional (persiste em `rep_config`) |
+| `src/components/kiosk/KioskMode.tsx` | Lê `geminiEnabled` da config; pula estágio IA se desativado; lê filtros de atributos físicos |
+
+---
+
+## Comportamento quando IA está DESATIVADA
+
+Quando `geminiEnabled = false`, o fluxo de identificação é:
+
+```text
+Captura do frame
+       ↓
+Análise de qualidade local (blur, iluminação, enquadramento)
+       ↓
+Pré-filtragem por atributos físicos (sexo, cabelo, óculos)
+       ↓
+Comparação local pixel-a-pixel (histograma 30%, zonas 25%, pHash 25%, bordas 15%, proporções 5%)
+       ↓
+Early Exit: score ≥ 0.85 e margem ≥ 0.10 → ACEITO
+       ↓
+Se score ≥ threshold (0.60) e margem ≥ 0.03 → ACEITO
+       ↓
+Caso contrário: Não identificado → tela de erro com fallback por matrícula
+```
+
+Sem nenhuma chamada externa — funciona offline e sem créditos de IA.
+
+---
+
+## Campos de atributos físicos nos funcionários
+
+Para que o filtro por atributos funcione, os funcionários precisam ter esses atributos registrados. A tela `src/pages/cadastros/FuncionarioForm.tsx` será atualizada para incluir (de forma opcional, expansível) campos de:
+- Sexo (já existe: `sexo`)
+- Cor de cabelo (`cor_cabelo`) — novo campo em `employees` (adicionar via migration)
+- Usa óculos (`usa_oculos`) — novo campo booleano
+
+**Migration necessária:**
+```sql
+ALTER TABLE public.employees 
+  ADD COLUMN IF NOT EXISTS cor_cabelo TEXT,
+  ADD COLUMN IF NOT EXISTS usa_oculos BOOLEAN DEFAULT FALSE;
+```
+
+---
+
+## Resumo visual da nova tela de Biometria
+
+```text
+┌─────────────────────────────────────────────────┐
+│  Biometria Facial                      [Salvar]  │
+├─────────────────────────────────────────────────┤
+│  MANUTENÇÃO DE BIOMETRIAS                        │
+│  ☑ Salvar foto na captura (se vazia)            │
+│  ☐ Prova de vida no cadastramento               │
+│      Confiança mínima: [  ]                     │
+│  ☑ Prova de vida no reconhecimento              │
+│      Confiança mínima: [30]                     │
+│  Confiança mínima no reconhecimento: [60]        │
+│  ℹ️  Quanto mais alto o nível, maior confiança... │
+├─────────────────────────────────────────────────┤
+│  PADRÃO PARA RECONHECIMENTO (sem IA)             │
+│  Sexo:        [Não filtrar ▾]                    │
+│  Cabelo:      [Não filtrar ▾]                    │
+│  Usa óculos:  [Não filtrar ▾]                    │
+├─────────────────────────────────────────────────┤
+│  INTELIGÊNCIA ARTIFICIAL                         │
+│  Ativar Lovable AI (Gemini)         [toggle ON]  │
+│  Confiança mínima da IA: ────●──── 70%          │
+│  ℹ️  Quando desativada: reconhecimento local puro │
+├─────────────────────────────────────────────────┤
+│  PERFORMANCE                                     │
+│  Resolução: [480p ▾]                            │
+│  [🔄 Normalizar Fotos para Biometria]            │
+└─────────────────────────────────────────────────┘
+```
