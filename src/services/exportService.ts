@@ -5,6 +5,8 @@
 
 import { Employee, Punch, Company, Schedule } from '../types';
 import { getEmployees, getEmployeeById, getPunchesByEmployee, getCompanyById, getScheduleById } from './databaseService';
+import { generateTimecard } from './timecardService';
+import { toMins } from './calculationEngine';
 import { format } from 'date-fns';
 
 // ============= AFDT - Arquivo Fonte de Dados Tratados =============
@@ -118,6 +120,14 @@ const getCodMarcacao = (type: Punch['type']): string => {
 
 // ============= ACJEF =============
 
+/** Converte minutos em string HHMM com 4 dígitos (ex: 480 → "0800") */
+const minsToHHMM4 = (mins: number): string => {
+  if (!mins || mins <= 0) return '0000';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}`;
+};
+
 interface ACJEFHeader {
   tipoRegistro: '1';
   tipoCnpjCpf: '1' | '2';
@@ -167,25 +177,31 @@ export const generateACJEF = async (
   const endDate = `${year}-${String(month).padStart(2, '0')}-31`;
 
   for (const emp of employees) {
-    const punches = await getPunchesByEmployee(emp.id, startDate, endDate);
-    
-    const punchesByDay = new Map<string, Punch[]>();
-    punches.forEach(p => {
-      const day = p.timestamp.split('T')[0];
-      if (!punchesByDay.has(day)) punchesByDay.set(day, []);
-      punchesByDay.get(day)!.push(p);
-    });
+    // ACJEF com dados reais via timecardService (Portaria 671/2021)
+    const timecard = await generateTimecard(emp.id, year, month);
+    if (!timecard) continue;
 
-    punchesByDay.forEach((dayPunches, day) => {
+    timecard.rows.forEach(row => {
+      // Apenas dias com atividade real (com batidas ou não-folga)
+      if (row.folga && !row.e1) return;
+
+      const normaisMin = toMins(row.normais || '');
+      const ex50Min = toMins(row.ex50 || '');
+      const ex70Min = toMins(row.ex70 || '');
+      const ex100Min = toMins(row.ex100 || '');
+      const faltasMin = toMins(row.faltas || '');
+
+      const totalExtrasMin = ex50Min + ex70Min + ex100Min;
+
       const detalhe = formatACJEFDetalhe({
         tipoRegistro: '2',
         pis: (emp.pis_pasep || '').replace(/\D/g, '').padStart(12, '0'),
-        data: formatDateAFDT(day),
-        horasTrabalhadasDiurnas: '0800',
-        horasTrabalhadasNoturnas: '0000',
-        horasExtrasDiurnas: '0000',
+        data: formatDateAFDT(row.dateObj),
+        horasTrabalhadasDiurnas: minsToHHMM4(normaisMin),
+        horasTrabalhadasNoturnas: '0000', // Adicional noturno: implementação futura (Art. 73 CLT)
+        horasExtrasDiurnas: minsToHHMM4(totalExtrasMin),
         horasExtrasNoturnas: '0000',
-        horasFaltaAtrasos: '0000',
+        horasFaltaAtrasos: minsToHHMM4(faltasMin),
       });
       lines.push(detalhe);
     });

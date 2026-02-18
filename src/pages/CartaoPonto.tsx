@@ -18,6 +18,8 @@ import { exportEspelhoCSV } from '@/services/exportService';
 import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
 import { FuncionarioInfoCard } from '@/components/ponto/FuncionarioInfoCard';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -84,6 +86,7 @@ export default function CartaoPonto() {
   const [periodoFim, setPeriodoFim] = useState('');
   const [periodoObs, setPeriodoObs] = useState('');
   const { toast } = useToast();
+  const { user } = useAuth();
   const { config: systemConfig } = useSystemConfig();
 
   const currentMonth = format(currentDate, 'yyyy-MM');
@@ -269,13 +272,32 @@ export default function CartaoPonto() {
       employee_id: selectedEmployeeId,
       year: currentDate.getFullYear(),
       month: currentDate.getMonth() + 1,
-      manualEdits: manualEdits.map(e => ({ dateObj: e.dateObj, field: e.field, value: e.value, editedAt: new Date().toISOString() })),
-      flagOverrides: flagOverrides.map(o => ({ dateObj: o.dateObj, field: o.field, value: o.value, editedAt: new Date().toISOString() })),
-      justificativas: justificativas.map(j => ({ dateObj: j.dateObj, tipo: j.tipo, observacao: j.observacao, createdAt: new Date().toISOString() })),
+      manualEdits: manualEdits.map(e => ({ dateObj: e.dateObj, field: e.field, value: e.value, editedAt: new Date().toISOString(), editedBy: user?.id ?? null })),
+      flagOverrides: flagOverrides.map(o => ({ dateObj: o.dateObj, field: o.field, value: o.value, editedAt: new Date().toISOString(), editedBy: user?.id ?? null })),
+      justificativas: justificativas.map(j => ({ dateObj: j.dateObj, tipo: j.tipo, observacao: j.observacao, createdAt: new Date().toISOString(), createdBy: user?.id ?? null })),
       updatedAt: new Date().toISOString(),
     };
     
     await saveTimecardEdits(editsToSave);
+
+    // PORTARIA 671 — Registrar trilha de auditoria ao salvar edições manuais
+    await supabase.from('audit_logs').insert({
+      action: 'TIMECARD_EDIT',
+      entity_type: 'timecard_edits',
+      entity_id: `${selectedEmployeeId}_${currentDate.getFullYear()}_${currentDate.getMonth() + 1}`,
+      user_id: user?.id ?? null,
+      details: {
+        funcionario_id: selectedEmployeeId,
+        funcionario_nome: selectedEmployee?.nome ?? 'Desconhecido',
+        mes: currentDate.getMonth() + 1,
+        ano: currentDate.getFullYear(),
+        manualEditsCount: manualEdits.length,
+        flagOverridesCount: flagOverrides.length,
+        justificativasCount: justificativas.length,
+        editedBy: user?.email ?? 'desconhecido',
+      },
+    } as any);
+
     toast({ title: 'Salvo com sucesso', description: 'As alterações do cartão ponto foram persistidas e propagarão para os relatórios.' });
   };
 
