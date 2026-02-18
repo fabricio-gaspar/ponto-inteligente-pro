@@ -125,7 +125,7 @@ export function KioskHistory({ open, onClose }: KioskHistoryProps) {
 
   return (
     <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50" onClick={onClose}>
-      <div className="bg-card p-4 sm:p-6 rounded-xl w-[95vw] max-w-[480px] max-h-[70vh] flex flex-col space-y-4" onClick={e => e.stopPropagation()}>
+      <div className="bg-card p-4 sm:p-6 rounded-xl w-[95vw] max-w-[480px] max-h-[80vh] sm:max-h-[70vh] flex flex-col space-y-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }} onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold flex items-center gap-2">
             <Clock className="w-5 h-5 text-primary" /> Histórico do Dia

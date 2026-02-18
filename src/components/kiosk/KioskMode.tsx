@@ -765,46 +765,52 @@ export function KioskMode() {
   const countdownProgress = autoCapCountdown !== null ? ((COUNTDOWN_SECONDS - autoCapCountdown) / COUNTDOWN_SECONDS) * 100 : 0;
 
   return (
-    <div className="kiosk-mode flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8">
+    <div className="kiosk-mode flex flex-col items-center justify-start pt-20 sm:pt-24 lg:pt-28 px-4 sm:px-6 lg:px-8 pb-20 sm:pb-24 overflow-y-auto">
+      {/* Conteúdo centralizado verticalmente quando há espaço */}
+      <div className="flex flex-col items-center w-full min-h-[calc(100vh-10rem)] justify-center">
+
       {/* Header */}
-      <div className="absolute top-4 left-4 sm:top-6 sm:left-6 lg:top-8 lg:left-8 flex items-center gap-2 sm:gap-4">
+      <div className="absolute top-3 left-3 sm:top-6 sm:left-6 lg:top-8 lg:left-8 flex items-center gap-2 max-w-[42%]">
         {kioskConfig.logo ? (
-          <img src={kioskConfig.logo} alt="Logo" className="w-12 h-12 rounded-xl object-contain bg-white/10 p-1" />
+          <img src={kioskConfig.logo} alt="Logo" className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-contain bg-white/10 p-1 flex-shrink-0" />
         ) : (
-          <div className="w-12 h-12 rounded-xl bg-primary flex items-center justify-center">
-            <Clock className="w-7 h-7 text-primary-foreground" />
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-primary flex items-center justify-center flex-shrink-0">
+            <Clock className="w-6 h-6 sm:w-7 sm:h-7 text-primary-foreground" />
           </div>
         )}
-        <div>
-          <h1 className="text-xl font-bold text-white">{kioskConfig.systemTitle}</h1>
-          <p className="text-sm text-white/60 uppercase tracking-wider">REP-P Digital</p>
+        <div className="min-w-0">
+          <h1 className="text-base sm:text-xl font-bold text-white truncate">{kioskConfig.systemTitle}</h1>
+          <p className="hidden sm:block text-xs sm:text-sm text-white/60 uppercase tracking-wider">REP-P Digital</p>
         </div>
       </div>
 
       {/* Status badges */}
-      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 lg:top-8 lg:right-8 flex items-center gap-2 sm:gap-3">
+      <div className="absolute top-3 right-3 sm:top-6 sm:right-6 lg:top-8 lg:right-8 flex items-center gap-1.5 sm:gap-2">
         {pendingSyncs > 0 && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-warning/20 text-warning border border-warning/30">
-            <CloudOff className="w-4 h-4" />
-            <span className="text-sm font-medium">{pendingSyncs} pendente(s)</span>
+          <div className="flex items-center gap-1.5 px-2 py-1 sm:px-3 sm:py-1.5 rounded-full bg-warning/20 text-warning border border-warning/30">
+            <CloudOff className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
+            <span className="text-xs sm:text-sm font-medium">
+              <span className="sm:hidden">{pendingSyncs}</span>
+              <span className="hidden sm:inline">{pendingSyncs} pendente(s)</span>
+            </span>
           </div>
         )}
         <div className={cn(
-          "flex items-center gap-2 px-3 py-1.5 rounded-full border",
+          "flex items-center gap-1.5 px-2 py-1 sm:px-3 sm:py-1.5 rounded-full border",
           isOnline ? "bg-success/20 text-success border-success/30" : "bg-destructive/20 text-destructive border-destructive/30"
         )}>
-          {isOnline ? <Wifi className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
-          <span className="text-sm font-medium">{isOnline ? 'Online' : 'Offline'}</span>
+          {isOnline ? <Wifi className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <WifiOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+          <span className="hidden sm:inline text-sm font-medium">{isOnline ? 'Online' : 'Offline'}</span>
         </div>
-        <button onClick={() => setShowPinDialog(true)} className="p-2 rounded-full hover:bg-white/10 transition-colors" title="Sair do Quiosque">
-          <Lock className="w-4 h-4 text-white/40" />
+        <button onClick={() => setShowPinDialog(true)} className="p-1.5 sm:p-2 rounded-full hover:bg-white/10 transition-colors" title="Sair do Quiosque">
+          <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white/40" />
         </button>
       </div>
 
       {/* Clock */}
-      <div className="text-center mb-6 sm:mb-8 lg:mb-12">
-        <div className="font-mono text-[48px] sm:text-[72px] md:text-[96px] lg:text-[128px] font-bold text-white tracking-tighter leading-none mb-2">{formatTime(currentTime)}</div>
-        <div className="text-base sm:text-lg md:text-2xl text-white/70 capitalize">{formatDate(currentTime)}</div>
+      <div className="text-center mb-4 sm:mb-6 lg:mb-10 w-full">
+        <div className="font-mono text-[40px] sm:text-[64px] md:text-[80px] lg:text-[112px] xl:text-[128px] font-bold text-white tracking-tighter leading-none mb-1 sm:mb-2">{formatTime(currentTime)}</div>
+        <div className="text-sm sm:text-base md:text-xl text-white/70 capitalize">{formatDate(currentTime)}</div>
       </div>
 
       {/* Main Card */}
@@ -1039,14 +1045,15 @@ export function KioskMode() {
           </div>
         )}
       </div>
+      </div>{/* end justify-center wrapper */}
 
       {/* Bottom bar: History button */}
-      <div className="absolute bottom-4 sm:bottom-6 lg:bottom-8 left-1/2 -translate-x-1/2">
+      <div className="absolute left-1/2 -translate-x-1/2" style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}>
         <button
           onClick={() => setShowHistory(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white/60 hover:text-white transition-colors text-sm"
+          className="flex items-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white/60 hover:text-white transition-colors text-sm"
         >
-          <History className="w-4 h-4" /> Histórico do Dia
+          <History className="w-4 h-4" /> <span>Histórico do Dia</span>
         </button>
       </div>
 
