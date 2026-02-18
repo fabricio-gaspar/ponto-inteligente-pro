@@ -376,6 +376,95 @@ export const generatePunchHash = async (data: string): Promise<string> => {
   return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 };
 
+// ============= ADICIONAL NOTURNO (Art. 73 CLT + Portaria 671/2021) =============
+
+/**
+ * Calcula minutos noturnos dentro de um período de trabalho.
+ * Período noturno: 22:00 às 05:00 do dia seguinte.
+ * Aplica redução ficta: cada hora noturna real = 52min30s (fator 52.5/60).
+ *
+ * @param inicioMins - início do período em minutos desde meia-noite
+ * @param fimMins    - fim do período em minutos desde meia-noite (pode cruzar meia-noite)
+ * @returns minutos noturnos com redução ficta aplicada
+ */
+const calcMinutosNoturnos = (inicioMins: number, fimMins: number): number => {
+  if (inicioMins >= fimMins) return 0;
+
+  // Período noturno em minutos: 22:00 = 1320, 05:00 = 300 (do dia seguinte = 300 + 1440 = 1740)
+  const NOTURNO_INICIO = 22 * 60;       // 1320
+  const NOTURNO_FIM_DIA_SEG = 5 * 60 + 24 * 60; // 1740 (05:00 do dia seguinte)
+  const NOTURNO_FIM_MADRUGADA = 5 * 60; // 300
+
+  let minutosNoturnosReais = 0;
+
+  // Interseção com faixa noturna da mesma noite (22:00 → meia-noite)
+  const inicioFaixa1 = Math.max(inicioMins, NOTURNO_INICIO);
+  const fimFaixa1 = Math.min(fimMins, 24 * 60);
+  if (fimFaixa1 > inicioFaixa1) minutosNoturnosReais += fimFaixa1 - inicioFaixa1;
+
+  // Interseção com madrugada do mesmo dia (meia-noite → 05:00)
+  const inicioFaixa2 = Math.max(inicioMins, 0);
+  const fimFaixa2 = Math.min(fimMins, NOTURNO_FIM_MADRUGADA);
+  if (fimFaixa2 > inicioFaixa2 && inicioMins < NOTURNO_FIM_MADRUGADA) {
+    minutosNoturnosReais += fimFaixa2 - inicioFaixa2;
+  }
+
+  // Período que cruza meia-noite (fim > 24h representado como > 1440)
+  if (fimMins > 24 * 60) {
+    const inicioFaixa3 = Math.max(inicioMins - 24 * 60, 0);
+    const fimFaixa3 = Math.min(fimMins - 24 * 60, NOTURNO_FIM_MADRUGADA);
+    if (fimFaixa3 > inicioFaixa3) minutosNoturnosReais += fimFaixa3 - inicioFaixa3;
+  }
+
+  // Redução ficta: 1h real noturna = 52min30s → fator 52.5/60
+  return Math.round(minutosNoturnosReais * (52.5 / 60));
+};
+
+/**
+ * Calcula adicional noturno total para um dia com até 3 períodos de trabalho.
+ * Retorna objeto com minutos noturnos das horas normais e das horas extras.
+ *
+ * @param e1, s1, e2, s2, e3, s3 - Horários no formato HH:mm
+ * @param normaisMins - Total de minutos normais (não extras) do dia
+ * @returns { noturnasNormais, noturnasExtras } em minutos com redução ficta
+ */
+export const calcularAdicionalNoturno = (
+  e1: string, s1: string,
+  e2: string = '', s2: string = '',
+  e3: string = '', s3: string = '',
+  normaisMins: number = 0
+): { noturnasNormais: number; noturnasExtras: number } => {
+  const candidatos: [string, string][] = [[e1, s1], [e2, s2], [e3, s3]];
+  const periodos: [string, string][] = candidatos.filter(
+    ([e, s]) => e && s && e.includes(':') && s.includes(':')
+  ) as [string, string][];
+
+  let totalNoturnoMins = 0;
+  for (const [e, s] of periodos) {
+    const eMins = toMins(e);
+    let sMins = toMins(s);
+    // Se saída < entrada, cruzou meia-noite
+    if (sMins < eMins) sMins += 24 * 60;
+    totalNoturnoMins += calcMinutosNoturnos(eMins, sMins);
+  }
+
+  // Distribui entre normais e extras proporcionalmente
+  const totalTrabalhado = periodos.reduce((acc, [e, s]) => {
+    const eMins = toMins(e);
+    let sMins = toMins(s);
+    if (sMins < eMins) sMins += 24 * 60;
+    return acc + (sMins - eMins);
+  }, 0);
+
+  if (totalTrabalhado === 0) return { noturnasNormais: 0, noturnasExtras: 0 };
+
+  const proporcaoNormais = Math.min(normaisMins, totalTrabalhado) / totalTrabalhado;
+  const noturnasNormais = Math.round(totalNoturnoMins * proporcaoNormais);
+  const noturnasExtras = Math.max(0, totalNoturnoMins - noturnasNormais);
+
+  return { noturnasNormais, noturnasExtras };
+};
+
 /**
  * Configuração padrão de extras
  */

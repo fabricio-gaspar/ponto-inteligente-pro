@@ -126,6 +126,50 @@ export type Database = {
         }
         Relationships: []
       }
+      biometric_consents: {
+        Row: {
+          admin_email: string | null
+          admin_id: string | null
+          created_at: string
+          data_aceite: string
+          employee_id: string
+          hash_termo: string
+          id: string
+          ip: string | null
+          versao_termo: string
+        }
+        Insert: {
+          admin_email?: string | null
+          admin_id?: string | null
+          created_at?: string
+          data_aceite?: string
+          employee_id: string
+          hash_termo: string
+          id?: string
+          ip?: string | null
+          versao_termo?: string
+        }
+        Update: {
+          admin_email?: string | null
+          admin_id?: string | null
+          created_at?: string
+          data_aceite?: string
+          employee_id?: string
+          hash_termo?: string
+          id?: string
+          ip?: string | null
+          versao_termo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "biometric_consents_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       companies: {
         Row: {
           bairro: string
@@ -564,6 +608,50 @@ export type Database = {
           },
         ]
       }
+      export_logs: {
+        Row: {
+          created_at: string
+          empresa_id: string | null
+          hash_arquivo: string | null
+          id: string
+          periodo_fim: string | null
+          periodo_inicio: string | null
+          tipo: string
+          usuario_email: string | null
+          usuario_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          empresa_id?: string | null
+          hash_arquivo?: string | null
+          id?: string
+          periodo_fim?: string | null
+          periodo_inicio?: string | null
+          tipo: string
+          usuario_email?: string | null
+          usuario_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          empresa_id?: string | null
+          hash_arquivo?: string | null
+          id?: string
+          periodo_fim?: string | null
+          periodo_inicio?: string | null
+          tipo?: string
+          usuario_email?: string | null
+          usuario_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "export_logs_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       extra_config: {
         Row: {
           config: Json
@@ -733,49 +821,64 @@ export type Database = {
       }
       punches: {
         Row: {
+          cancelado_em: string | null
+          cancelado_por: string | null
           created_at: string
           device_id: string | null
           employee_id: string
           foto_base64: string | null
           hash: string
+          hash_anterior: string | null
           id: string
           lat: number | null
           lng: number | null
           locked: boolean
           locked_at: string | null
+          motivo_cancelamento: string | null
           nsr: number
+          status: string
           synced: boolean
           timestamp: string
           type: string
         }
         Insert: {
+          cancelado_em?: string | null
+          cancelado_por?: string | null
           created_at?: string
           device_id?: string | null
           employee_id: string
           foto_base64?: string | null
           hash: string
+          hash_anterior?: string | null
           id?: string
           lat?: number | null
           lng?: number | null
           locked?: boolean
           locked_at?: string | null
+          motivo_cancelamento?: string | null
           nsr?: number
+          status?: string
           synced?: boolean
           timestamp: string
           type: string
         }
         Update: {
+          cancelado_em?: string | null
+          cancelado_por?: string | null
           created_at?: string
           device_id?: string | null
           employee_id?: string
           foto_base64?: string | null
           hash?: string
+          hash_anterior?: string | null
           id?: string
           lat?: number | null
           lng?: number | null
           locked?: boolean
           locked_at?: string | null
+          motivo_cancelamento?: string | null
           nsr?: number
+          status?: string
           synced?: boolean
           timestamp?: string
           type?: string

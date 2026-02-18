@@ -6,8 +6,10 @@
 import { Employee, Punch, Company, Schedule } from '../types';
 import { getEmployees, getEmployeeById, getPunchesByEmployee, getCompanyById, getScheduleById } from './databaseService';
 import { generateTimecard } from './timecardService';
-import { toMins } from './calculationEngine';
+import { toMins, calcularAdicionalNoturno } from './calculationEngine';
 import { format } from 'date-fns';
+import { supabase } from '@/integrations/supabase/client';
+
 
 // ============= AFDT - Arquivo Fonte de Dados Tratados =============
 
@@ -193,14 +195,22 @@ export const generateACJEF = async (
 
       const totalExtrasMin = ex50Min + ex70Min + ex100Min;
 
+      // Calcular adicional noturno real (Art. 73 CLT + Portaria 671)
+      const { noturnasNormais, noturnasExtras } = calcularAdicionalNoturno(
+        row.e1 || '', row.s1 || '',
+        row.e2 || '', row.s2 || '',
+        row.e3 || '', row.s3 || '',
+        normaisMin
+      );
+
       const detalhe = formatACJEFDetalhe({
         tipoRegistro: '2',
         pis: (emp.pis_pasep || '').replace(/\D/g, '').padStart(12, '0'),
         data: formatDateAFDT(row.dateObj),
-        horasTrabalhadasDiurnas: minsToHHMM4(normaisMin),
-        horasTrabalhadasNoturnas: '0000', // Adicional noturno: implementação futura (Art. 73 CLT)
-        horasExtrasDiurnas: minsToHHMM4(totalExtrasMin),
-        horasExtrasNoturnas: '0000',
+        horasTrabalhadasDiurnas: minsToHHMM4(Math.max(0, normaisMin - noturnasNormais)),
+        horasTrabalhadasNoturnas: minsToHHMM4(noturnasNormais),
+        horasExtrasDiurnas: minsToHHMM4(Math.max(0, totalExtrasMin - noturnasExtras)),
+        horasExtrasNoturnas: minsToHHMM4(noturnasExtras),
         horasFaltaAtrasos: minsToHHMM4(faltasMin),
       });
       lines.push(detalhe);
@@ -211,12 +221,49 @@ export const generateACJEF = async (
   return lines.join('\r\n');
 };
 
+
 const formatACJEFHeader = (h: ACJEFHeader): string => {
   return `${h.tipoRegistro}${h.tipoCnpjCpf}${h.cnpjCpf}${h.cei}${h.razaoSocial}${h.anoReferencia}${h.mesReferencia}`;
 };
 
 const formatACJEFDetalhe = (d: ACJEFDetalhe): string => {
   return `${d.tipoRegistro}${d.pis}${d.data}${d.horasTrabalhadasDiurnas}${d.horasTrabalhadasNoturnas}${d.horasExtrasDiurnas}${d.horasExtrasNoturnas}${d.horasFaltaAtrasos}`;
+};
+
+// ============= Utilitário para hash SHA-256 do arquivo =============
+
+const hashArquivo = async (content: string): Promise<string> => {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(content);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+};
+
+// ============= Registrar log de exportação fiscal (Portaria 671/2021) =============
+
+const registrarExportLog = async (
+  tipo: 'AFDT' | 'ACJEF' | 'ESPELHO_CSV',
+  empresaId: string | null,
+  periodoInicio: string | null,
+  periodoFim: string | null,
+  conteudo: string
+): Promise<void> => {
+  try {
+    const hash = await hashArquivo(conteudo);
+    const { data: { user } } = await supabase.auth.getUser();
+    await supabase.from('export_logs').insert({
+      tipo,
+      empresa_id: empresaId || null,
+      periodo_inicio: periodoInicio || null,
+      periodo_fim: periodoFim || null,
+      usuario_id: user?.id || null,
+      usuario_email: user?.email || null,
+      hash_arquivo: hash,
+    } as any);
+  } catch (e) {
+    console.warn('[ExportLog] Falha ao registrar log de exportação:', e);
+  }
 };
 
 // ============= Export Helpers =============
@@ -240,6 +287,7 @@ export const exportAFDT = async (
 ): Promise<void> => {
   const content = await generateAFDT(companyId, startDate, endDate);
   const filename = `AFDT_${startDate}_${endDate}.txt`;
+  await registrarExportLog('AFDT', companyId, startDate, endDate, content);
   downloadTextFile(content, filename);
 };
 
@@ -250,6 +298,9 @@ export const exportACJEF = async (
 ): Promise<void> => {
   const content = await generateACJEF(companyId, month, year);
   const filename = `ACJEF_${year}${String(month).padStart(2, '0')}.txt`;
+  const periodoInicio = `${year}-${String(month).padStart(2, '0')}-01`;
+  const periodoFim = `${year}-${String(month).padStart(2, '0')}-31`;
+  await registrarExportLog('ACJEF', companyId, periodoInicio, periodoFim, content);
   downloadTextFile(content, filename);
 };
 
@@ -278,5 +329,8 @@ export const exportEspelhoCSV = async (
 
   const content = lines.join('\n');
   const filename = `Espelho_${employee?.matricula || employeeId}_${year}${String(month).padStart(2, '0')}.csv`;
+  const periodoInicio = `${year}-${String(month).padStart(2, '0')}-01`;
+  const periodoFim = `${year}-${String(month).padStart(2, '0')}-31`;
+  await registrarExportLog('ESPELHO_CSV', employee?.empresa_id || null, periodoInicio, periodoFim, content);
   downloadTextFile(content, filename);
 };
