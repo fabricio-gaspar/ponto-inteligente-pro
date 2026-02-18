@@ -1,55 +1,53 @@
 
-## Responsividade Completa do Sistema e Quiosque
+## Problema Identificado com Precisão
 
-### Problemas Identificados
+O banco de dados tem estes valores salvos na `rep_config`:
+- `biometryMinQuality: 0.84` (muito restritivo — rejeita capturas válidas de tablet)
+- `biometryFramingCheck: true` (ativo — rejeita rostos ligeiramente fora do centro)
+- `biometryBlurThreshold: 500` (alto — rejeita imagens levemente desfocadas)
+- `biometryLightingMin: 40` / `biometryLightingMax: 220` (faixa estreita)
+- `biometryQualityLevel: alto`
 
-**Quiosque (KioskMode.tsx) -- Problemas Criticos:**
-- Relogio com tamanho fixo `128px` -- estoura em telas menores
-- Padding fixo `p-8` sem adaptacao mobile
-- Header e status badges com posicionamento absoluto fixo (`top-8 left-8`, `top-8 right-8`)
-- Botao de historico com posicao absoluta fixa no fundo
-- Cards com largura maxima fixa sem escala
+O código em `KioskMode.tsx` carrega esses valores e os aplica sobre os novos defaults mais permissivos que foram codificados — ou seja, o banco antigo está **apagando** as melhorias feitas.
 
-**KioskHistory.tsx:**
-- Modal com largura fixa `w-[480px]` -- corta em telas menores que 480px
+Além disso, o código tem uma proteção especial só para `biometryFramingCheck`, mas `biometryMinQuality: 0.84` do banco ainda substitui o novo default `0.55`.
 
-**Dashboard.tsx:**
-- Header com botao "Abrir Quiosque" nao empilha em mobile (fica apertado)
+---
 
-**CartaoPonto.tsx:**
-- Barra de ferramentas com muitos elementos inline que nao quebram em mobile
-- Seletores de periodo/funcionario muito compactados
+## O que Será Feito
 
-### Mudancas Planejadas
+### 1. Atualizar os valores no banco diretamente (via SQL)
 
-**1. Quiosque -- KioskMode.tsx (maior impacto)**
-- Padding: `p-8` para `p-4 sm:p-6 lg:p-8`
-- Relogio: `text-[128px]` para `text-[48px] sm:text-[72px] md:text-[96px] lg:text-[128px]`
-- Data: `text-2xl` para `text-base sm:text-lg md:text-2xl`
-- Header (logo/titulo): `top-8 left-8` para `top-4 left-4 sm:top-6 sm:left-6 lg:top-8 lg:left-8`
-- Status badges: `top-8 right-8` para `top-4 right-4 sm:top-6 sm:right-6 lg:top-8 lg:right-8`
-- Margem inferior do relogio: `mb-12` para `mb-6 sm:mb-8 lg:mb-12`
-- Botao historico: `bottom-8` para `bottom-4 sm:bottom-6 lg:bottom-8`
-- Icone Fingerprint: `w-16 h-16` para `w-10 h-10 sm:w-14 sm:h-14 lg:w-16 lg:h-16`
-- Camera aspect-ratio: manter `aspect-[16/10]` mas garantir `max-h-[50vh]`
-- Success photos: `w-24 h-24` para `w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24`
-- Comprovante de registro: texto e espacamento responsivos
-- PIN dialog: `w-80` para `w-[90vw] max-w-80`
+Aplicar os valores otimizados para reconhecimento facial em condições reais de tablet:
 
-**2. KioskHistory.tsx**
-- Modal: `w-[480px]` para `w-[95vw] max-w-[480px] sm:w-[480px]`
+| Parâmetro | Valor atual (banco) | Novo valor otimizado |
+|---|---|---|
+| `biometryQualityLevel` | `alto` | `baixo` |
+| `biometryMinQuality` | `0.84` | `0.55` |
+| `biometryBlurThreshold` | `500` | `200` |
+| `biometryFramingCheck` | `true` | `false` |
+| `biometryFramingMinPercent` | `0.30` | `0.15` |
+| `biometryLightingMin` | `40` | `30` |
+| `biometryLightingMax` | `220` | `230` |
+| `biometryMinLighting` | `false` | `false` (mantém) |
 
-**3. Dashboard.tsx**
-- Header: fazer botao "Abrir Quiosque" empilhar abaixo do titulo em mobile usando `flex-col sm:flex-row`
-- Esconder texto do botao em mobile, mostrar so icone
+### 2. Proteger os parâmetros críticos no código (KioskMode.tsx)
 
-**4. CartaoPonto.tsx**
-- Barra de ferramentas: quebrar em linhas usando `flex-wrap gap-2`
-- Seletor de funcionario: `flex-col sm:flex-row` para empilhar em mobile
-- Navegacao de funcionarios: agrupar em linha separada em mobile
+Assim como já foi feito para `biometryFramingCheck`, aplicar a mesma lógica de "não sobrescrever se o valor do banco for mais restritivo que o default seguro" para:
+- `biometryMinQuality`: só aceitar valor do banco se for **menor ou igual a 0.70** (evita regressão para 0.84)
+- `biometryBlurThreshold`: só aceitar se for **menor ou igual a 300**
 
-### Arquivos Modificados
-1. `src/components/kiosk/KioskMode.tsx` -- responsividade completa do quiosque
-2. `src/components/kiosk/KioskHistory.tsx` -- modal responsivo
-3. `src/pages/Dashboard.tsx` -- header responsivo
-4. `src/pages/CartaoPonto.tsx` -- toolbar responsiva
+Isso cria uma "camada de proteção" que impede que configurações antigas ou mal calibradas quebrem o reconhecimento facial.
+
+### 3. Atualizar BiometriaConfig.tsx
+
+- Ajustar o preset `baixo` para refletir os novos valores recomendados (minQuality 0.55, blur 200)
+- Adicionar indicação visual na tela de que o nível "Baixo" é o recomendado para tablets com câmeras comuns
+
+---
+
+## Arquivos Modificados
+
+1. **Banco de dados** — atualizar `rep_config` com os valores otimizados via migration SQL
+2. **`src/components/kiosk/KioskMode.tsx`** — proteção inteligente contra override de valores restritivos do banco
+3. **`src/pages/config/BiometriaConfig.tsx`** — ajuste no preset "Baixo" e texto de recomendação para tablets
