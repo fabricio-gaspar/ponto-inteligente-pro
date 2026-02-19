@@ -145,6 +145,7 @@ let facialConfigThreshold = 0.68;
 let facialConfigMinMargin = 0.03;
 let geminiEnabled = true; // toggle de IA
 let geminiThreshold = 0.70; // threshold mínimo da IA (0–1)
+let biometriaAtiva = true; // toggle biometria facial no quiosque
 
 // Filtros físicos de pré-seleção (sem IA)
 let facialPhysicalFilters: {
@@ -207,6 +208,8 @@ async function loadFacialConfig() {
         deviceFiltersConfig = { ...deviceFiltersConfig, ...cfg.deviceFilters };
       }
       // ── NOVOS CAMPOS ──────────────────────────────────────────────────
+      // Toggle biometria facial
+      if (typeof cfg.biometriaAtiva === 'boolean') biometriaAtiva = cfg.biometriaAtiva;
       // Toggle de IA
       if (typeof cfg.geminiEnabled === 'boolean') geminiEnabled = cfg.geminiEnabled;
       if (typeof cfg.geminiThreshold === 'number') geminiThreshold = cfg.geminiThreshold / 100; // converte de 0-100 para 0-1
@@ -218,7 +221,7 @@ async function loadFacialConfig() {
       if (typeof cfg.confiancaMinReconhecimento === 'number') {
         facialConfigThreshold = cfg.confiancaMinReconhecimento / 100;
       }
-      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, geminiEnabled=${geminiEnabled}, physicalFilters=`, facialPhysicalFilters);
+      console.log(`[FacialConfig] threshold=${facialConfigThreshold}, geminiEnabled=${geminiEnabled}, biometriaAtiva=${biometriaAtiva}, physicalFilters=`, facialPhysicalFilters);
     }
   } catch (err) {
     console.warn('[FacialConfig] Failed to load, using defaults:', err);
@@ -941,16 +944,43 @@ export function KioskMode() {
 
       {/* Main Card */}
       <div className={cn("kiosk-card p-4 sm:p-6 lg:p-8 w-full transition-all duration-500", isCamera ? "max-w-2xl" : state.step === 'SUCCESS' ? "max-w-lg" : "max-w-md")}>
-        {state.step === 'IDENTIFY' && (
+      {state.step === 'IDENTIFY' && (
           <div className="space-y-6">
-            <div className="text-center">
-              <Fingerprint className="w-10 h-10 sm:w-14 sm:h-14 lg:w-16 lg:h-16 mx-auto text-primary mb-4" />
-              <h2 className="text-2xl font-semibold text-white">Registrar Ponto</h2>
-              <p className="text-white/60 mt-1">Clique para identificação facial</p>
-            </div>
-            <Button onClick={handleIdentify} className="w-full h-14 text-lg" size="lg">
-              <Camera className="mr-2 h-5 w-5" /> Identificar
-            </Button>
+            {biometriaAtiva ? (
+              <>
+                <div className="text-center">
+                  <Fingerprint className="w-10 h-10 sm:w-14 sm:h-14 lg:w-16 lg:h-16 mx-auto text-primary mb-4" />
+                  <h2 className="text-2xl font-semibold text-white">Registrar Ponto</h2>
+                  <p className="text-white/60 mt-1">Clique para identificação facial</p>
+                </div>
+                <Button onClick={handleIdentify} className="w-full h-14 text-lg" size="lg">
+                  <Camera className="mr-2 h-5 w-5" /> Identificar
+                </Button>
+              </>
+            ) : (
+              <>
+                <div className="text-center">
+                  <Keyboard className="w-10 h-10 sm:w-14 sm:h-14 lg:w-16 lg:h-16 mx-auto text-primary mb-4" />
+                  <h2 className="text-2xl font-semibold text-white">Registrar Ponto</h2>
+                  <p className="text-white/60 mt-1">Digite sua matrícula</p>
+                </div>
+                <div className="space-y-3">
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Matrícula"
+                    value={fallbackMatricula}
+                    onChange={e => setFallbackMatricula(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && handleFallbackByMatricula()}
+                    className="text-center text-2xl h-14 bg-white/10 border-white/20 text-white placeholder:text-white/40 font-mono tracking-widest"
+                    autoFocus
+                  />
+                  <Button onClick={handleFallbackByMatricula} className="w-full h-14 text-lg" size="lg" disabled={!fallbackMatricula.trim()}>
+                    <User className="mr-2 h-5 w-5" /> Registrar
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1056,28 +1086,41 @@ export function KioskMode() {
             </div>
             <h2 className="text-2xl font-bold text-white">Ponto Registrado!</h2>
 
-            {/* Photos side by side */}
-            <div className="flex items-center justify-center gap-6">
-              {state.capturedImage && (
-                <div className="text-center">
-                  <div className="relative w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-full overflow-hidden border-2 border-success/50 kiosk-photo-validated">
-                    <img src={state.capturedImage} alt="Captura" className="w-full h-full object-cover" />
-                    <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-success flex items-center justify-center">
-                      <CheckCircle2 className="w-4 h-4 text-success-foreground" />
+            {/* When biometria is off: show employee photo prominently for visual confirmation */}
+            {!biometriaAtiva && state.employee?.foto_base64 ? (
+              <div className="flex flex-col items-center gap-3">
+                <div className="relative w-28 h-28 sm:w-32 sm:h-32 lg:w-36 lg:h-36 rounded-full overflow-hidden border-3 border-success/60 ring-4 ring-success/20">
+                  <img src={state.employee.foto_base64} alt="Colaborador" className="w-full h-full object-cover" />
+                  <div className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-success flex items-center justify-center">
+                    <CheckCircle2 className="w-5 h-5 text-success-foreground" />
+                  </div>
+                </div>
+                <p className="text-sm text-warning font-medium">Confirme: este ponto foi registrado para você</p>
+              </div>
+            ) : (
+              /* Photos side by side (biometria mode) */
+              <div className="flex items-center justify-center gap-6">
+                {state.capturedImage && (
+                  <div className="text-center">
+                    <div className="relative w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-full overflow-hidden border-2 border-success/50 kiosk-photo-validated">
+                      <img src={state.capturedImage} alt="Captura" className="w-full h-full object-cover" />
+                      <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-success flex items-center justify-center">
+                        <CheckCircle2 className="w-4 h-4 text-success-foreground" />
+                      </div>
                     </div>
+                    <p className="text-[10px] text-white/40 mt-1">Captura</p>
                   </div>
-                  <p className="text-[10px] text-white/40 mt-1">Captura</p>
-                </div>
-              )}
-              {state.employee?.foto_base64 && (
-                <div className="text-center">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-full overflow-hidden border-2 border-white/20">
-                    <img src={state.employee.foto_base64} alt="Cadastro" className="w-full h-full object-cover" />
+                )}
+                {state.employee?.foto_base64 && (
+                  <div className="text-center">
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-full overflow-hidden border-2 border-white/20">
+                      <img src={state.employee.foto_base64} alt="Cadastro" className="w-full h-full object-cover" />
+                    </div>
+                    <p className="text-[10px] text-white/40 mt-1">Cadastro</p>
                   </div>
-                  <p className="text-[10px] text-white/40 mt-1">Cadastro</p>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             <div>
               <p className="text-lg text-white font-medium">{state.employee?.nome}</p>

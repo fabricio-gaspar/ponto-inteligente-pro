@@ -120,6 +120,7 @@ export default function BiometriaConfig() {
   const [saving, setSaving] = useState(false);
   const [normalizing, setNormalizing] = useState(false);
   const [normalizeProgress, setNormalizeProgress] = useState<{ current: number; total: number } | null>(null);
+  const [biometriaAtiva, setBiometriaAtiva] = useState(true);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -127,6 +128,7 @@ export default function BiometriaConfig() {
       const { data } = await supabase.from('companies').select('rep_config').limit(1).maybeSingle();
       if (data?.rep_config) {
         const rc = data.rep_config as any;
+        if (typeof rc.biometriaAtiva === 'boolean') setBiometriaAtiva(rc.biometriaAtiva);
         setState(prev => ({
           ...prev,
           ...(rc.salvarFotoQuiosque !== undefined && { salvarFotoQuiosque: rc.salvarFotoQuiosque }),
@@ -237,6 +239,17 @@ export default function BiometriaConfig() {
             {saving ? 'Salvando...' : 'Salvar'}
           </Button>
         </div>
+
+        {/* Banner: biometria desativada */}
+        {!biometriaAtiva && (
+          <div className="flex items-start gap-3 p-4 rounded-lg bg-warning/10 border border-warning/30">
+            <AlertCircle className="w-5 h-5 text-warning mt-0.5 shrink-0" />
+            <div>
+              <p className="text-sm font-medium text-warning">Biometria facial desativada</p>
+              <p className="text-xs text-warning/80 mt-0.5">O quiosque está operando apenas por matrícula. Para ativar a biometria facial, vá em Configuração REP-P → Modo Quiosque.</p>
+            </div>
+          </div>
+        )}
 
         {/* ── MANUTENÇÃO DE BIOMETRIAS ─────────────────────────── */}
         <Card>
