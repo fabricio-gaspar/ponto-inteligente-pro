@@ -35,6 +35,7 @@ interface RepConfigData {
   horarioInicio: string;
   horarioFim: string;
   kioskPin: string;
+  biometriaAtiva: boolean;
   facialThreshold: number;
   facialMinMargin: number;
   deviceFilters: DeviceFilters;
@@ -62,6 +63,7 @@ const defaultConfig: RepConfigData = {
   horarioInicio: '06:00',
   horarioFim: '22:00',
   kioskPin: '1234',
+  biometriaAtiva: true,
   facialThreshold: 0.68,
   facialMinMargin: 0.05,
   deviceFilters: { ...defaultDeviceFilters },
@@ -146,6 +148,19 @@ export default function RepConfig() {
               <div className="flex items-center justify-between"><div><Label>Retorno Automático</Label><p className="text-sm text-muted-foreground">Voltar à tela inicial após registro</p></div><Switch checked={config.retornoAutomatico} onCheckedChange={(checked) => updateConfig('retornoAutomatico', checked)} /></div>
               <div className="space-y-2"><Label>Tempo de Retorno (segundos)</Label><Input type="number" value={config.tempoRetorno} onChange={(e) => updateConfig('tempoRetorno', parseInt(e.target.value) || 5)} min={1} max={30} className="w-32" /></div>
               <div className="space-y-2"><Label>PIN de Saída do Quiosque</Label><Input type="text" value={config.kioskPin} onChange={(e) => updateConfig('kioskPin', e.target.value)} maxLength={6} className="w-32 font-mono tracking-widest" /><p className="text-sm text-muted-foreground">PIN necessário para sair do modo quiosque no tablet</p></div>
+              <Separator />
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Biometria Facial Ativa</Label>
+                  <p className="text-sm text-muted-foreground">Quando desativada, o quiosque funciona apenas por matrícula. A foto do colaborador aparece após o registro para confirmação visual.</p>
+                </div>
+                <Switch checked={config.biometriaAtiva} onCheckedChange={(checked) => updateConfig('biometriaAtiva', checked)} />
+              </div>
+              {!config.biometriaAtiva && (
+                <div className="rounded-lg bg-warning/10 border border-warning/30 p-3 text-sm text-warning">
+                  ⚠️ Biometria facial desativada — o quiosque operará apenas por código de matrícula.
+                </div>
+              )}
             </CardContent>
           </Card>
 
