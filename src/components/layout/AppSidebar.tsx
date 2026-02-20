@@ -77,7 +77,26 @@ interface AppSidebarProps {
 export function AppSidebar({ collapsed = false }: AppSidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [openMenus, setOpenMenus] = React.useState<string[]>(['Cadastros']);
+
+  // Initialize open menus based on active route, and keep them open until manually closed
+  const [openMenus, setOpenMenus] = React.useState<string[]>(() => {
+    const initial: string[] = [];
+    menuItems.forEach((item) => {
+      if (item.children?.some((child) => location.pathname.startsWith(child.href))) {
+        initial.push(item.title);
+      }
+    });
+    return initial.length > 0 ? initial : ['Cadastros'];
+  });
+
+  // When route changes, ensure the parent group of the active route is open
+  React.useEffect(() => {
+    menuItems.forEach((item) => {
+      if (item.children?.some((child) => location.pathname.startsWith(child.href))) {
+        setOpenMenus((prev) => (prev.includes(item.title) ? prev : [...prev, item.title]));
+      }
+    });
+  }, [location.pathname]);
   const { config } = useSystemConfig();
   const { signOut } = useAuth();
 
