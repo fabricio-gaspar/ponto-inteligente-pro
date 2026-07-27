@@ -12,6 +12,7 @@ import { generatePunchHash } from '@/services/calculationEngine';
 import { startSyncLoop, stopSyncLoop, cacheAllEmployees } from '@/services/syncService';
 import { KioskHistory } from './KioskHistory';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
+import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
 
 // Reuse a single AudioContext to avoid autoplay policy issues on mobile
 let sharedAudioCtx: AudioContext | null = null;
@@ -146,6 +147,7 @@ let facialConfigMinMargin = 0.03;
 let geminiEnabled = true; // toggle de IA
 let geminiThreshold = 0.70; // threshold mínimo da IA (0–1)
 let biometriaAtiva = true; // toggle biometria facial no quiosque
+let commercialPlanState = getCommercialPlanState();
 
 // Filtros físicos de pré-seleção (sem IA)
 let facialPhysicalFilters: {
@@ -176,6 +178,7 @@ async function loadFacialConfig() {
     const { data } = await supabase.from('companies').select('rep_config').limit(1).maybeSingle();
     if (data?.rep_config) {
       const cfg = data.rep_config as any;
+      commercialPlanState = getCommercialPlanState({ plan: cfg?.plan, repConfig: cfg });
       if (typeof cfg.facialThreshold === 'number') facialConfigThreshold = cfg.facialThreshold;
       if (typeof cfg.facialMinMargin === 'number') {
         // Proteção: nunca aceitar margem mais restritiva que 4% (inviável com 30+ funcionários)
@@ -229,6 +232,9 @@ async function loadFacialConfig() {
 }
 
 async function preloadAndProcessPhotos() {
+  if (!isFeatureEnabled(commercialPlanState, 'biometria')) {
+    return;
+  }
   const employees = await fetchFacialEmployees();
   const now = Date.now();
   if (preProcessedCache.size > 0 && (now - preProcessedTimestamp) < configuredCacheTTL) {

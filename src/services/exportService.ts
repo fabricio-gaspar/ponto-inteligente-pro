@@ -9,6 +9,7 @@ import { generateTimecard } from './timecardService';
 import { toMins, calcularAdicionalNoturno } from './calculationEngine';
 import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
+import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
 
 
 // ============= AFDT - Arquivo Fonte de Dados Tratados =============
@@ -46,6 +47,11 @@ export const generateAFDT = async (
   startDate: string,
   endDate: string
 ): Promise<string> => {
+  const planState = getCommercialPlanState();
+  if (!isFeatureEnabled(planState, 'exportacao')) {
+    throw new Error(getFeatureAccessMessage('exportacao'));
+  }
+
   const company = await getCompanyById(companyId);
   if (!company) throw new Error('Empresa não encontrada');
 
@@ -156,6 +162,11 @@ export const generateACJEF = async (
   month: number,
   year: number
 ): Promise<string> => {
+  const planState = getCommercialPlanState();
+  if (!isFeatureEnabled(planState, 'exportacao')) {
+    throw new Error(getFeatureAccessMessage('exportacao'));
+  }
+
   const company = await getCompanyById(companyId);
   if (!company) throw new Error('Empresa não encontrada');
 
@@ -260,8 +271,8 @@ const registrarExportLog = async (
       usuario_id: user?.id || null,
       usuario_email: user?.email || null,
       hash_arquivo: hash,
-    } as any);
-  } catch (e) {
+    } as Record<string, unknown>);
+  } catch (e: unknown) {
     console.warn('[ExportLog] Falha ao registrar log de exportação:', e);
   }
 };

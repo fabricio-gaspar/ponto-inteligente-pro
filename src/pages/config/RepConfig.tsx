@@ -12,6 +12,7 @@ import { MonitorSmartphone, Save, MapPin, Camera, Clock, Filter } from 'lucide-r
 import { Separator } from '@/components/ui/separator';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
 
 interface DeviceFilters {
   enabled: boolean;
@@ -72,6 +73,7 @@ const defaultConfig: RepConfigData = {
 export default function RepConfig() {
   const [config, setConfig] = useState<RepConfigData>(defaultConfig);
   const [departments, setDepartments] = useState<{ id: string; descricao: string }[]>([]);
+  const [commercialState, setCommercialState] = useState(() => getCommercialPlanState());
   const { toast } = useToast();
 
   useEffect(() => {
@@ -81,11 +83,12 @@ export default function RepConfig() {
         supabase.from('departments').select('id, descricao').order('descricao'),
       ]);
       if (companyRes.data?.rep_config) {
-        const raw = companyRes.data.rep_config as any;
+        const raw = companyRes.data.rep_config as Record<string, unknown>;
+        setCommercialState(getCommercialPlanState({ plan: raw?.plan as string | null, repConfig: raw }));
         setConfig({
           ...defaultConfig,
           ...raw,
-          deviceFilters: { ...defaultDeviceFilters, ...(raw.deviceFilters || {}) },
+          deviceFilters: { ...defaultDeviceFilters, ...((raw.deviceFilters as Partial<DeviceFilters>) || {}) },
         });
       }
       if (deptRes.data) setDepartments(deptRes.data);
@@ -94,10 +97,15 @@ export default function RepConfig() {
   }, []);
 
   const handleSave = async () => {
+    if (!isFeatureEnabled(commercialState, 'biometria') && config.biometriaAtiva) {
+      toast({ title: 'Plano não habilita biometria', description: getFeatureAccessMessage('biometria'), variant: 'destructive' });
+      return;
+    }
+
     localStorage.setItem('pontowebpro_kiosk_pin', config.kioskPin);
     const { data: company } = await supabase.from('companies').select('id').limit(1).maybeSingle();
     if (company) {
-      await supabase.from('companies').update({ rep_config: config as any }).eq('id', company.id);
+      await supabase.from('companies').update({ rep_config: config as Record<string, unknown> }).eq('id', company.id);
     }
     toast({ title: 'Configurações salvas', description: 'As configurações do REP-P foram salvas com sucesso.' });
   };
@@ -106,7 +114,7 @@ export default function RepConfig() {
     setConfig(prev => ({ ...prev, [key]: value }));
   };
 
-  const updateDeviceFilter = (key: keyof DeviceFilters, value: any) => {
+  const updateDeviceFilter = (key: keyof DeviceFilters, value: boolean | string | string[] | null) => {
     setConfig(prev => ({
       ...prev,
       deviceFilters: { ...prev.deviceFilters, [key]: value },
@@ -130,6 +138,10 @@ export default function RepConfig() {
           <div>
             <h1 className="text-2xl font-bold text-foreground">Configuração REP-P</h1>
             <p className="text-muted-foreground">Registrador Eletrônico de Ponto via Programa</p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm font-medium">Plano: {commercialState.plan.toUpperCase()}</p>
+            <p className="text-xs text-muted-foreground">Limite: {commercialState.employeesLimit} funcionários</p>
           </div>
           <Button onClick={handleSave}><Save className="w-4 h-4 mr-2" />Salvar</Button>
         </div>

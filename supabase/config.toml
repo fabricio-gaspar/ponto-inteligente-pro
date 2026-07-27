@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.hash-portal-password]
 verify_jwt = false
+
+[functions.commercial-status]
+verify_jwt = false

@@ -15,6 +15,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
+import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
 
 interface BiometriaState {
   // Manutenção de Biometrias
@@ -121,13 +122,15 @@ export default function BiometriaConfig() {
   const [normalizing, setNormalizing] = useState(false);
   const [normalizeProgress, setNormalizeProgress] = useState<{ current: number; total: number } | null>(null);
   const [biometriaAtiva, setBiometriaAtiva] = useState(true);
+  const [commercialState, setCommercialState] = useState(() => getCommercialPlanState());
   const { toast } = useToast();
 
   useEffect(() => {
     const load = async () => {
       const { data } = await supabase.from('companies').select('rep_config').limit(1).maybeSingle();
       if (data?.rep_config) {
-        const rc = data.rep_config as any;
+        const rc = data.rep_config as Record<string, unknown>;
+        setCommercialState(getCommercialPlanState({ plan: rc?.plan as string | null, repConfig: rc }));
         if (typeof rc.biometriaAtiva === 'boolean') setBiometriaAtiva(rc.biometriaAtiva);
         setState(prev => ({
           ...prev,
@@ -159,6 +162,11 @@ export default function BiometriaConfig() {
   }, []);
 
   const handleSave = async () => {
+    if (!isFeatureEnabled(commercialState, 'biometria')) {
+      toast({ title: 'Plano não habilita biometria', description: getFeatureAccessMessage('biometria'), variant: 'destructive' });
+      return;
+    }
+
     setSaving(true);
     try {
       const { data: company } = await supabase.from('companies').select('id, rep_config').limit(1).maybeSingle();
@@ -166,13 +174,14 @@ export default function BiometriaConfig() {
         toast({ title: 'Erro', description: 'Nenhuma empresa encontrada.', variant: 'destructive' });
         return;
       }
-      const existingConfig = (company.rep_config as any) || {};
+      const existingConfig = (company.rep_config as Record<string, unknown>) || {};
       const merged = { ...existingConfig, ...state };
-      const { error } = await supabase.from('companies').update({ rep_config: merged as any }).eq('id', company.id);
+      const { error } = await supabase.from('companies').update({ rep_config: merged as Record<string, unknown> }).eq('id', company.id);
       if (error) throw error;
       toast({ title: 'Configurações salvas', description: 'Configurações de biometria facial salvas com sucesso.' });
-    } catch (err: any) {
-      toast({ title: 'Erro ao salvar', description: err?.message || 'Falha ao salvar.', variant: 'destructive' });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Falha ao salvar.';
+      toast({ title: 'Erro ao salvar', description: message, variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -201,7 +210,7 @@ export default function BiometriaConfig() {
         setNormalizeProgress({ current: processados + 1, total });
         try {
           const normalizada = await normalizarFotoCanvas(emp.foto_base64!);
-          await supabase.from('employees').update({ foto_base64: normalizada } as any).eq('id', emp.id);
+          await supabase.from('employees').update({ foto_base64: normalizada } as Record<string, unknown>).eq('id', emp.id);
           processados++;
         } catch (e) {
           erros++;
@@ -212,8 +221,9 @@ export default function BiometriaConfig() {
         title: 'Normalização concluída',
         description: `${processados - erros} fotos normalizadas.${erros > 0 ? ` ${erros} erros.` : ''}`,
       });
-    } catch (err: any) {
-      toast({ title: 'Erro', description: err?.message, variant: 'destructive' });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Erro desconhecido';
+      toast({ title: 'Erro', description: message, variant: 'destructive' });
     } finally {
       setNormalizing(false);
       setNormalizeProgress(null);
@@ -234,11 +244,25 @@ export default function BiometriaConfig() {
             <h1 className="text-2xl font-bold text-foreground">Biometria Facial</h1>
             <p className="text-muted-foreground text-sm">Configurações de reconhecimento e qualidade biométrica</p>
           </div>
-          <Button onClick={handleSave} disabled={saving}>
+          <div className="text-right">
+            <p className="text-sm font-medium">Plano atual: {commercialState.plan.toUpperCase()}</p>
+            <p className="text-xs text-muted-foreground">Limite de funcionários: {commercialState.employeesLimit}</p>
+          </div>
+          <Button onClick={handleSave} disabled={saving || !isFeatureEnabled(commercialState, 'biometria')}>
             {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
             {saving ? 'Salvando...' : 'Salvar'}
           </Button>
         </div>
+
+        {!isFeatureEnabled(commercialState, 'biometria') && (
+          <div className="flex items-start gap-3 p-4 rounded-lg bg-destructive/10 border border-destructive/30">
+            <AlertCircle className="w-5 h-5 text-destructive mt-0.5 shrink-0" />
+            <div>
+              <p className="text-sm font-medium text-destructive">Recurso bloqueado para o plano atual</p>
+              <p className="text-xs text-destructive/80 mt-0.5">{getFeatureAccessMessage('biometria')}</p>
+            </div>
+          </div>
+        )}
 
         {/* Banner: biometria desativada */}
         {!biometriaAtiva && (

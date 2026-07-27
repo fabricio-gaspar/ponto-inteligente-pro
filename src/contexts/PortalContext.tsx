@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
 
 export interface PortalEmployee {
   id: string;
@@ -19,7 +20,7 @@ interface PortalContextType {
   isAuthenticated: boolean;
   login: (identificador: string, senha?: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
-  portalFetch: (action: string, data?: Record<string, unknown>) => Promise<any>;
+  portalFetch: (action: string, data?: Record<string, unknown>) => Promise<unknown>;
 }
 
 const PortalContext = createContext<PortalContextType | null>(null);
@@ -52,6 +53,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   }, [employee]);
 
   const portalFetch = useCallback(async (action: string, data: Record<string, unknown> = {}) => {
+    const planState = getCommercialPlanState();
+    if (action !== 'login' && !isFeatureEnabled(planState, 'portal')) {
+      throw new Error(getFeatureAccessMessage('portal'));
+    }
+
     const res = await fetch(`${SUPABASE_URL}/functions/v1/employee-portal`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -65,6 +71,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (identificador: string, senha?: string) => {
+    const planState = getCommercialPlanState();
+    if (!isFeatureEnabled(planState, 'portal')) {
+      return { success: false, error: getFeatureAccessMessage('portal') };
+    }
+
     try {
       const result = await portalFetch('login', { identificador, senha: senha || identificador });
       if (result.success && result.employee) {
@@ -72,8 +83,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         return { success: true };
       }
       return { success: false, error: result.error || 'Erro desconhecido' };
-    } catch (err: any) {
-      return { success: false, error: err.message };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Erro desconhecido';
+      return { success: false, error: message };
     }
   }, [portalFetch]);
 

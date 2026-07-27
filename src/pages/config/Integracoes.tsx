@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Database, Cloud, Sparkles, ExternalLink, Info, CheckCircle, XCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
 
 interface Integracao {
   id: string;
@@ -52,13 +53,15 @@ export default function Integracoes() {
     folha: false,
   });
   const [loadingGemini, setLoadingGemini] = useState(false);
+  const [commercialState, setCommercialState] = useState(() => getCommercialPlanState());
 
   // Carregar estado do geminiEnabled da rep_config
   useEffect(() => {
     const load = async () => {
       const { data } = await supabase.from('companies').select('rep_config').limit(1).maybeSingle();
       if (data?.rep_config) {
-        const rc = data.rep_config as any;
+        const rc = data.rep_config as Record<string, unknown>;
+        setCommercialState(getCommercialPlanState({ plan: rc?.plan as string | null, repConfig: rc }));
         if (typeof rc.geminiEnabled === 'boolean') {
           setEnabled(prev => ({ ...prev, gemini: rc.geminiEnabled }));
         }
@@ -70,14 +73,19 @@ export default function Integracoes() {
   const handleToggle = async (id: string, checked: boolean) => {
     const integ = integracoesList.find(i => i.id === id);
 
+    if (id === 'gemini' && !isFeatureEnabled(commercialState, 'gemini')) {
+      toast({ title: 'Plano não habilita Gemini', description: getFeatureAccessMessage('gemini'), variant: 'destructive' });
+      return;
+    }
+
     // Toggle Gemini persiste na rep_config
     if (id === 'gemini') {
       setLoadingGemini(true);
       try {
         const { data: company } = await supabase.from('companies').select('id, rep_config').limit(1).maybeSingle();
         if (company) {
-          const merged = { ...((company.rep_config as any) || {}), geminiEnabled: checked };
-          await supabase.from('companies').update({ rep_config: merged as any }).eq('id', company.id);
+          const merged = { ...((company.rep_config as Record<string, unknown>) || {}), geminiEnabled: checked };
+          await supabase.from('companies').update({ rep_config: merged as Record<string, unknown> }).eq('id', company.id);
         }
         setEnabled(prev => ({ ...prev, [id]: checked }));
         toast({
@@ -87,8 +95,9 @@ export default function Integracoes() {
             : 'Modo local puro ativado. O reconhecimento usará apenas o algoritmo local (histograma, pHash, bordas).',
           variant: checked ? 'default' : 'destructive',
         });
-      } catch (err: any) {
-        toast({ title: 'Erro', description: err?.message || 'Falha ao salvar.', variant: 'destructive' });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Falha ao salvar.';
+        toast({ title: 'Erro', description: message, variant: 'destructive' });
       } finally {
         setLoadingGemini(false);
       }
@@ -171,7 +180,7 @@ export default function Integracoes() {
                         <Switch
                           checked={isOn}
                           onCheckedChange={(checked) => handleToggle(int.id, checked)}
-                          disabled={int.id === 'gemini' && loadingGemini}
+                          disabled={((int.id === 'gemini' && loadingGemini) || (int.id === 'gemini' && !isFeatureEnabled(commercialState, 'gemini')))}
                         />
                       )}
                     </div>
