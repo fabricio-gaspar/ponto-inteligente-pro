@@ -1,5 +1,6 @@
 import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, AuditLog, AssinaturaEspelho, isScheduleMonthlyConfig, TipoDia, ScheduleMonthlyConfig, TimecardEdits } from '../types';
 import { generatePunchHash, defaultExtraConfig } from './calculationEngine';
+import { buildSignedBiometricProof } from './biometricProof';
 import { supabase } from '@/integrations/supabase/client';
 
 // ============= AUDIT LOGS (Portaria 671) =============
@@ -296,6 +297,7 @@ export const createPunch = async (data: {
   const timestamp = new Date().toISOString();
   const hashData = `${data.employee_id}|${timestamp}|${data.type}|${data.lat || ''}|${data.lng || ''}`;
   const hash = await generatePunchHash(hashData);
+  const biometricProof = await buildSignedBiometricProof({ employeeId: data.employee_id, timestamp, punchType: data.type, deviceId: data.device_id });
   
   const { data: result, error } = await supabase.from('punches').insert({
     employee_id: data.employee_id,
@@ -307,6 +309,7 @@ export const createPunch = async (data: {
     foto_base64: data.foto_base64,
     synced: true,
     device_id: data.device_id,
+    biometric_proof: biometricProof,
   }).select().single();
   if (error) throw error;
   return result as any;
@@ -410,6 +413,23 @@ export const updateEscalaMensal = async (id: string, data: Partial<EscalaMensal>
   return result as any;
 };
 
+export const createEscalaVersion = async (employeeId: string, ano: number, mes: number, dias: string[], reason?: string): Promise<void> => {
+  const snapshot = {
+    employee_id: employeeId,
+    ano,
+    mes,
+    dias,
+    reason: reason || 'versão de escala',
+    created_at: new Date().toISOString(),
+  };
+  await supabase.from('audit_logs').insert({
+    action: 'SCALE_VERSION_CREATED',
+    entity_type: 'escala',
+    entity_id: `${employeeId}_${ano}_${mes}`,
+    details: snapshot,
+  } as any);
+};
+
 export const gerarEscalaMensalFromPadrao = async (
   employeeId: string,
   horarioId: string,
@@ -446,6 +466,8 @@ export const lockPunch = async (id: string): Promise<boolean> => {
 };
 
 export const lockPunchesForPeriod = async (employeeId: string, startDate: string, endDate: string): Promise<number> => {
+  const existing = await supabase.from('punches').select('id').eq('employee_id', employeeId).gte('timestamp', startDate).lte('timestamp', endDate + 'T23:59:59').eq('locked', false).maybeSingle();
+  if (existing.error) throw existing.error;
   const { data, error } = await supabase
     .from('punches')
     .update({ locked: true, locked_at: new Date().toISOString() })
@@ -565,6 +587,10 @@ export const createAssinatura = async (data: {
   assinatura_base64?: string;
   ip?: string;
 }): Promise<AssinaturaEspelho> => {
+  const employee = await getEmployeeById(data.employee_id);
+  const period = `${data.ano}-${String(data.mes).padStart(2, '0')}`;
+  const signedPayload = `${employee?.nome || data.employee_id}|${period}|${data.hash}`;
+  const signatureProof = await buildSignedBiometricProof({ employeeId: data.employee_id, timestamp: signedPayload, punchType: 'ASSINATURA' });
   // Remove existing
   await supabase
     .from('assinaturas')
@@ -579,6 +605,7 @@ export const createAssinatura = async (data: {
     mes: data.mes,
     hash: data.hash,
     assinatura_base64: data.assinatura_base64,
+    signature_proof: signatureProof,
     ip: data.ip,
   }).select().single();
   if (error) throw error;

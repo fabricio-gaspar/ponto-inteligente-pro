@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { CheckCircle2, PenTool, Trash2, AlertCircle } from 'lucide-react';
 import { generatePunchHash } from '@/services/calculationEngine';
+import { validateSignaturePassword } from '@/services/signatureAuth';
 import { cn } from '@/lib/utils';
 
 interface AssinaturaDigitalProps {
@@ -155,8 +156,11 @@ export function AssinaturaDigital({
       const canvas = canvasRef.current;
       const assinaturaBase64 = canvas?.toDataURL('image/png');
 
-      // Simular validação de senha (em produção seria uma chamada ao backend)
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      const passwordValid = await validateSignaturePassword(employeeId, senha);
+      if (!passwordValid) {
+        setError('Senha inválida para confirmação do espelho.');
+        return;
+      }
 
       onSign(hash, assinaturaBase64);
       onOpenChange(false);

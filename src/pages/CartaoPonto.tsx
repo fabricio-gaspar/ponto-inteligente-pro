@@ -267,6 +267,10 @@ export default function CartaoPonto() {
 
   const handleSave = async () => {
     if (!selectedEmployeeId) { toast({ title: 'Erro', description: 'Selecione um funcionário primeiro.', variant: 'destructive' }); return; }
+    if (assinaturaExistente) {
+      toast({ title: 'Período fechado', description: 'Não é possível editar um espelho já assinado.', variant: 'destructive' });
+      return;
+    }
     
     const editsToSave: TimecardEdits = {
       employee_id: selectedEmployeeId,
@@ -322,6 +326,10 @@ export default function CartaoPonto() {
 
   const saveManualEdit = () => {
     if (!editingCell) return;
+    if (assinaturaExistente) {
+      toast({ title: 'Período fechado', description: 'Não é possível editar um espelho já assinado.', variant: 'destructive' });
+      return;
+    }
     const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
     if (editValue && !timeRegex.test(editValue)) { toast({ title: 'Formato inválido', description: 'Use o formato HH:MM (ex: 08:00)', variant: 'destructive' }); return; }
     setManualEdits(prev => {

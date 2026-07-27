@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Calendar, Printer, FileSpreadsheet, Copy, RefreshCw, Save, AlertTriangle, Plus, Paintbrush, Users } from 'lucide-react';
 import { format, getDaysInMonth, getDay, startOfMonth, addDays } from 'date-fns';
-import { getEmployees, getSchedules, getCompanies, getEscalaMensal, createEscalaMensal, updateEscalaMensal, updateSchedule, getOrCreateMonthlyScheduleForCompany, getMonthlySchedulesForCompany, createMonthlyScheduleForCompany } from '@/services/databaseService';
+import { getEmployees, getSchedules, getCompanies, getEscalaMensal, createEscalaMensal, updateEscalaMensal, updateSchedule, getOrCreateMonthlyScheduleForCompany, getMonthlySchedulesForCompany, createMonthlyScheduleForCompany, createEscalaVersion } from '@/services/databaseService';
 import { Employee, Schedule, Company, EscalaMensal as EscalaMensalType, TipoDia, isScheduleMonthlyConfig, ScheduleMonthlyConfig } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -184,6 +184,7 @@ export default function EscalaMensal() {
     const newDias = [...escala.dias];
     newDias[dayIndex] = tipoId;
     const updated = await updateEscalaMensal(escala.id, { dias: newDias });
+    await createEscalaVersion(empId, ano, mes, newDias, 'edição de escala mensal');
     if (updated) {
       setEscalas(prev => new Map(prev.set(empId, updated)));
       setHasUnsavedChanges(true);

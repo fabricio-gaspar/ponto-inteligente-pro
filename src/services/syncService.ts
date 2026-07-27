@@ -1,6 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { getUnsyncedPunches, markPunchesSynced, initDB } from './offlineStorage';
 import { Punch } from '../types';
+import { buildSignedBiometricProof } from './biometricProof';
 
 let syncInterval: ReturnType<typeof setInterval> | null = null;
 let isSyncing = false;
@@ -35,6 +36,7 @@ export const syncPendingPunches = async (): Promise<number> => {
         }
 
         // Insert to server
+        const biometricProof = await buildSignedBiometricProof({ employeeId: punch.employee_id, timestamp: punch.timestamp, punchType: punch.type, deviceId: punch.device_id });
         const { error } = await supabase.from('punches').insert({
           employee_id: punch.employee_id,
           timestamp: punch.timestamp,
@@ -45,6 +47,7 @@ export const syncPendingPunches = async (): Promise<number> => {
           foto_base64: punch.foto_base64 ?? null,
           synced: true,
           device_id: punch.device_id ?? null,
+          biometric_proof: biometricProof,
         });
 
         if (error) {

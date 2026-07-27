@@ -57,6 +57,12 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     if (action !== 'login' && !isFeatureEnabled(planState, 'portal')) {
       throw new Error(getFeatureAccessMessage('portal'));
     }
+    if (action === 'cartao-ponto' || action === 'assinaturas' || action === 'afastamentos' || action === 'documentos' || action === 'confirmar-recebimento') {
+      const employeeId = typeof data.employee_id === 'string' ? data.employee_id : '';
+      if (!employeeId) {
+        throw new Error('Identificação do funcionário obrigatória.');
+      }
+    }
 
     const res = await fetch(`${SUPABASE_URL}/functions/v1/employee-portal`, {
       method: 'POST',
