@@ -23,6 +23,7 @@ export type Database = {
           horas: string
           id: string
           motivo: string | null
+          organization_id: string
           tipo: string
         }
         Insert: {
@@ -33,6 +34,7 @@ export type Database = {
           horas: string
           id?: string
           motivo?: string | null
+          organization_id: string
           tipo: string
         }
         Update: {
@@ -43,6 +45,7 @@ export type Database = {
           horas?: string
           id?: string
           motivo?: string | null
+          organization_id?: string
           tipo?: string
         }
         Relationships: [
@@ -51,6 +54,13 @@ export type Database = {
             columns: ["funcionario_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "abonos_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -64,6 +74,7 @@ export type Database = {
           id: string
           ip: string | null
           mes: number
+          organization_id: string
           timestamp: string
         }
         Insert: {
@@ -74,6 +85,7 @@ export type Database = {
           id?: string
           ip?: string | null
           mes: number
+          organization_id: string
           timestamp?: string
         }
         Update: {
@@ -84,6 +96,7 @@ export type Database = {
           id?: string
           ip?: string | null
           mes?: number
+          organization_id?: string
           timestamp?: string
         }
         Relationships: [
@@ -92,6 +105,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assinaturas_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -103,6 +123,7 @@ export type Database = {
           entity_id: string
           entity_type: string
           id: string
+          organization_id: string | null
           timestamp: string
           user_id: string | null
         }
@@ -112,6 +133,7 @@ export type Database = {
           entity_id: string
           entity_type: string
           id?: string
+          organization_id?: string | null
           timestamp?: string
           user_id?: string | null
         }
@@ -121,10 +143,19 @@ export type Database = {
           entity_id?: string
           entity_type?: string
           id?: string
+          organization_id?: string | null
           timestamp?: string
           user_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "audit_logs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       biometric_consents: {
         Row: {
@@ -136,6 +167,7 @@ export type Database = {
           hash_termo: string
           id: string
           ip: string | null
+          organization_id: string
           versao_termo: string
         }
         Insert: {
@@ -147,6 +179,7 @@ export type Database = {
           hash_termo: string
           id?: string
           ip?: string | null
+          organization_id: string
           versao_termo?: string
         }
         Update: {
@@ -158,6 +191,7 @@ export type Database = {
           hash_termo?: string
           id?: string
           ip?: string | null
+          organization_id?: string
           versao_termo?: string
         }
         Relationships: [
@@ -168,10 +202,18 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "biometric_consents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
         ]
       }
       companies: {
         Row: {
+          ativo: boolean
           bairro: string
           cei: string | null
           cep: string
@@ -186,6 +228,7 @@ export type Database = {
           logotipo_base64: string | null
           nome: string
           numero_folha: string | null
+          organization_id: string
           pais: string
           rep_a: boolean
           rep_c: boolean
@@ -198,6 +241,7 @@ export type Database = {
           tipo_documento: string
         }
         Insert: {
+          ativo?: boolean
           bairro?: string
           cei?: string | null
           cep?: string
@@ -212,6 +256,7 @@ export type Database = {
           logotipo_base64?: string | null
           nome: string
           numero_folha?: string | null
+          organization_id: string
           pais?: string
           rep_a?: boolean
           rep_c?: boolean
@@ -224,6 +269,7 @@ export type Database = {
           tipo_documento: string
         }
         Update: {
+          ativo?: boolean
           bairro?: string
           cei?: string | null
           cep?: string
@@ -238,6 +284,7 @@ export type Database = {
           logotipo_base64?: string | null
           nome?: string
           numero_folha?: string | null
+          organization_id?: string
           pais?: string
           rep_a?: boolean
           rep_c?: boolean
@@ -249,7 +296,41 @@ export type Database = {
           telefone?: string | null
           tipo_documento?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "companies_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      company_punch_sequences: {
+        Row: {
+          company_id: string
+          last_nsr: number
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          last_nsr?: number
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          last_nsr?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_punch_sequences_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       departments: {
         Row: {
@@ -259,6 +340,7 @@ export type Database = {
           empresa_id: string | null
           id: string
           n_folha: string | null
+          organization_id: string
         }
         Insert: {
           codigo: number
@@ -267,6 +349,7 @@ export type Database = {
           empresa_id?: string | null
           id?: string
           n_folha?: string | null
+          organization_id: string
         }
         Update: {
           codigo?: number
@@ -275,6 +358,7 @@ export type Database = {
           empresa_id?: string | null
           id?: string
           n_folha?: string | null
+          organization_id?: string
         }
         Relationships: [
           {
@@ -282,6 +366,13 @@ export type Database = {
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "departments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -294,6 +385,7 @@ export type Database = {
           file_name: string | null
           file_url: string | null
           id: string
+          organization_id: string
           recebimento_confirmado: boolean
           recebimento_data: string | null
           recebimento_ip: string | null
@@ -308,6 +400,7 @@ export type Database = {
           file_name?: string | null
           file_url?: string | null
           id?: string
+          organization_id: string
           recebimento_confirmado?: boolean
           recebimento_data?: string | null
           recebimento_ip?: string | null
@@ -322,6 +415,7 @@ export type Database = {
           file_name?: string | null
           file_url?: string | null
           id?: string
+          organization_id?: string
           recebimento_confirmado?: boolean
           recebimento_data?: string | null
           recebimento_ip?: string | null
@@ -335,6 +429,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_documents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -352,6 +453,7 @@ export type Database = {
           medico_nome: string | null
           motivo: string | null
           observacoes: string | null
+          organization_id: string
           tipo: string
         }
         Insert: {
@@ -366,6 +468,7 @@ export type Database = {
           medico_nome?: string | null
           motivo?: string | null
           observacoes?: string | null
+          organization_id: string
           tipo: string
         }
         Update: {
@@ -380,6 +483,7 @@ export type Database = {
           medico_nome?: string | null
           motivo?: string | null
           observacoes?: string | null
+          organization_id?: string
           tipo?: string
         }
         Relationships: [
@@ -388,6 +492,118 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_leaves_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_portal_credentials: {
+        Row: {
+          created_at: string
+          employee_id: string
+          failed_attempts: number
+          locked_until: string | null
+          must_change_password: boolean
+          organization_id: string
+          password_hash: string
+          password_updated_at: string
+          password_updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          employee_id: string
+          failed_attempts?: number
+          locked_until?: string | null
+          must_change_password?: boolean
+          organization_id: string
+          password_hash: string
+          password_updated_at?: string
+          password_updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          employee_id?: string
+          failed_attempts?: number
+          locked_until?: string | null
+          must_change_password?: boolean
+          organization_id?: string
+          password_hash?: string
+          password_updated_at?: string
+          password_updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_portal_credentials_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_portal_credentials_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_portal_sessions: {
+        Row: {
+          created_at: string
+          employee_id: string
+          expires_at: string
+          id: string
+          ip: string | null
+          last_seen_at: string
+          organization_id: string
+          revoked_at: string | null
+          token_hash: string
+          user_agent: string | null
+        }
+        Insert: {
+          created_at?: string
+          employee_id: string
+          expires_at: string
+          id?: string
+          ip?: string | null
+          last_seen_at?: string
+          organization_id: string
+          revoked_at?: string | null
+          token_hash: string
+          user_agent?: string | null
+        }
+        Update: {
+          created_at?: string
+          employee_id?: string
+          expires_at?: string
+          id?: string
+          ip?: string | null
+          last_seen_at?: string
+          organization_id?: string
+          revoked_at?: string | null
+          token_hash?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_portal_sessions_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_portal_sessions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -432,6 +648,7 @@ export type Database = {
           numero_folha: string | null
           numero_identificador: string | null
           observacoes: string | null
+          organization_id: string
           pis_pasep: string | null
           pix: string | null
           portal_nivel: string
@@ -484,6 +701,7 @@ export type Database = {
           numero_folha?: string | null
           numero_identificador?: string | null
           observacoes?: string | null
+          organization_id: string
           pis_pasep?: string | null
           pix?: string | null
           portal_nivel?: string
@@ -536,6 +754,7 @@ export type Database = {
           numero_folha?: string | null
           numero_identificador?: string | null
           observacoes?: string | null
+          organization_id?: string
           pis_pasep?: string | null
           pix?: string | null
           portal_nivel?: string
@@ -564,6 +783,13 @@ export type Database = {
             referencedRelation: "schedules"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "employees_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
         ]
       }
       escalas_mensais: {
@@ -575,6 +801,7 @@ export type Database = {
           horario_id: string
           id: string
           mes: number
+          organization_id: string
           updated_at: string
         }
         Insert: {
@@ -585,6 +812,7 @@ export type Database = {
           horario_id: string
           id?: string
           mes: number
+          organization_id: string
           updated_at?: string
         }
         Update: {
@@ -595,6 +823,7 @@ export type Database = {
           horario_id?: string
           id?: string
           mes?: number
+          organization_id?: string
           updated_at?: string
         }
         Relationships: [
@@ -612,6 +841,13 @@ export type Database = {
             referencedRelation: "schedules"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "escalas_mensais_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
         ]
       }
       export_logs: {
@@ -620,6 +856,7 @@ export type Database = {
           empresa_id: string | null
           hash_arquivo: string | null
           id: string
+          organization_id: string | null
           periodo_fim: string | null
           periodo_inicio: string | null
           tipo: string
@@ -631,6 +868,7 @@ export type Database = {
           empresa_id?: string | null
           hash_arquivo?: string | null
           id?: string
+          organization_id?: string | null
           periodo_fim?: string | null
           periodo_inicio?: string | null
           tipo: string
@@ -642,6 +880,7 @@ export type Database = {
           empresa_id?: string | null
           hash_arquivo?: string | null
           id?: string
+          organization_id?: string | null
           periodo_fim?: string | null
           periodo_inicio?: string | null
           tipo?: string
@@ -656,6 +895,13 @@ export type Database = {
             referencedRelation: "companies"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "export_logs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
         ]
       }
       extra_config: {
@@ -663,18 +909,21 @@ export type Database = {
           config: Json
           empresa_id: string | null
           id: string
+          organization_id: string
           updated_at: string
         }
         Insert: {
           config: Json
           empresa_id?: string | null
           id?: string
+          organization_id: string
           updated_at?: string
         }
         Update: {
           config?: Json
           empresa_id?: string | null
           id?: string
+          organization_id?: string
           updated_at?: string
         }
         Relationships: [
@@ -683,6 +932,13 @@ export type Database = {
             columns: ["empresa_id"]
             isOneToOne: true
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "extra_config_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -695,6 +951,7 @@ export type Database = {
           descricao: string
           empresa_id: string | null
           id: string
+          organization_id: string
         }
         Insert: {
           cbo?: string | null
@@ -703,6 +960,7 @@ export type Database = {
           descricao: string
           empresa_id?: string | null
           id?: string
+          organization_id: string
         }
         Update: {
           cbo?: string | null
@@ -711,6 +969,7 @@ export type Database = {
           descricao?: string
           empresa_id?: string | null
           id?: string
+          organization_id?: string
         }
         Relationships: [
           {
@@ -718,6 +977,13 @@ export type Database = {
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "funcoes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -729,6 +995,7 @@ export type Database = {
           descricao: string
           empresa_id: string | null
           id: string
+          organization_id: string
         }
         Insert: {
           created_at?: string
@@ -736,6 +1003,7 @@ export type Database = {
           descricao: string
           empresa_id?: string | null
           id?: string
+          organization_id: string
         }
         Update: {
           created_at?: string
@@ -743,6 +1011,7 @@ export type Database = {
           descricao?: string
           empresa_id?: string | null
           id?: string
+          organization_id?: string
         }
         Relationships: [
           {
@@ -750,6 +1019,13 @@ export type Database = {
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "holidays_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -764,6 +1040,7 @@ export type Database = {
           id: string
           motivo: string
           observacao: string | null
+          organization_id: string
           status: string
         }
         Insert: {
@@ -775,6 +1052,7 @@ export type Database = {
           id?: string
           motivo: string
           observacao?: string | null
+          organization_id: string
           status?: string
         }
         Update: {
@@ -786,6 +1064,7 @@ export type Database = {
           id?: string
           motivo?: string
           observacao?: string | null
+          organization_id?: string
           status?: string
         }
         Relationships: [
@@ -796,7 +1075,124 @@ export type Database = {
             referencedRelation: "employees"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "justificativas_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
         ]
+      }
+      organization_memberships: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          id: string
+          invited_by: string | null
+          organization_id: string
+          role: Database["public"]["Enums"]["organization_role"]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          id?: string
+          invited_by?: string | null
+          organization_id: string
+          role?: Database["public"]["Enums"]["organization_role"]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          id?: string
+          invited_by?: string | null
+          organization_id?: string
+          role?: Database["public"]["Enums"]["organization_role"]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_memberships_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      organizations: {
+        Row: {
+          created_at: string
+          id: string
+          nome: string
+          slug: string
+          status: string
+          timezone: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome: string
+          slug: string
+          status?: string
+          timezone?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome?: string
+          slug?: string
+          status?: string
+          timezone?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      platform_administrators: {
+        Row: {
+          created_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      portal_login_attempts: {
+        Row: {
+          attempted_at: string
+          id: string
+          identifier_hash: string
+          source_ip: string | null
+          succeeded: boolean
+        }
+        Insert: {
+          attempted_at?: string
+          id?: string
+          identifier_hash: string
+          source_ip?: string | null
+          succeeded?: boolean
+        }
+        Update: {
+          attempted_at?: string
+          id?: string
+          identifier_hash?: string
+          source_ip?: string | null
+          succeeded?: boolean
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
@@ -825,6 +1221,48 @@ export type Database = {
         }
         Relationships: []
       }
+      punch_cancellations: {
+        Row: {
+          cancelled_by: string
+          created_at: string
+          id: string
+          organization_id: string
+          punch_id: string
+          reason: string
+        }
+        Insert: {
+          cancelled_by: string
+          created_at?: string
+          id?: string
+          organization_id: string
+          punch_id: string
+          reason: string
+        }
+        Update: {
+          cancelled_by?: string
+          created_at?: string
+          id?: string
+          organization_id?: string
+          punch_id?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "punch_cancellations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "punch_cancellations_punch_id_fkey"
+            columns: ["punch_id"]
+            isOneToOne: true
+            referencedRelation: "punches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       punches: {
         Row: {
           cancelado_em: string | null
@@ -832,16 +1270,22 @@ export type Database = {
           created_at: string
           device_id: string | null
           employee_id: string
+          empresa_id: string
           foto_base64: string | null
           hash: string
           hash_anterior: string | null
           id: string
+          idempotency_key: string | null
+          integrity_version: number
           lat: number | null
           lng: number | null
           locked: boolean
           locked_at: string | null
           motivo_cancelamento: string | null
           nsr: number
+          organization_id: string
+          received_at: string
+          source: string
           status: string
           synced: boolean
           timestamp: string
@@ -853,16 +1297,22 @@ export type Database = {
           created_at?: string
           device_id?: string | null
           employee_id: string
+          empresa_id: string
           foto_base64?: string | null
           hash: string
           hash_anterior?: string | null
           id?: string
+          idempotency_key?: string | null
+          integrity_version?: number
           lat?: number | null
           lng?: number | null
           locked?: boolean
           locked_at?: string | null
           motivo_cancelamento?: string | null
           nsr?: number
+          organization_id: string
+          received_at?: string
+          source?: string
           status?: string
           synced?: boolean
           timestamp: string
@@ -874,16 +1324,22 @@ export type Database = {
           created_at?: string
           device_id?: string | null
           employee_id?: string
+          empresa_id?: string
           foto_base64?: string | null
           hash?: string
           hash_anterior?: string | null
           id?: string
+          idempotency_key?: string | null
+          integrity_version?: number
           lat?: number | null
           lng?: number | null
           locked?: boolean
           locked_at?: string | null
           motivo_cancelamento?: string | null
           nsr?: number
+          organization_id?: string
+          received_at?: string
+          source?: string
           status?: string
           synced?: boolean
           timestamp?: string
@@ -895,6 +1351,20 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "punches_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "punches_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -909,6 +1379,7 @@ export type Database = {
           horas_extras_config: Json | null
           id: string
           numero: string
+          organization_id: string
           tipo: string
         }
         Insert: {
@@ -920,6 +1391,7 @@ export type Database = {
           horas_extras_config?: Json | null
           id?: string
           numero: string
+          organization_id: string
           tipo: string
         }
         Update: {
@@ -931,6 +1403,7 @@ export type Database = {
           horas_extras_config?: Json | null
           id?: string
           numero?: string
+          organization_id?: string
           tipo?: string
         }
         Relationships: [
@@ -939,6 +1412,13 @@ export type Database = {
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedules_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -951,6 +1431,7 @@ export type Database = {
           justificativas: Json
           manual_edits: Json
           month: number
+          organization_id: string
           updated_at: string
           year: number
         }
@@ -961,6 +1442,7 @@ export type Database = {
           justificativas?: Json
           manual_edits?: Json
           month: number
+          organization_id: string
           updated_at?: string
           year: number
         }
@@ -971,6 +1453,7 @@ export type Database = {
           justificativas?: Json
           manual_edits?: Json
           month?: number
+          organization_id?: string
           updated_at?: string
           year?: number
         }
@@ -980,6 +1463,13 @@ export type Database = {
             columns: ["employee_id"]
             isOneToOne: false
             referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timecard_edits_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -1007,6 +1497,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_manage_organization: {
+        Args: { p_organization_id: string }
+        Returns: boolean
+      }
       get_user_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
@@ -1018,9 +1512,38 @@ export type Database = {
         }
         Returns: boolean
       }
+      initialize_organization: {
+        Args: {
+          p_document: string
+          p_document_type: string
+          p_organization_name: string
+          p_responsible_name: string
+        }
+        Returns: string
+      }
+      is_organization_member: {
+        Args: { p_organization_id: string }
+        Returns: boolean
+      }
+      is_platform_administrator: { Args: never; Returns: boolean }
+      record_audit_event: {
+        Args: {
+          p_action: string
+          p_details?: Json
+          p_entity_id: string
+          p_entity_type: string
+          p_organization_id: string
+        }
+        Returns: string
+      }
+      shares_organization_with: {
+        Args: { p_user_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
       app_role: "admin" | "gestor" | "operador"
+      organization_role: "owner" | "admin" | "manager" | "operator" | "auditor"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1149,6 +1672,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "gestor", "operador"],
+      organization_role: ["owner", "admin", "manager", "operator", "auditor"],
     },
   },
 } as const
