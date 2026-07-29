@@ -38,6 +38,6 @@ jobs:
             function_dir="$(dirname "$entry")"
             (
               cd "$function_dir"
-              deno check --node-modules-dir=none index.ts
+              deno check --node-modules-dir=none --minimum-dependency-age=0 index.ts
             )
           done
