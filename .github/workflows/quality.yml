@@ -32,4 +32,13 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno fmt --check supabase/functions
-      - run: deno check supabase/functions/*/index.ts
+      - name: Type-check Edge Functions
+        run: |
+          for entry in supabase/functions/*/index.ts; do
+            function_dir="$(dirname "$entry")"
+            if [ -f "$function_dir/deno.json" ]; then
+              deno check --config "$function_dir/deno.json" "$entry"
+            else
+              deno check --node-modules-dir=auto "$entry"
+            fi
+          done
