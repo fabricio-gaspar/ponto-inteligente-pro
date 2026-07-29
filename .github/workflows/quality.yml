@@ -36,9 +36,8 @@ jobs:
         run: |
           for entry in supabase/functions/*/index.ts; do
             function_dir="$(dirname "$entry")"
-            if [ -f "$function_dir/deno.json" ]; then
-              deno check --config "$function_dir/deno.json" "$entry"
-            else
-              deno check --node-modules-dir=auto "$entry"
-            fi
+            (
+              cd "$function_dir"
+              deno check --node-modules-dir=none index.ts
+            )
           done
