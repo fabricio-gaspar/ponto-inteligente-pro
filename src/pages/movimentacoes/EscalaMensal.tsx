@@ -87,8 +87,6 @@ export default function EscalaMensal() {
     load();
   }, []);
 
-  useEffect(() => { loadData(); }, [ano, mes, selectedCompany, selectedScheduleId]);
-
   useEffect(() => {
     const loadMonthly = async () => {
       if (selectedCompany && selectedCompany !== 'all') {
@@ -107,9 +105,9 @@ export default function EscalaMensal() {
       }
     };
     loadMonthly();
-  }, [selectedCompany]);
+  }, [selectedCompany, selectedScheduleId]);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     const [allCompanies, allEmployees, allSchedules] = await Promise.all([getCompanies(), getEmployees(), getSchedules()]);
     setCompanies(allCompanies);
     const monthlySchedules = allSchedules.filter(s => s.tipo === 'MENSAL');
@@ -147,7 +145,11 @@ export default function EscalaMensal() {
       if (escala) escalaMap.set(emp.id, escala);
     }
     setEscalas(escalaMap);
-  };
+  }, [ano, mes, selectedCompany, selectedScheduleId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const getScheduleForEmployee = (emp: Employee): Schedule | undefined => {
     // First check if employee is linked to a MENSAL schedule

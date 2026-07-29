@@ -1,19 +1,19 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Printer, Download, User, CheckCircle2, PenTool } from 'lucide-react';
-import { getEmployees, getCompanies, getAssinatura, createAssinatura } from '@/services/databaseService';
+import { Printer, Download, User, CheckCircle2, LockKeyhole } from 'lucide-react';
+import { getEmployees, getCompanies } from '@/services/databaseService';
 import { generateTimecard, TimecardResult } from '@/services/timecardService';
 import { Employee, Company } from '@/types';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
-import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
 import { exportEspelhoCSV } from '@/services/exportService';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
+import { getPeriodClosureStatus } from '@/services/periodClosureService';
 
 const JUSTIFICATIVA_LABELS: Record<string, string> = {
   FERIAS: 'Férias',
@@ -27,8 +27,7 @@ export default function Espelho() {
   const [selectedEmployee, setSelectedEmployee] = useState<string>('');
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-  const [showSignDialog, setShowSignDialog] = useState(false);
-  const [isSigned, setIsSigned] = useState(false);
+  const [isClosed, setIsClosed] = useState(false);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [timecard, setTimecard] = useState<TimecardResult | null>(null);
@@ -39,8 +38,8 @@ export default function Espelho() {
       const [emps, comps] = await Promise.all([getEmployees(), getCompanies()]);
       setEmployees(emps);
       setCompanies(comps);
-      if (emps.length > 0 && !selectedEmployee) {
-        setSelectedEmployee(emps[0].id);
+      if (emps.length > 0) {
+        setSelectedEmployee((current) => current || emps[0].id);
       }
       setLoading(false);
     };
@@ -52,14 +51,22 @@ export default function Espelho() {
     const loadTimecard = async () => {
       const tc = await generateTimecard(selectedEmployee, selectedYear, selectedMonth);
       setTimecard(tc);
-      const assinatura = await getAssinatura(selectedEmployee, selectedYear, selectedMonth);
-      setIsSigned(!!assinatura);
     };
     loadTimecard();
   }, [selectedEmployee, selectedMonth, selectedYear]);
   
   const currentEmployee = employees.find(e => e.id === selectedEmployee);
   const company = companies.find(c => c.id === currentEmployee?.empresa_id) || companies[0];
+
+  useEffect(() => {
+    if (!company?.id) {
+      setIsClosed(false);
+      return;
+    }
+    getPeriodClosureStatus(company.id, selectedYear, selectedMonth)
+      .then((closures) => setIsClosed(closures.some((closure) => closure.status === 'closed')))
+      .catch(() => setIsClosed(false));
+  }, [company?.id, selectedMonth, selectedYear]);
   
   const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
@@ -88,18 +95,12 @@ export default function Espelho() {
     exportEspelhoCSV(selectedEmployee, selectedMonth, selectedYear, rows);
   };
   
-  const handleSign = async (hash: string, assinaturaBase64?: string) => {
-    if (!currentEmployee) return;
-    await createAssinatura({ employee_id: currentEmployee.id, ano: selectedYear, mes: selectedMonth, hash, assinatura_base64: assinaturaBase64 });
-    setIsSigned(true);
-  };
-
   if (loading || employees.length === 0) {
     return (
       <AppLayout>
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <div><h1 className="text-2xl font-bold text-foreground">Espelho de Ponto</h1><p className="text-muted-foreground text-sm">Relatório oficial conforme Portaria 671/MTE</p></div>
+            <div><h1 className="text-2xl font-bold text-foreground">Espelho de Jornada</h1><p className="text-muted-foreground text-sm">Documento para conferência e fechamento interno</p></div>
           </div>
           <Card><CardContent className="py-12"><div className="text-center text-muted-foreground"><User className="w-16 h-16 mx-auto mb-4 opacity-20" /><p className="text-lg font-medium">{loading ? 'Carregando...' : 'Nenhum funcionário cadastrado'}</p></div></CardContent></Card>
         </div>
@@ -115,12 +116,12 @@ export default function Espelho() {
     <AppLayout>
       <div className="space-y-4">
         <div className="flex items-center justify-between print:hidden">
-          <div><h1 className="text-2xl font-bold text-foreground">Espelho de Ponto</h1><p className="text-muted-foreground text-sm">Relatório oficial conforme Portaria 671/MTE</p></div>
+          <div><h1 className="text-2xl font-bold text-foreground">Espelho de Jornada</h1><p className="text-muted-foreground text-sm">Documento para conferência e fechamento interno</p></div>
           <div className="flex items-center gap-2">
-            {isSigned ? (
-              <Badge variant="outline" className="bg-success/10 text-success border-success"><CheckCircle2 className="w-3 h-3 mr-1" />Assinado</Badge>
+            {isClosed ? (
+              <Badge variant="outline" className="bg-success/10 text-success border-success"><CheckCircle2 className="w-3 h-3 mr-1" />Período fechado</Badge>
             ) : (
-              <Button variant="outline" onClick={() => setShowSignDialog(true)}><PenTool className="w-4 h-4 mr-2" />Assinar</Button>
+              <Badge variant="outline"><LockKeyhole className="w-3 h-3 mr-1" />Prévia não fechada</Badge>
             )}
             <Button variant="outline" onClick={() => window.print()}><Printer className="w-4 h-4 mr-2" />Imprimir</Button>
             <Button onClick={handleExportCSV} disabled={!timecard}><Download className="w-4 h-4 mr-2" />Exportar CSV</Button>
@@ -165,7 +166,7 @@ export default function Espelho() {
               <div className="text-right text-xs">
                 <p className="font-semibold">Período: {startDate} até {endDate}</p>
                 <p className="text-muted-foreground">Sistema de Ponto Eletrônico</p>
-                {isSigned && (<Badge className="bg-success text-success-foreground mt-1"><CheckCircle2 className="w-3 h-3 mr-1" />Documento Assinado</Badge>)}
+                {isClosed && (<Badge className="bg-success text-success-foreground mt-1"><CheckCircle2 className="w-3 h-3 mr-1" />Período Fechado</Badge>)}
               </div>
             </div>
 
@@ -264,20 +265,6 @@ export default function Espelho() {
         )}
       </div>
 
-      {showSignDialog && timecard && (
-        <AssinaturaDigital
-          open={showSignDialog}
-          onOpenChange={setShowSignDialog}
-          employeeId={selectedEmployee}
-          employeeName={timecard.employee.nome}
-          mes={selectedMonth}
-          ano={selectedYear}
-          espelhoData={JSON.stringify(timecard.rows)}
-          onSign={async (hash, assinaturaBase64) => {
-            await handleSign(hash, assinaturaBase64);
-          }}
-        />
-      )}
     </AppLayout>
   );
 }

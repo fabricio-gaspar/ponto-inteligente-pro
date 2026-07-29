@@ -3,6 +3,7 @@ import { Clock, X, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { getAllTodayPunches, getAllCachedEmployees } from '@/services/offlineStorage';
+import { requireActiveOrganizationId } from '@/services/organizationScope';
 
 const PUNCH_LABELS: Record<string, string> = {
   ENTRADA: 'Entrada',
@@ -31,8 +32,9 @@ export function KioskHistory({ open, onClose }: KioskHistoryProps) {
     const fetchAllPunches = async () => {
       setLoading(true);
       try {
+        const organizationId = requireActiveOrganizationId();
         let punchData: { timestamp: string; type: string; employee_id: string }[] = [];
-        let nameMap: Record<string, string> = {};
+        const nameMap: Record<string, string> = {};
 
         if (navigator.onLine) {
           // Try online first
@@ -41,6 +43,7 @@ export function KioskHistory({ open, onClose }: KioskHistoryProps) {
             const { data } = await supabase
               .from('punches')
               .select('timestamp, type, employee_id')
+              .eq('organization_id', organizationId)
               .gte('timestamp', `${today}T00:00:00`)
               .lte('timestamp', `${today}T23:59:59`)
               .order('timestamp', { ascending: true });
@@ -51,6 +54,7 @@ export function KioskHistory({ open, onClose }: KioskHistoryProps) {
               const { data: employees } = await supabase
                 .from('employees')
                 .select('id, nome')
+                .eq('organization_id', organizationId)
                 .in('id', employeeIds);
               (employees || []).forEach(e => { nameMap[e.id] = e.nome; });
             }

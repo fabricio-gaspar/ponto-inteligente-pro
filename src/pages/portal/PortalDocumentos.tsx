@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { usePortal } from '@/contexts/PortalContext';
 import { FileText, Download, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -25,19 +25,21 @@ export default function PortalDocumentos() {
   const [loading, setLoading] = useState(true);
   const [confirming, setConfirming] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadDocs = useCallback(async () => {
     if (!employee) return;
-    loadDocs();
-  }, [employee]);
-
-  const loadDocs = async () => {
     try {
-      const data = await portalFetch('documentos', { employee_id: employee!.id });
+      const data = await portalFetch<Doc[]>('documentos', { employee_id: employee.id });
       setDocs(data || []);
-    } catch {} finally {
+    } catch {
+      setDocs([]);
+    } finally {
       setLoading(false);
     }
-  };
+  }, [employee, portalFetch]);
+
+  useEffect(() => {
+    void loadDocs();
+  }, [loadDocs]);
 
   const confirmReceipt = async (docId: string) => {
     setConfirming(docId);

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -31,6 +31,7 @@ import { Plus, Pencil, Trash2, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 const TIPOS_AFASTAMENTO = [
   { value: 'ATESTADO', label: 'Atestado Médico' },
@@ -77,25 +78,27 @@ interface TabAfastamentosProps {
 
 export function TabAfastamentos({ employeeId }: TabAfastamentosProps) {
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
   const [leaves, setLeaves] = useState<Leave[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (employeeId) loadLeaves();
-  }, [employeeId]);
-
-  const loadLeaves = async () => {
-    if (!employeeId) return;
+  const loadLeaves = useCallback(async () => {
+    if (!employeeId || !activeOrganizationId) return;
     const { data } = await supabase
       .from('employee_leaves')
       .select('*')
+      .eq('organization_id', activeOrganizationId)
       .eq('employee_id', employeeId)
       .order('data_inicio', { ascending: false });
     setLeaves((data as Leave[]) || []);
-  };
+  }, [activeOrganizationId, employeeId]);
+
+  useEffect(() => {
+    void loadLeaves();
+  }, [loadLeaves]);
 
   const isActive = (leave: Leave) => {
     const today = new Date().toISOString().split('T')[0];
@@ -132,6 +135,7 @@ export function TabAfastamentos({ employeeId }: TabAfastamentosProps) {
     setSaving(true);
     try {
       const payload = {
+        organization_id: activeOrganizationId!,
         employee_id: employeeId,
         tipo: form.tipo,
         data_inicio: form.data_inicio,
@@ -145,7 +149,11 @@ export function TabAfastamentos({ employeeId }: TabAfastamentosProps) {
       };
 
       if (editingId) {
-        const { error } = await supabase.from('employee_leaves').update(payload).eq('id', editingId);
+        const { error } = await supabase
+          .from('employee_leaves')
+          .update(payload)
+          .eq('organization_id', activeOrganizationId!)
+          .eq('id', editingId);
         if (error) throw error;
       } else {
         const { error } = await supabase.from('employee_leaves').insert(payload);
@@ -163,12 +171,16 @@ export function TabAfastamentos({ employeeId }: TabAfastamentosProps) {
 
   const handleDelete = async (id: string) => {
     if (!confirm('Deseja excluir este afastamento?')) return;
-    const { error } = await supabase.from('employee_leaves').delete().eq('id', id);
+    const { error } = await supabase
+      .from('employee_leaves')
+      .delete()
+      .eq('organization_id', activeOrganizationId!)
+      .eq('id', id);
     if (error) {
       toast({ title: 'Erro ao excluir', variant: 'destructive' });
     } else {
       toast({ title: 'Afastamento excluído' });
-      loadLeaves();
+      void loadLeaves();
     }
   };
 

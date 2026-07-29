@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Shield, Sparkles, Play, AlertTriangle, CheckCircle, Clock, XCircle } from 'lucide-react';
+import { Shield, ListChecks, Play, AlertTriangle, CheckCircle, Clock, XCircle } from 'lucide-react';
 import { getEmployees, getPunches } from '@/services/databaseService';
 import { generateTimecard } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
@@ -22,6 +22,11 @@ export default function Auditoria() {
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const { toast } = useToast();
+  const currentYear = new Date().getFullYear();
+  const availableYears = Array.from(
+    { length: 7 },
+    (_, index) => currentYear - 5 + index,
+  );
 
   const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
@@ -54,7 +59,7 @@ export default function Auditoria() {
           allFindings.push({ id: `rapid-${emp.id}-${i}`, tipo: 'ALERTA', categoria: 'Batidas Rápidas', funcionario: emp.nome, data: format(parseISO(curr.timestamp), 'dd/MM/yyyy'), descricao: 'Batidas registradas em menos de 1 minuto', detalhes: `Intervalo de apenas ${diffMinutes} minuto(s) entre marcações` });
         }
 
-        // ART. 66 CLT — Interjornada mínima de 11 horas (660 minutos) entre dias diferentes
+        // Regra padrão de interjornada: 11 horas (660 minutos).
         const prevDay = prev.timestamp.split('T')[0];
         const currDay = curr.timestamp.split('T')[0];
         if (prevDay !== currDay && prev.type === 'SAIDA' && curr.type === 'ENTRADA') {
@@ -64,11 +69,11 @@ export default function Auditoria() {
             allFindings.push({
               id: `interjornada-${emp.id}-${i}`,
               tipo: 'CRITICO',
-              categoria: 'Interjornada (Art. 66 CLT)',
+              categoria: 'Interjornada',
               funcionario: emp.nome,
               data: format(parseISO(currDay), 'dd/MM/yyyy'),
-              descricao: `Descanso interjornada insuficiente: apenas ${horasReais}h${minutosReais > 0 ? `${minutosReais}min` : ''} (mínimo legal: 11 horas)`,
-              detalhes: `Saída: ${format(parseISO(prev.timestamp), 'dd/MM HH:mm')} → Entrada: ${format(parseISO(curr.timestamp), 'dd/MM HH:mm')}. Violação do Art. 66 da CLT.`,
+              descricao: `Descanso interjornada de apenas ${horasReais}h${minutosReais > 0 ? `${minutosReais}min` : ''} (regra configurada: 11 horas)`,
+              detalhes: `Saída: ${format(parseISO(prev.timestamp), 'dd/MM HH:mm')} → Entrada: ${format(parseISO(curr.timestamp), 'dd/MM HH:mm')}. Validar conforme a regra e a convenção aplicáveis.`,
             });
           }
         }
@@ -79,7 +84,12 @@ export default function Auditoria() {
         allFindings.push({ id: `overtime-${emp.id}`, tipo: totalExtras > 1200 ? 'CRITICO' : 'ALERTA', categoria: 'Excesso de Extras', funcionario: emp.nome, data: `${meses[selectedMonth - 1]}/${selectedYear}`, descricao: `${timecard.summary.totalExtras} de horas extras no mês`, detalhes: totalExtras > 1200 ? 'Ultrapassou 20 horas extras' : 'Acima de 10 horas extras mensais' });
       }
 
-      const diasSemBatida = timecard.rows.filter(r => !r.folga && r.e1 === '--:--');
+      const today = format(new Date(), 'yyyy-MM-dd');
+      const diasSemBatida = timecard.rows.filter((row) =>
+        !row.folga
+        && row.dateObj <= today
+        && !row.e1
+        && toMins(row.faltas) > 0);
       if (diasSemBatida.length > 3) {
         allFindings.push({ id: `missing-${emp.id}`, tipo: 'ALERTA', categoria: 'Batidas Faltantes', funcionario: emp.nome, data: `${meses[selectedMonth - 1]}/${selectedYear}`, descricao: `${diasSemBatida.length} dias úteis sem nenhuma marcação` });
       }
@@ -116,16 +126,16 @@ export default function Auditoria() {
     <AppLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <div><h1 className="text-2xl font-bold text-foreground">Auditoria IA</h1><p className="text-muted-foreground">Análise inteligente de inconsistências e fraudes</p></div>
+          <div><h1 className="text-2xl font-bold text-foreground">Auditoria de Jornada</h1><p className="text-muted-foreground">Verificação determinística de inconsistências para tratamento pelo RH</p></div>
           <div className="flex items-center gap-3">
             <Select value={String(selectedMonth)} onValueChange={(v) => setSelectedMonth(Number(v))}><SelectTrigger className="w-[130px]"><SelectValue /></SelectTrigger><SelectContent>{meses.map((mes, i) => (<SelectItem key={i} value={String(i + 1)}>{mes}</SelectItem>))}</SelectContent></Select>
-            <Select value={String(selectedYear)} onValueChange={(v) => setSelectedYear(Number(v))}><SelectTrigger className="w-[90px]"><SelectValue /></SelectTrigger><SelectContent>{[2023, 2024, 2025, 2026].map(ano => (<SelectItem key={ano} value={String(ano)}>{ano}</SelectItem>))}</SelectContent></Select>
+            <Select value={String(selectedYear)} onValueChange={(v) => setSelectedYear(Number(v))}><SelectTrigger className="w-[90px]"><SelectValue /></SelectTrigger><SelectContent>{availableYears.map(ano => (<SelectItem key={ano} value={String(ano)}>{ano}</SelectItem>))}</SelectContent></Select>
             <Button onClick={runAudit} disabled={isRunning}>{isRunning ? (<><Clock className="w-4 h-4 mr-2 animate-spin" />Analisando...</>) : (<><Play className="w-4 h-4 mr-2" />Executar Auditoria</>)}</Button>
           </div>
         </div>
 
         {!hasRun ? (
-          <Card><CardHeader><CardTitle className="flex items-center gap-2"><Sparkles className="w-5 h-5 text-primary" />Auditoria Inteligente</CardTitle></CardHeader>
+          <Card><CardHeader><CardTitle className="flex items-center gap-2"><ListChecks className="w-5 h-5 text-primary" />Motor de Regras de Jornada</CardTitle></CardHeader>
             <CardContent><div className="flex items-center justify-center py-12 text-muted-foreground"><div className="text-center"><Shield className="w-16 h-16 mx-auto mb-4 opacity-20" /><p className="text-lg font-medium">Pronto para Análise</p><p className="text-sm max-w-md mx-auto mt-2">A auditoria irá verificar: batidas duplicadas, jornadas excessivas, intervalos irregulares, excesso de horas extras e outras inconsistências.</p></div></div></CardContent>
           </Card>
         ) : (

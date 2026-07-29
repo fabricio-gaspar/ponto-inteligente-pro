@@ -1,13 +1,19 @@
 project_id = "hkpsjvxldyohgmxtdaey"
 
-[functions.facial-compare]
-verify_jwt = false
-
 [functions.employee-portal]
 verify_jwt = false
 
-[functions.hash-portal-password]
+[functions.commercial-status]
 verify_jwt = false
 
-[functions.commercial-status]
+[functions.access-admin]
+verify_jwt = false
+
+[functions.record-punch]
+verify_jwt = false
+
+[functions.biometric-session]
+verify_jwt = false
+
+[functions.close-period]
 verify_jwt = false

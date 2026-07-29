@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
 import { Building2, Clock, Briefcase, Shield } from 'lucide-react';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 interface TabCentralProps {
   employeeId?: string;
@@ -14,20 +15,16 @@ interface TabCentralProps {
 
 export function TabCentral({ employeeId, formData, companies, schedules }: TabCentralProps) {
   const [periodoEncerrado, setPeriodoEncerrado] = useState<string>('');
-  const [userRole, setUserRole] = useState<string>('');
+  const { activeOrganizationId, activeRole } = useOrganization();
 
-  useEffect(() => {
-    if (!employeeId) return;
-    loadCentralData();
-  }, [employeeId]);
-
-  const loadCentralData = async () => {
-    if (!employeeId) return;
+  const loadCentralData = useCallback(async () => {
+    if (!employeeId || !activeOrganizationId) return;
 
     // Get last signed period
     const { data: assinaturas } = await supabase
       .from('assinaturas')
       .select('mes, ano')
+      .eq('organization_id', activeOrganizationId)
       .eq('employee_id', employeeId)
       .order('ano', { ascending: false })
       .order('mes', { ascending: false })
@@ -40,17 +37,11 @@ export function TabCentral({ employeeId, formData, companies, schedules }: TabCe
       setPeriodoEncerrado('Nenhum período encerrado');
     }
 
-    // Get user role (check if there's a linked user)
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: roleData } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      setUserRole(roleData?.role || 'operador');
-    }
-  };
+  }, [activeOrganizationId, employeeId]);
+
+  useEffect(() => {
+    void loadCentralData();
+  }, [loadCentralData]);
 
   const empresa = companies.find(c => c.id === formData.empresa_id);
   const horario = schedules.find(s => s.id === formData.horario_id);
@@ -59,11 +50,16 @@ export function TabCentral({ employeeId, formData, companies, schedules }: TabCe
     admin: 'Administrador',
     gestor: 'Gestor',
     operador: 'Operador',
+    owner: 'Proprietário',
+    manager: 'Gestor',
+    operator: 'Operador',
+    auditor: 'Auditor',
+    platform_admin: 'Administrador da plataforma',
   };
 
   const roleBadgeVariant = (role: string) => {
     if (role === 'admin') return 'default';
-    if (role === 'gestor') return 'secondary';
+    if (role === 'gestor' || role === 'manager') return 'secondary';
     return 'outline';
   };
 
@@ -97,9 +93,9 @@ export function TabCentral({ employeeId, formData, companies, schedules }: TabCe
           <Label className="text-right text-sm">Perfil do Usuário</Label>
           <div className="flex items-center gap-2">
             <Shield className="h-4 w-4 text-muted-foreground" />
-            {userRole ? (
-              <Badge variant={roleBadgeVariant(userRole)}>
-                {roleLabels[userRole] || userRole}
+            {activeRole ? (
+              <Badge variant={roleBadgeVariant(activeRole)}>
+                {roleLabels[activeRole] || activeRole}
               </Badge>
             ) : (
               <span className="text-sm text-muted-foreground">Carregando...</span>

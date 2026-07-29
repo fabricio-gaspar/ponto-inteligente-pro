@@ -1,6 +1,7 @@
 /**
- * Export Service - Geração de arquivos AFDT e ACJEF
- * Conforme Portaria MTE 1510/2009 e 671/2021
+ * Export Service.
+ * Os layouts AFDT/ACJEF abaixo são legados e não são apresentados como AEJ
+ * ou arquivo oficial sem homologação jurídica e técnica específica.
  */
 
 import { Employee, Punch, Company, Schedule } from '../types';
@@ -10,6 +11,7 @@ import { toMins, calcularAdicionalNoturno } from './calculationEngine';
 import { format } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
+import { requireActiveOrganizationId } from '@/services/organizationScope';
 
 
 // ============= AFDT - Arquivo Fonte de Dados Tratados =============
@@ -264,6 +266,7 @@ const registrarExportLog = async (
     const hash = await hashArquivo(conteudo);
     const { data: { user } } = await supabase.auth.getUser();
     await supabase.from('export_logs').insert({
+      organization_id: requireActiveOrganizationId(),
       tipo,
       empresa_id: empresaId || null,
       periodo_inicio: periodoInicio || null,
@@ -271,7 +274,7 @@ const registrarExportLog = async (
       usuario_id: user?.id || null,
       usuario_email: user?.email || null,
       hash_arquivo: hash,
-    } as Record<string, unknown>);
+    });
   } catch (e: unknown) {
     console.warn('[ExportLog] Falha ao registrar log de exportação:', e);
   }

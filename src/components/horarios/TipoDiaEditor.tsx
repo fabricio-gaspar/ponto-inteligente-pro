@@ -32,7 +32,7 @@ interface TipoDiaEditorProps {
   onSave: (tipoDia: Omit<TipoDia, 'id'> & { id?: string }) => void;
 }
 
-const generateId = () => `tipo-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+const generateId = () => `tipo-${crypto.randomUUID()}`;
 
 // Valores padrão para campos técnicos (gerenciados no menu Horários)
 const DEFAULT_FORM_DATA: Omit<TipoDia, 'id'> = {

@@ -1,60 +1,86 @@
+import React, { lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { OrganizationProvider } from "@/contexts/OrganizationContext";
 import { PortalProvider } from "@/contexts/PortalContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
-import Auth from "./pages/Auth";
-import ResetPassword from "./pages/ResetPassword";
-import Dashboard from "./pages/Dashboard";
-import Kiosk from "./pages/Kiosk";
-import PortalLogin from "./pages/portal/PortalLogin";
-import Portal from "./pages/Portal";
-import PortalDashboard from "./pages/portal/PortalDashboard";
-import PortalDados from "./pages/portal/PortalDados";
-import PortalCartaoPonto from "./pages/portal/PortalCartaoPonto";
-import PortalDocumentos from "./pages/portal/PortalDocumentos";
-import PortalFerias from "./pages/portal/PortalFerias";
-import PortalAfastamentos from "./pages/portal/PortalAfastamentos";
-import NotFound from "./pages/NotFound";
-import Empresas from "./pages/cadastros/Empresas";
-import EmpresaForm from "./pages/cadastros/EmpresaForm";
-import Funcionarios from "./pages/cadastros/Funcionarios";
-import FuncionarioForm from "./pages/cadastros/FuncionarioForm";
-import FuncionariosDemitidos from "./pages/cadastros/FuncionariosDemitidos";
-import Horarios from "./pages/cadastros/Horarios";
-import HorarioForm from "./pages/cadastros/HorarioForm";
-import Departamentos from "./pages/cadastros/Departamentos";
-import Funcoes from "./pages/cadastros/Funcoes";
-import Feriados from "./pages/cadastros/Feriados";
-import Batidas from "./pages/movimentacoes/Batidas";
-import Justificativas from "./pages/movimentacoes/Justificativas";
-import Abonos from "./pages/movimentacoes/Abonos";
-import EscalaMensal from "./pages/movimentacoes/EscalaMensal";
-import CartaoPonto from "./pages/CartaoPonto";
-import Espelho from "./pages/relatorios/Espelho";
-import Resumo from "./pages/relatorios/Resumo";
-import Extras from "./pages/relatorios/Extras";
-import Auditoria from "./pages/relatorios/Auditoria";
-import ResumoEscritorio from "./pages/relatorios/ResumoEscritorio";
-import ExtrasConfig from "./pages/config/ExtrasConfig";
-import RepConfig from "./pages/config/RepConfig";
-import Integracoes from "./pages/config/Integracoes";
-import GeralConfig from "./pages/config/GeralConfig";
-import AparenciaConfig from "./pages/config/AparenciaConfig";
-import UsuariosConfig from "./pages/config/UsuariosConfig";
-import BackupConfig from "./pages/config/BackupConfig";
-import BiometriaConfig from "./pages/config/BiometriaConfig";
-import Ajuda from "./pages/Ajuda";
 
-const queryClient = new QueryClient();
+const Auth = lazy(() => import("./pages/Auth"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Kiosk = lazy(() => import("./pages/Kiosk"));
+const PortalLogin = lazy(() => import("./pages/portal/PortalLogin"));
+const Portal = lazy(() => import("./pages/Portal"));
+const PortalDashboard = lazy(() => import("./pages/portal/PortalDashboard"));
+const PortalDados = lazy(() => import("./pages/portal/PortalDados"));
+const PortalCartaoPonto = lazy(() => import("./pages/portal/PortalCartaoPonto"));
+const PortalDocumentos = lazy(() => import("./pages/portal/PortalDocumentos"));
+const PortalFerias = lazy(() => import("./pages/portal/PortalFerias"));
+const PortalAfastamentos = lazy(() => import("./pages/portal/PortalAfastamentos"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const Empresas = lazy(() => import("./pages/cadastros/Empresas"));
+const EmpresaForm = lazy(() => import("./pages/cadastros/EmpresaForm"));
+const Funcionarios = lazy(() => import("./pages/cadastros/Funcionarios"));
+const FuncionarioForm = lazy(() => import("./pages/cadastros/FuncionarioForm"));
+const FuncionariosDemitidos = lazy(() => import("./pages/cadastros/FuncionariosDemitidos"));
+const Horarios = lazy(() => import("./pages/cadastros/Horarios"));
+const HorarioForm = lazy(() => import("./pages/cadastros/HorarioForm"));
+const Departamentos = lazy(() => import("./pages/cadastros/Departamentos"));
+const Funcoes = lazy(() => import("./pages/cadastros/Funcoes"));
+const Feriados = lazy(() => import("./pages/cadastros/Feriados"));
+const EstruturaOperacional = lazy(() => import("./pages/cadastros/EstruturaOperacional"));
+const Batidas = lazy(() => import("./pages/movimentacoes/Batidas"));
+const Justificativas = lazy(() => import("./pages/movimentacoes/Justificativas"));
+const Abonos = lazy(() => import("./pages/movimentacoes/Abonos"));
+const EscalaMensal = lazy(() => import("./pages/movimentacoes/EscalaMensal"));
+const PlanejamentoJornada = lazy(() => import("./pages/movimentacoes/PlanejamentoJornada"));
+const CartaoPonto = lazy(() => import("./pages/CartaoPonto"));
+const Espelho = lazy(() => import("./pages/relatorios/Espelho"));
+const Resumo = lazy(() => import("./pages/relatorios/Resumo"));
+const Extras = lazy(() => import("./pages/relatorios/Extras"));
+const Auditoria = lazy(() => import("./pages/relatorios/Auditoria"));
+const ResumoEscritorio = lazy(() => import("./pages/relatorios/ResumoEscritorio"));
+const ExtrasConfig = lazy(() => import("./pages/config/ExtrasConfig"));
+const RepConfig = lazy(() => import("./pages/config/RepConfig"));
+const Integracoes = lazy(() => import("./pages/config/Integracoes"));
+const GeralConfig = lazy(() => import("./pages/config/GeralConfig"));
+const AparenciaConfig = lazy(() => import("./pages/config/AparenciaConfig"));
+const UsuariosConfig = lazy(() => import("./pages/config/UsuariosConfig"));
+const BackupConfig = lazy(() => import("./pages/config/BackupConfig"));
+const BiometriaConfig = lazy(() => import("./pages/config/BiometriaConfig"));
+const Ajuda = lazy(() => import("./pages/Ajuda"));
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+    mutations: { retry: 0 },
+  },
+});
+
+const PageLoader = () => (
+  <div className="min-h-screen flex items-center justify-center bg-background">
+    <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+  </div>
+);
 
 const P = ({ children }: { children: React.ReactNode }) => (
   <ProtectedRoute>{children}</ProtectedRoute>
 );
 const Admin = ({ children }: { children: React.ReactNode }) => (
   <ProtectedRoute requiredRole="admin">{children}</ProtectedRoute>
+);
+const Manager = ({ children }: { children: React.ReactNode }) => (
+  <ProtectedRoute requiredRole="gestor">{children}</ProtectedRoute>
+);
+const Operator = ({ children }: { children: React.ReactNode }) => (
+  <ProtectedRoute requiredRole="operador">{children}</ProtectedRoute>
 );
 
 const App = () => (
@@ -63,30 +89,34 @@ const App = () => (
       <Sonner />
       <HashRouter>
         <AuthProvider>
+          <OrganizationProvider>
+          <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/auth" element={<Auth />} />
             <Route path="/auth/reset-password" element={<ResetPassword />} />
-            <Route path="/kiosk" element={<P><Kiosk /></P>} />
+            <Route path="/kiosk" element={<Operator><Kiosk /></Operator>} />
             <Route path="/" element={<P><Dashboard /></P>} />
             <Route path="/dashboard" element={<P><Dashboard /></P>} />
-            <Route path="/cadastros/empresas" element={<P><Empresas /></P>} />
-            <Route path="/cadastros/empresas/nova" element={<P><EmpresaForm /></P>} />
-            <Route path="/cadastros/empresas/:id" element={<P><EmpresaForm /></P>} />
-            <Route path="/cadastros/funcionarios" element={<P><Funcionarios /></P>} />
-            <Route path="/cadastros/funcionarios/novo" element={<P><FuncionarioForm /></P>} />
-            <Route path="/cadastros/funcionarios/:id" element={<P><FuncionarioForm /></P>} />
-            <Route path="/cadastros/funcionarios-demitidos" element={<P><FuncionariosDemitidos /></P>} />
-            <Route path="/cadastros/horarios" element={<P><Horarios /></P>} />
-            <Route path="/cadastros/horarios/novo" element={<P><HorarioForm /></P>} />
-            <Route path="/cadastros/horarios/:id" element={<P><HorarioForm /></P>} />
-            <Route path="/cadastros/departamentos" element={<P><Departamentos /></P>} />
-            <Route path="/cadastros/funcoes" element={<P><Funcoes /></P>} />
-            <Route path="/cadastros/feriados" element={<P><Feriados /></P>} />
-            <Route path="/movimentacoes/batidas" element={<P><Batidas /></P>} />
-            <Route path="/movimentacoes/justificativas" element={<P><Justificativas /></P>} />
-            <Route path="/movimentacoes/abonos" element={<P><Abonos /></P>} />
-            <Route path="/movimentacoes/escala-mensal" element={<P><EscalaMensal /></P>} />
-            <Route path="/cartao-ponto" element={<P><CartaoPonto /></P>} />
+            <Route path="/cadastros/empresas" element={<Manager><Empresas /></Manager>} />
+            <Route path="/cadastros/empresas/nova" element={<Manager><EmpresaForm /></Manager>} />
+            <Route path="/cadastros/empresas/:id" element={<Manager><EmpresaForm /></Manager>} />
+            <Route path="/cadastros/funcionarios" element={<Manager><Funcionarios /></Manager>} />
+            <Route path="/cadastros/funcionarios/novo" element={<Manager><FuncionarioForm /></Manager>} />
+            <Route path="/cadastros/funcionarios/:id" element={<Manager><FuncionarioForm /></Manager>} />
+            <Route path="/cadastros/funcionarios-demitidos" element={<Manager><FuncionariosDemitidos /></Manager>} />
+            <Route path="/cadastros/horarios" element={<Manager><Horarios /></Manager>} />
+            <Route path="/cadastros/horarios/novo" element={<Manager><HorarioForm /></Manager>} />
+            <Route path="/cadastros/horarios/:id" element={<Manager><HorarioForm /></Manager>} />
+            <Route path="/cadastros/departamentos" element={<Manager><Departamentos /></Manager>} />
+            <Route path="/cadastros/funcoes" element={<Manager><Funcoes /></Manager>} />
+            <Route path="/cadastros/feriados" element={<Manager><Feriados /></Manager>} />
+            <Route path="/cadastros/estrutura-operacional" element={<Manager><EstruturaOperacional /></Manager>} />
+            <Route path="/movimentacoes/batidas" element={<Manager><Batidas /></Manager>} />
+            <Route path="/movimentacoes/justificativas" element={<Manager><Justificativas /></Manager>} />
+            <Route path="/movimentacoes/abonos" element={<Manager><Abonos /></Manager>} />
+            <Route path="/movimentacoes/escala-mensal" element={<Manager><EscalaMensal /></Manager>} />
+            <Route path="/movimentacoes/planejamento-jornada" element={<Manager><PlanejamentoJornada /></Manager>} />
+            <Route path="/cartao-ponto" element={<Manager><CartaoPonto /></Manager>} />
             <Route path="/relatorios/espelho" element={<P><Espelho /></P>} />
             <Route path="/relatorios/resumo" element={<P><Resumo /></P>} />
             <Route path="/relatorios/extras" element={<P><Extras /></P>} />
@@ -115,6 +145,8 @@ const App = () => (
 
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </Suspense>
+          </OrganizationProvider>
         </AuthProvider>
       </HashRouter>
     </TooltipProvider>

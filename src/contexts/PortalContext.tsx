@@ -1,10 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
-
 export interface PortalEmployee {
   id: string;
   nome: string;
-  cpf: string;
+  cpf?: string;
   matricula: string;
   numero_identificador: string;
   foto_base64?: string;
@@ -13,14 +11,19 @@ export interface PortalEmployee {
   funcao?: string;
   departamento?: string;
   portal_nivel: string;
+  must_change_password?: boolean;
 }
 
 interface PortalContextType {
   employee: PortalEmployee | null;
   isAuthenticated: boolean;
-  login: (identificador: string, senha?: string) => Promise<{ success: boolean; error?: string }>;
-  logout: () => void;
-  portalFetch: (action: string, data?: Record<string, unknown>) => Promise<unknown>;
+  login: (organizationSlug: string, identificador: string, senha: string) => Promise<{ success: boolean; error?: string }>;
+  logout: () => Promise<void>;
+  portalFetch: <T = unknown>(
+    action: string,
+    data?: Record<string, unknown>,
+  ) => Promise<T>;
+  markPasswordChanged: () => void;
 }
 
 const PortalContext = createContext<PortalContextType | null>(null);
@@ -31,61 +34,80 @@ export function usePortal() {
   return ctx;
 }
 
-const PORTAL_KEY = 'portal_employee';
+const PORTAL_KEY = 'portal_session';
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
 export function PortalProvider({ children }: { children: React.ReactNode }) {
-  const [employee, setEmployee] = useState<PortalEmployee | null>(() => {
+  const [portalSession, setPortalSession] = useState<{
+    employee: PortalEmployee;
+    token: string;
+    expiresAt: string;
+  } | null>(() => {
     try {
       const stored = sessionStorage.getItem(PORTAL_KEY);
-      return stored ? JSON.parse(stored) : null;
+      if (!stored) return null;
+      const parsed = JSON.parse(stored);
+      return parsed?.token && new Date(parsed.expiresAt).getTime() > Date.now()
+        ? parsed
+        : null;
     } catch {
       return null;
     }
   });
+  const employee = portalSession?.employee || null;
 
   useEffect(() => {
-    if (employee) {
-      sessionStorage.setItem(PORTAL_KEY, JSON.stringify(employee));
+    if (portalSession) {
+      sessionStorage.setItem(PORTAL_KEY, JSON.stringify(portalSession));
     } else {
       sessionStorage.removeItem(PORTAL_KEY);
     }
-  }, [employee]);
+  }, [portalSession]);
 
-  const portalFetch = useCallback(async (action: string, data: Record<string, unknown> = {}) => {
-    const planState = getCommercialPlanState();
-    if (action !== 'login' && !isFeatureEnabled(planState, 'portal')) {
-      throw new Error(getFeatureAccessMessage('portal'));
-    }
-    if (action === 'cartao-ponto' || action === 'assinaturas' || action === 'afastamentos' || action === 'documentos' || action === 'confirmar-recebimento') {
-      const employeeId = typeof data.employee_id === 'string' ? data.employee_id : '';
-      if (!employeeId) {
-        throw new Error('Identificação do funcionário obrigatória.');
-      }
-    }
-
+  const portalFetch = useCallback(async <T,>(
+    action: string,
+    data: Record<string, unknown> = {},
+  ): Promise<T> => {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/employee-portal`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(portalSession?.token
+          ? { 'x-portal-token': portalSession.token }
+          : {}),
+      },
       body: JSON.stringify({ action, ...data }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: 'Erro de rede' }));
       throw new Error(err.error || 'Erro ao comunicar com o servidor');
     }
-    return res.json();
-  }, []);
+    return res.json() as Promise<T>;
+  }, [portalSession?.token]);
 
-  const login = useCallback(async (identificador: string, senha?: string) => {
-    const planState = getCommercialPlanState();
-    if (!isFeatureEnabled(planState, 'portal')) {
-      return { success: false, error: getFeatureAccessMessage('portal') };
-    }
-
+  const login = useCallback(async (
+    organizationSlug: string,
+    identificador: string,
+    senha: string,
+  ) => {
     try {
-      const result = await portalFetch('login', { identificador, senha: senha || identificador });
-      if (result.success && result.employee) {
-        setEmployee(result.employee);
+      const result = await portalFetch<{
+        success: boolean;
+        error?: string;
+        employee?: PortalEmployee;
+        token?: string;
+        expiresAt?: string;
+      }>('login', {
+        organizationSlug,
+        identificador,
+        senha,
+      });
+      if (result.success && result.employee && result.token && result.expiresAt) {
+        setPortalSession({
+          employee: result.employee,
+          token: result.token,
+          expiresAt: result.expiresAt,
+        });
         return { success: true };
       }
       return { success: false, error: result.error || 'Erro desconhecido' };
@@ -95,13 +117,33 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     }
   }, [portalFetch]);
 
-  const logout = useCallback(() => {
-    setEmployee(null);
+  const logout = useCallback(async () => {
+    try {
+      if (portalSession?.token) await portalFetch('logout');
+    } finally {
+      setPortalSession(null);
+    }
     sessionStorage.removeItem(PORTAL_KEY);
+  }, [portalFetch, portalSession?.token]);
+
+  const markPasswordChanged = useCallback(() => {
+    setPortalSession((current) => current
+      ? {
+        ...current,
+        employee: { ...current.employee, must_change_password: false },
+      }
+      : current);
   }, []);
 
   return (
-    <PortalContext.Provider value={{ employee, isAuthenticated: !!employee, login, logout, portalFetch }}>
+    <PortalContext.Provider value={{
+      employee,
+      isAuthenticated: !!employee,
+      login,
+      logout,
+      portalFetch,
+      markPasswordChanged,
+    }}>
       {children}
     </PortalContext.Provider>
   );

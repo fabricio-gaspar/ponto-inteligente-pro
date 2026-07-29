@@ -1,73 +1,90 @@
-# Welcome to your Lovable project
+# Ponto Inteligente Pro
 
-## Project info
+Plataforma multiempresa de gestão de jornada com quiosque, prova de vida facial,
+ocorrências, apuração, fechamento imutável, portal do funcionário e trilha de
+auditoria.
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+## Desenvolvimento local
 
-## How can I edit this code?
+Requisitos: Node.js 22 e npm.
 
-There are several ways of editing your application.
-
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
+```bash
+cp .env.example .env
+npm ci
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+Validação completa:
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+```bash
+npm run validate
+```
 
-**Use GitHub Codespaces**
+O frontend usa React, TypeScript, Vite e Supabase. Banco, RLS e funções estão em
+`supabase/`.
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+## Planejamento de jornada
 
-## What technologies are used for this project?
+Em **Movimentações → Planejamento de Jornada**, o RH pode:
 
-This project is built with:
+- comparar o horário vigente com uma proposta antes de aplicá-la;
+- definir horários diferentes por funcionário e por período de vigência;
+- registrar uma troca de horário ou folga excepcional em uma data;
+- consultar e cancelar versões sem apagar o histórico;
+- revisar alertas de carga semanal, dias consecutivos e descanso entre jornadas.
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+O cartão-ponto e o fechamento usam a mesma resolução de vigências e exceções do
+simulador. O campo `employees.horario_id` continua apenas como horário inicial e
+fallback para registros antigos.
 
-## How can I deploy this project?
+## Fluxo de publicação
 
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
+O branch `main` é a fonte oficial:
 
-## Can I connect a custom domain to my Lovable project?
+```text
+ChatGPT/Codex -> GitHub main -> Lovable
+Lovable -> GitHub main -> ChatGPT/Codex
+```
 
-Yes, you can!
+Antes de desenvolver, atualize a cópia local a partir de `main`. Evite editar os
+mesmos arquivos simultaneamente no Lovable e localmente.
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## Implantação Supabase
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+Exemplo usando a CLI:
+
+```bash
+supabase link --project-ref <project-ref>
+supabase db push
+supabase functions deploy access-admin
+supabase functions deploy biometric-session
+supabase functions deploy close-period
+supabase functions deploy commercial-status
+supabase functions deploy employee-portal
+supabase functions deploy record-punch
+```
+
+Segredos obrigatórios:
+
+- `PUBLIC_APP_URL`
+- `RECEIPT_SIGNING_SECRET`
+- `PORTAL_SIGNATURE_SECRET`
+- `AWS_REGION`
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `AWS_LIVENESS_CLIENT_ROLE_ARN`
+- `AWS_SESSION_TOKEN` quando aplicável
+- `AWS_LIVENESS_AUDIT_BUCKET` opcional
+
+Nunca grave segredos de backend em variáveis `VITE_*`; elas são públicas no
+bundle do navegador.
+
+## Limites comerciais
+
+O produto implementa gestão de jornada e controles técnicos importantes, mas
+não deve ser anunciado como REP-P certificado sem auditoria independente,
+processo jurídico, requisitos formais e geração homologada dos artefatos
+regulamentares.
+
+Consulte [o checklist de produção](docs/PRODUCTION_CHECKLIST.md) e
+[as decisões de segurança](docs/SECURITY.md).

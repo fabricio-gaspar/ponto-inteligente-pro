@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/collapsible';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
 import { useAuth } from '@/contexts/AuthContext';
+import { useOrganization, type OrganizationRole } from '@/contexts/OrganizationContext';
 import { useNavigate } from 'react-router-dom';
 
 interface MenuItem {
@@ -17,14 +18,15 @@ interface MenuItem {
   icon: React.ElementType;
   href?: string;
   children?: { title: string; href: string }[];
+  access: 'authenticated' | 'operator' | 'manager' | 'admin';
 }
 
 const menuItems: MenuItem[] = [
-  { title: 'Página Inicial', icon: LayoutDashboard, href: '/dashboard' },
-  { title: 'Quiosque', icon: MonitorSmartphone, href: '/kiosk' },
-  { title: 'Portal Funcionário', icon: UserCircle, href: '/portal' },
+  { title: 'Página Inicial', icon: LayoutDashboard, href: '/dashboard', access: 'authenticated' },
+  { title: 'Quiosque', icon: MonitorSmartphone, href: '/kiosk', access: 'operator' },
+  { title: 'Portal Funcionário', icon: UserCircle, href: '/portal', access: 'authenticated' },
   {
-    title: 'Cadastros', icon: Building2,
+    title: 'Cadastros', icon: Building2, access: 'manager',
     children: [
       { title: 'Empresas', href: '/cadastros/empresas' },
       { title: 'Funcionários', href: '/cadastros/funcionarios' },
@@ -33,34 +35,37 @@ const menuItems: MenuItem[] = [
       { title: 'Departamentos', href: '/cadastros/departamentos' },
       { title: 'Funções', href: '/cadastros/funcoes' },
       { title: 'Feriados', href: '/cadastros/feriados' },
+      { title: 'Estrutura Operacional', href: '/cadastros/estrutura-operacional' },
     ]
   },
   {
-    title: 'Movimentações', icon: Clock,
+    title: 'Movimentações', icon: Clock, access: 'manager',
     children: [
+      { title: 'Batidas', href: '/movimentacoes/batidas' },
       { title: 'Justificativas', href: '/movimentacoes/justificativas' },
       { title: 'Abonos', href: '/movimentacoes/abonos' },
       { title: 'Escala Mensal', href: '/movimentacoes/escala-mensal' },
+      { title: 'Planejamento de Jornada', href: '/movimentacoes/planejamento-jornada' },
     ]
   },
-  { title: 'Cartão Ponto', icon: Calendar, href: '/cartao-ponto' },
+  { title: 'Cartão Ponto', icon: Calendar, href: '/cartao-ponto', access: 'manager' },
   {
-    title: 'Relatórios', icon: BarChart3,
+    title: 'Relatórios', icon: BarChart3, access: 'authenticated',
     children: [
       { title: 'Espelho de Ponto', href: '/relatorios/espelho' },
       { title: 'Resumo Mensal', href: '/relatorios/resumo' },
       { title: 'Horas Extras', href: '/relatorios/extras' },
-      { title: 'Auditoria IA', href: '/relatorios/auditoria' },
+      { title: 'Auditoria de Jornada', href: '/relatorios/auditoria' },
       { title: 'Resumo Escritório', href: '/relatorios/resumo-escritorio' },
     ]
   },
   {
-    title: 'Configurações', icon: Settings,
+    title: 'Configurações', icon: Settings, access: 'admin',
     children: [
       { title: 'Geral', href: '/config/geral' },
       { title: 'Aparência', href: '/config/aparencia' },
       { title: 'Cálculo de Extras', href: '/config/extras' },
-      { title: 'REP-P', href: '/config/rep' },
+      { title: 'Jornada e dispositivos', href: '/config/rep' },
       { title: 'Controle de Acesso', href: '/config/usuarios' },
       { title: 'Backup e Dados', href: '/config/backup' },
       { title: 'Integrações', href: '/config/integracoes' },
@@ -74,14 +79,36 @@ interface AppSidebarProps {
   onToggle?: () => void;
 }
 
+const ACCESS_LEVEL: Record<OrganizationRole, number> = {
+  auditor: 0,
+  operator: 1,
+  manager: 2,
+  admin: 3,
+  owner: 3,
+  platform_admin: 3,
+};
+
+const REQUIRED_LEVEL = {
+  authenticated: 0,
+  operator: 1,
+  manager: 2,
+  admin: 3,
+};
+
 export function AppSidebar({ collapsed = false }: AppSidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { activeRole } = useOrganization();
+  const visibleMenuItems = useMemo(
+    () => menuItems.filter((item) =>
+      (ACCESS_LEVEL[activeRole || 'auditor'] ?? 0) >= REQUIRED_LEVEL[item.access]),
+    [activeRole],
+  );
 
   // Initialize open menus based on active route, and keep them open until manually closed
   const [openMenus, setOpenMenus] = React.useState<string[]>(() => {
     const initial: string[] = [];
-    menuItems.forEach((item) => {
+    visibleMenuItems.forEach((item) => {
       if (item.children?.some((child) => location.pathname.startsWith(child.href))) {
         initial.push(item.title);
       }
@@ -96,7 +123,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
         setOpenMenus((prev) => (prev.includes(item.title) ? prev : [...prev, item.title]));
       }
     });
-  }, [location.pathname]);
+  }, [location.pathname, visibleMenuItems]);
   const { config } = useSystemConfig();
   const { signOut } = useAuth();
 
@@ -133,7 +160,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
               {!collapsed && (
                 <div className="flex flex-col min-w-0">
                   <span className="font-semibold text-foreground text-[13px] truncate">{config.systemTitle}</span>
-                  <span className="text-[9px] text-muted-foreground uppercase tracking-wider">REP-P Digital</span>
+                  <span className="text-[9px] text-muted-foreground uppercase tracking-wider">Gestão de jornada</span>
                 </div>
               )}
             </>
@@ -144,7 +171,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto py-2 scrollbar-thin">
         <ul className="space-y-px px-2">
-          {menuItems.map((item) => (
+          {visibleMenuItems.map((item) => (
             <li key={item.title}>
               {item.children ? (
                 <Collapsible open={openMenus.includes(item.title)} onOpenChange={() => toggleMenu(item.title)}>
@@ -224,7 +251,7 @@ export function AppSidebar({ collapsed = false }: AppSidebarProps) {
           {!collapsed && <span>Sair</span>}
         </button>
         {!collapsed && (
-          <p className="text-[10px] text-muted-foreground px-3 pt-1">v2.0 • Lovable Cloud</p>
+          <p className="text-[10px] text-muted-foreground px-3 pt-1">v1.0.0 • Edição Comercial</p>
         )}
       </div>
     </aside>

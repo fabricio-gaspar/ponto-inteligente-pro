@@ -6,16 +6,14 @@ describe('commercial feature gating', () => {
     const state = getCommercialPlanState({ plan: 'trial' });
 
     expect(isFeatureEnabled(state, 'biometria')).toBe(false);
-    expect(isFeatureEnabled(state, 'gemini')).toBe(false);
     expect(isFeatureEnabled(state, 'portal')).toBe(false);
-    expect(getFeatureAccessMessage('gemini')).toContain('Pro');
+    expect(getFeatureAccessMessage('biometria')).toContain('Enterprise');
   });
 
   it('libera recursos premium no plano enterprise', () => {
     const state = getCommercialPlanState({ plan: 'enterprise' });
 
     expect(isFeatureEnabled(state, 'biometria')).toBe(true);
-    expect(isFeatureEnabled(state, 'gemini')).toBe(true);
     expect(isFeatureEnabled(state, 'kiosk')).toBe(true);
     expect(isFeatureEnabled(state, 'portal')).toBe(true);
   });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,6 +33,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 interface Funcao {
   id: string;
@@ -53,6 +54,7 @@ export default function Funcoes() {
   const [editingFuncao, setEditingFuncao] = useState<Funcao | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
 
   // Form state
   const [formData, setFormData] = useState({
@@ -62,12 +64,13 @@ export default function Funcoes() {
   });
 
   // Load from Supabase
-  const loadFuncoes = async () => {
+  const loadFuncoes = useCallback(async () => {
     setLoading(true);
     try {
       const { data, error } = await supabase
         .from('funcoes')
         .select('*')
+        .eq('organization_id', activeOrganizationId!)
         .order('codigo', { ascending: true });
       
       if (error) throw error;
@@ -91,11 +94,11 @@ export default function Funcoes() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [activeOrganizationId, toast]);
 
   useEffect(() => {
-    loadFuncoes();
-  }, []);
+    void loadFuncoes();
+  }, [loadFuncoes]);
 
   useEffect(() => {
     if (editingFuncao) {
@@ -177,6 +180,7 @@ export default function Funcoes() {
       const { error } = await supabase
         .from('funcoes')
         .delete()
+        .eq('organization_id', activeOrganizationId!)
         .in('id', selectedIds);
         
       if (error) throw error;
@@ -216,6 +220,7 @@ export default function Funcoes() {
             descricao: formData.descricao.toUpperCase(),
             cbo: formData.cbo
           })
+          .eq('organization_id', activeOrganizationId!)
           .eq('id', editingFuncao.id);
           
         if (error) throw error;
@@ -229,6 +234,7 @@ export default function Funcoes() {
         const { error } = await supabase
           .from('funcoes')
           .insert({
+            organization_id: activeOrganizationId,
             codigo: formData.codigo,
             descricao: formData.descricao.toUpperCase(),
             cbo: formData.cbo

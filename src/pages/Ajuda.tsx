@@ -34,7 +34,7 @@ const faqs = [
   {
     pergunta: 'O que é o hash de integridade?',
     resposta:
-      'É um código único gerado para cada marcação que garante que os dados não foram alterados. Atende às exigências da Portaria 671/MTE.',
+      'É um código único usado na trilha de integridade de cada marcação. A conformidade regulatória completa depende da implantação, documentação e auditoria do ambiente.',
   },
 ];
 

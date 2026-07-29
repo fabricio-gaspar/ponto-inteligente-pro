@@ -43,8 +43,8 @@ export default function Auth() {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (signupPassword.length < 6) {
-      toast({ title: 'Senha fraca', description: 'A senha deve ter pelo menos 6 caracteres.', variant: 'destructive' });
+    if (signupPassword.length < 10) {
+      toast({ title: 'Senha fraca', description: 'A senha deve ter pelo menos 10 caracteres.', variant: 'destructive' });
       return;
     }
     setLoading(true);
@@ -84,7 +84,7 @@ export default function Auth() {
           </div>
           <div className="text-center">
             <h1 className="text-xl font-semibold text-white tracking-wide">PontoWeb Pro</h1>
-            <p className="text-[11px] text-white/40 uppercase tracking-[0.2em] mt-1">REP-P Digital • Controle de Ponto</p>
+            <p className="text-[11px] text-white/40 uppercase tracking-[0.2em] mt-1">Gestão Digital de Jornada</p>
           </div>
         </div>
 
@@ -244,11 +244,11 @@ export default function Auth() {
                     <Input
                       id="signup-password"
                       type="password"
-                      placeholder="Mínimo 6 caracteres"
+                      placeholder="Mínimo 10 caracteres"
                       value={signupPassword}
                       onChange={e => setSignupPassword(e.target.value)}
                       required
-                      minLength={6}
+                      minLength={10}
                       className="pl-10 h-9 text-sm"
                     />
                   </div>

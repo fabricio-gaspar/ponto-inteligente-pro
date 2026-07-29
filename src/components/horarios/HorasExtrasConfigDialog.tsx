@@ -28,6 +28,7 @@ import {
 } from '@/types';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { requireActiveOrganizationId } from '@/services/organizationScope';
 
 interface HorasExtrasConfigDialogProps {
   open: boolean;
@@ -74,6 +75,7 @@ export default function HorasExtrasConfigDialog({
     const { data, error } = await supabase
       .from('schedules')
       .select('horas_extras_config')
+      .eq('organization_id', requireActiveOrganizationId())
       .eq('id', scheduleId)
       .single();
 

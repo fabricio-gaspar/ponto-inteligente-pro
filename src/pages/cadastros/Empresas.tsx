@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,7 @@ import { Separator } from '@/components/ui/separator';
 import { getCompanies, deleteCompany, getEmployees } from '@/services/databaseService';
 import { Company } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 export default function Empresas() {
   const navigate = useNavigate();
@@ -36,12 +37,9 @@ export default function Empresas() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
 
-  useEffect(() => {
-    loadCompanies();
-  }, []);
-
-  const loadCompanies = async () => {
+  const loadCompanies = useCallback(async () => {
     setLoading(true);
     try {
       const data = await getCompanies();
@@ -56,7 +54,11 @@ export default function Empresas() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    void loadCompanies();
+  }, [activeOrganizationId, loadCompanies]);
 
   const handleDelete = async () => {
     if (!deleteId) return;

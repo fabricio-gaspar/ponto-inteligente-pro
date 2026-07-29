@@ -15,14 +15,14 @@ interface DashboardIndicatorsProps {
   employeeCount: number;
   todayPunchesCount: number;
   pendingCount: number;
-  onTimePercentage: number;
+  attendancePercentage: number;
 }
 
 export function DashboardIndicators({
   employeeCount,
   todayPunchesCount,
   pendingCount,
-  onTimePercentage,
+  attendancePercentage,
 }: DashboardIndicatorsProps) {
   const indicators: IndicatorData[] = [
     {
@@ -47,8 +47,8 @@ export function DashboardIndicators({
       bgColor: 'bg-warning/10',
     },
     {
-      title: 'PONTUALIDADE',
-      value: `${onTimePercentage}%`,
+      title: 'COBERTURA HOJE',
+      value: `${attendancePercentage}%`,
       icon: CheckCircle,
       color: 'text-success',
       bgColor: 'bg-success/10',

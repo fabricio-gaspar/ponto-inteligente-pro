@@ -1,25 +1,42 @@
 import React, { useEffect, useState } from 'react';
 import { usePortal } from '@/contexts/PortalContext';
-import { CalendarDays, Loader2, ChevronDown } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
-interface PunchData {
-  id: string;
-  timestamp: string;
-  type: string;
+interface ClosedPeriod {
+  closureId: string;
+  ano: number;
+  mes: number;
+  assinatura: { id: string; timestamp: string; hash: string } | null;
+}
+
+interface SnapshotRow {
+  day: string;
+  weekday: string;
+  e1: string;
+  s1: string;
+  e2: string;
+  s2: string;
+  e3: string;
+  s3: string;
 }
 
 export default function PortalCartaoPonto() {
   const { employee, portalFetch } = usePortal();
-  const [assinaturas, setAssinaturas] = useState<any[]>([]);
+  const [assinaturas, setAssinaturas] = useState<ClosedPeriod[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState<string>('');
-  const [punches, setPunches] = useState<PunchData[]>([]);
+  const [rows, setRows] = useState<SnapshotRow[]>([]);
   const [loadingPunches, setLoadingPunches] = useState(false);
+  const [signaturePassword, setSignaturePassword] = useState('');
+  const [signing, setSigning] = useState(false);
+  const [signatureError, setSignatureError] = useState('');
 
   useEffect(() => {
     if (!employee) return;
-    portalFetch('assinaturas', { employee_id: employee.id })
+    portalFetch<ClosedPeriod[]>('assinaturas', { employee_id: employee.id })
       .then((data) => {
         setAssinaturas(data || []);
         if (data && data.length > 0) {
@@ -28,55 +45,19 @@ export default function PortalCartaoPonto() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [employee]);
+  }, [employee, portalFetch]);
 
   useEffect(() => {
     if (!selectedPeriod || !employee) return;
     const [ano, mes] = selectedPeriod.split('-').map(Number);
     setLoadingPunches(true);
-    portalFetch('cartao-ponto', { employee_id: employee.id, ano, mes })
-      .then((data) => setPunches(data?.punches || []))
+    portalFetch<{ timecard?: { rows?: SnapshotRow[] } }>('cartao-ponto', { employee_id: employee.id, ano, mes })
+      .then((data) => setRows(data?.timecard?.rows || []))
       .catch(() => {})
       .finally(() => setLoadingPunches(false));
-  }, [selectedPeriod, employee]);
+  }, [selectedPeriod, employee, portalFetch]);
 
   const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-
-  // Build daily rows from punches
-  const buildDailyRows = () => {
-    if (!selectedPeriod) return [];
-    const [ano, mes] = selectedPeriod.split('-').map(Number);
-    const daysInMonth = new Date(ano, mes, 0).getDate();
-    const weekdayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-    const rows = [];
-
-    for (let day = 1; day <= daysInMonth; day++) {
-      const date = new Date(ano, mes - 1, day);
-      const dateStr = `${ano}-${String(mes).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      const dayPunches = punches
-        .filter((p) => p.timestamp.startsWith(dateStr))
-        .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-
-      const times = dayPunches.map((p) => {
-        const d = new Date(p.timestamp);
-        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      });
-
-      rows.push({
-        day: String(day).padStart(2, '0'),
-        weekday: weekdayNames[date.getDay()],
-        isSunday: date.getDay() === 0,
-        isSaturday: date.getDay() === 6,
-        e1: times[0] || '',
-        s1: times[1] || '',
-        e2: times[2] || '',
-        s2: times[3] || '',
-        e3: times[4] || '',
-        s3: times[5] || '',
-      });
-    }
-    return rows;
-  };
 
   if (loading) {
     return (
@@ -86,7 +67,32 @@ export default function PortalCartaoPonto() {
     );
   }
 
-  const rows = buildDailyRows();
+  const selectedClosure = assinaturas.find(
+    (period) => `${period.ano}-${period.mes}` === selectedPeriod,
+  );
+
+  const handleSign = async () => {
+    if (!selectedClosure || !signaturePassword) return;
+    setSigning(true);
+    setSignatureError('');
+    try {
+      const response = await portalFetch<{
+        signature: { id: string; timestamp: string; hash: string };
+      }>('assinar', {
+        closureId: selectedClosure.closureId,
+        senha: signaturePassword,
+      });
+      setAssinaturas((current) => current.map((period) =>
+        period.closureId === selectedClosure.closureId
+          ? { ...period, assinatura: response.signature }
+          : period));
+      setSignaturePassword('');
+    } catch (cause) {
+      setSignatureError(cause instanceof Error ? cause.message : 'Falha ao assinar.');
+    } finally {
+      setSigning(false);
+    }
+  };
 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
@@ -111,6 +117,45 @@ export default function PortalCartaoPonto() {
           </Select>
         )}
       </div>
+
+      {selectedClosure && (
+        <div className="rounded-2xl border border-[hsl(215,20%,22%)] bg-[hsl(220,25%,15%)] p-4">
+          {selectedClosure.assinatura ? (
+            <div className="flex items-center gap-3 text-emerald-400">
+              <CheckCircle2 className="h-5 w-5" />
+              <div>
+                <p className="text-sm font-semibold">Espelho assinado eletronicamente</p>
+                <p className="text-xs text-[hsl(215,20%,55%)]">
+                  {new Date(selectedClosure.assinatura.timestamp).toLocaleString('pt-BR')}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-[hsl(200,98%,55%)]" />
+                <p className="text-sm font-semibold">Assinar espelho fechado</p>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  type="password"
+                  value={signaturePassword}
+                  onChange={(event) => setSignaturePassword(event.target.value)}
+                  placeholder="Confirme sua senha"
+                  className="bg-[hsl(220,25%,12%)] border-[hsl(215,20%,25%)]"
+                />
+                <Button
+                  onClick={handleSign}
+                  disabled={signing || !signaturePassword}
+                >
+                  {signing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Assinar'}
+                </Button>
+              </div>
+              {signatureError && <p className="text-xs text-red-400">{signatureError}</p>}
+            </div>
+          )}
+        </div>
+      )}
 
       {assinaturas.length === 0 ? (
         <div className="text-center py-20 text-[hsl(215,20%,50%)]">
@@ -144,15 +189,15 @@ export default function PortalCartaoPonto() {
                     <tr
                       key={row.day}
                       className={`border-t border-[hsl(215,20%,18%)] ${
-                        row.isSunday
+                        row.weekday === 'Dom'
                           ? 'bg-[hsl(0,72%,50%,0.06)]'
-                          : row.isSaturday
+                          : row.weekday === 'Sáb'
                           ? 'bg-[hsl(38,90%,50%,0.06)]'
                           : ''
                       }`}
                     >
                       <td className="px-3 py-2 text-center font-medium">{row.day}</td>
-                      <td className={`px-3 py-2 text-center text-xs ${row.isSunday ? 'text-[hsl(0,72%,60%)]' : row.isSaturday ? 'text-[hsl(38,90%,60%)]' : 'text-[hsl(215,20%,50%)]'}`}>
+                      <td className={`px-3 py-2 text-center text-xs ${row.weekday === 'Dom' ? 'text-[hsl(0,72%,60%)]' : row.weekday === 'Sáb' ? 'text-[hsl(38,90%,60%)]' : 'text-[hsl(215,20%,50%)]'}`}>
                         {row.weekday}
                       </td>
                       <td className="px-3 py-2 text-center font-mono text-xs">{row.e1}</td>

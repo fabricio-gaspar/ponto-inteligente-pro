@@ -16,10 +16,15 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Gift, Plus, Search, Pencil, Trash2 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
 import { getEmployees } from '@/services/databaseService';
 import { Employee } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import {
+  cancelAttendanceOccurrence,
+  createAttendanceOccurrence,
+  listAttendanceOccurrences,
+  updateAttendanceOccurrence,
+} from '@/services/attendanceOccurrenceService';
 
 interface Abono {
   id: string;
@@ -52,12 +57,25 @@ export default function Abonos() {
   }, []);
 
   const loadData = async () => {
-    const [emps, abonosRes] = await Promise.all([
+    const [emps, occurrences] = await Promise.all([
       getEmployees(),
-      supabase.from('abonos').select('*').order('created_at', { ascending: false }),
+      listAttendanceOccurrences({ types: ['absence_credit', 'manual_adjustment'] }),
     ]);
     setEmployees(emps);
-    setAbonos((abonosRes.data || []) as Abono[]);
+    const names = Object.fromEntries(emps.map((employee) => [employee.id, employee.nome]));
+    setAbonos(occurrences
+      .filter((occurrence) => occurrence.status !== 'cancelled')
+      .map((occurrence) => ({
+        id: occurrence.id,
+        funcionario_id: occurrence.employee_id,
+        funcionario: names[occurrence.employee_id] || 'Funcionário',
+        tipo: occurrence.occurrence_type === 'manual_adjustment'
+          ? 'COMPENSACAO'
+          : 'ABONO',
+        data: occurrence.starts_on,
+        horas: `${String(Math.floor(occurrence.minutes_credit / 60)).padStart(2, '0')}:${String(occurrence.minutes_credit % 60).padStart(2, '0')}`,
+        motivo: occurrence.reason,
+      })));
   };
 
   const resetForm = () => {
@@ -80,27 +98,25 @@ export default function Abonos() {
       toast({ title: 'Campos obrigatórios', description: 'Preencha todos os campos obrigatórios.', variant: 'destructive' });
       return;
     }
-    const funcionario = employees.find(e => e.id === formData.funcionario_id);
+    const [hours, minutes] = formData.horas.split(':').map(Number);
+    const payload = {
+      employeeId: formData.funcionario_id,
+      occurrenceType: formData.tipo === 'COMPENSACAO'
+        ? 'manual_adjustment' as const
+        : 'absence_credit' as const,
+      startsOn: formData.data,
+      endsOn: formData.data,
+      minutesCredit: (hours * 60) + minutes,
+      reason: formData.motivo.trim() || formData.tipo,
+      status: 'approved' as const,
+      evidence: { source: 'rh', subtype: formData.tipo },
+    };
 
     if (editingAbono) {
-      await supabase.from('abonos').update({
-        funcionario_id: formData.funcionario_id,
-        funcionario: funcionario?.nome || '',
-        tipo: formData.tipo,
-        data: formData.data,
-        horas: formData.horas,
-        motivo: formData.motivo || null,
-      }).eq('id', editingAbono.id);
+      await updateAttendanceOccurrence(editingAbono.id, payload);
       toast({ title: 'Abono atualizado', description: 'O abono foi atualizado com sucesso.' });
     } else {
-      await supabase.from('abonos').insert({
-        funcionario_id: formData.funcionario_id,
-        funcionario: funcionario?.nome || '',
-        tipo: formData.tipo,
-        data: formData.data,
-        horas: formData.horas,
-        motivo: formData.motivo || null,
-      });
+      await createAttendanceOccurrence(payload);
       toast({ title: 'Abono registrado', description: 'O abono foi registrado com sucesso.' });
     }
 
@@ -110,10 +126,11 @@ export default function Abonos() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Tem certeza que deseja excluir este abono?')) return;
-    await supabase.from('abonos').delete().eq('id', id);
+    const reason = window.prompt('Informe o motivo do cancelamento (mínimo 10 caracteres):');
+    if (!reason) return;
+    await cancelAttendanceOccurrence(id, reason);
     loadData();
-    toast({ title: 'Abono excluído', description: 'O abono foi excluído com sucesso.' });
+    toast({ title: 'Abono cancelado', description: 'O histórico foi preservado para auditoria.' });
   };
 
   const filteredAbonos = abonos.filter((a) => a.funcionario.toLowerCase().includes(searchTerm.toLowerCase()));
