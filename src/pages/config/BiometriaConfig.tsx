@@ -198,7 +198,7 @@ export default function BiometriaConfig() {
           const normalizada = await normalizarFotoCanvas(emp.foto_base64!);
           await supabase
             .from('employees')
-            .update({ foto_base64: normalizada } as Record<string, unknown>)
+            .update({ foto_base64: normalizada })
             .eq('organization_id', activeOrganizationId!)
             .eq('id', emp.id);
           processados++;
