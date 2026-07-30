@@ -1,352 +1,588 @@
-import React, { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Camera, Clock, KeyRound, MapPin, MonitorSmartphone, Save, ShieldOff,
+} from 'lucide-react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import {
+  Card, CardContent, CardDescription, CardHeader, CardTitle,
+} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { Slider } from '@/components/ui/slider';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Checkbox } from '@/components/ui/checkbox';
-import { MonitorSmartphone, Save, MapPin, Camera, Clock, Filter } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
-import { supabase } from '@/integrations/supabase/client';
+import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
+import { useOrganization } from '@/contexts/OrganizationContext';
+import { useOrganizationCompanies } from '@/hooks/useOrganizationCompanies';
 import { useToast } from '@/hooks/use-toast';
-import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
+import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
+import {
+  getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled,
+} from '@/lib/commercial';
+import {
+  activateKioskDevice,
+  deactivateKioskDevice,
+  getKioskDeviceCredentials,
+} from '@/services/kioskDeviceService';
 
-interface DeviceFilters {
-  enabled: boolean;
-  filtrarDepartamento: boolean;
-  departamentos: string[];
-  filtrarSexo: boolean;
-  sexo: string | null;
-  usarHistorico: boolean;
+interface KioskDevice {
+  id: string;
+  public_id: string;
+  company_id: string | null;
+  name: string;
+  status: string;
+  last_seen_at: string | null;
+  created_at: string;
 }
 
-interface RepConfigData {
+interface JourneyConfig {
   fullscreenAuto: boolean;
   somConfirmacao: boolean;
   retornoAutomatico: boolean;
   tempoRetorno: number;
-  exigirFoto: boolean;
-  validacaoBiometrica: boolean;
+  biometriaObrigatoria: boolean;
+  livenessMinConfidence: number;
+  faceMatchThreshold: number;
   exigirLocalizacao: boolean;
   validarPerimetro: boolean;
   raioPermitido: number;
+  geofenceLatitude: number | null;
+  geofenceLongitude: number | null;
   horarioInicio: string;
   horarioFim: string;
-  kioskPin: string;
-  biometriaAtiva: boolean;
-  facialThreshold: number;
-  facialMinMargin: number;
-  deviceFilters: DeviceFilters;
+  maxOfflineAgeHours: number;
 }
 
-const defaultDeviceFilters: DeviceFilters = {
-  enabled: false,
-  filtrarDepartamento: false,
-  departamentos: [],
-  filtrarSexo: false,
-  sexo: null,
-  usarHistorico: false,
-};
-
-const defaultConfig: RepConfigData = {
+const defaultConfig: JourneyConfig = {
   fullscreenAuto: true,
   somConfirmacao: true,
   retornoAutomatico: true,
   tempoRetorno: 5,
-  exigirFoto: true,
-  validacaoBiometrica: false,
+  biometriaObrigatoria: false,
+  livenessMinConfidence: 90,
+  faceMatchThreshold: 90,
   exigirLocalizacao: true,
   validarPerimetro: false,
   raioPermitido: 100,
-  horarioInicio: '06:00',
-  horarioFim: '22:00',
-  kioskPin: '1234',
-  biometriaAtiva: true,
-  facialThreshold: 0.68,
-  facialMinMargin: 0.05,
-  deviceFilters: { ...defaultDeviceFilters },
+  geofenceLatitude: null,
+  geofenceLongitude: null,
+  horarioInicio: '00:00',
+  horarioFim: '23:59',
+  maxOfflineAgeHours: 72,
 };
 
+function normalizedConfig(raw: Record<string, unknown>): JourneyConfig {
+  const legacyThreshold = Number(raw.facialThreshold);
+  return {
+    ...defaultConfig,
+    ...raw,
+    biometriaObrigatoria:
+      raw.biometriaObrigatoria === true
+      || raw.validacaoBiometrica === true
+      || raw.biometriaAtiva === true,
+    livenessMinConfidence: Number(raw.livenessMinConfidence || 90),
+    faceMatchThreshold: Number(
+      raw.faceMatchThreshold
+      || (legacyThreshold > 0 && legacyThreshold <= 1 ? legacyThreshold * 100 : 90),
+    ),
+    geofenceLatitude: raw.geofenceLatitude == null
+      ? null
+      : Number(raw.geofenceLatitude),
+    geofenceLongitude: raw.geofenceLongitude == null
+      ? null
+      : Number(raw.geofenceLongitude),
+  };
+}
+
 export default function RepConfig() {
-  const [config, setConfig] = useState<RepConfigData>(defaultConfig);
-  const [departments, setDepartments] = useState<{ id: string; descricao: string }[]>([]);
+  const [config, setConfig] = useState<JourneyConfig>(defaultConfig);
   const [commercialState, setCommercialState] = useState(() => getCommercialPlanState());
+  const [devices, setDevices] = useState<KioskDevice[]>([]);
+  const [deviceName, setDeviceName] = useState('');
+  const [deviceBusy, setDeviceBusy] = useState(false);
+  const { activeOrganizationId } = useOrganization();
+  const {
+    companies,
+    activeCompany,
+    activeCompanyId,
+    selectCompany,
+    loading: loadingCompanies,
+  } = useOrganizationCompanies();
   const { toast } = useToast();
 
   useEffect(() => {
-    const load = async () => {
-      const [companyRes, deptRes] = await Promise.all([
-        supabase.from('companies').select('rep_config').limit(1).maybeSingle(),
-        supabase.from('departments').select('id, descricao').order('descricao'),
-      ]);
-      if (companyRes.data?.rep_config) {
-        const raw = companyRes.data.rep_config as Record<string, unknown>;
-        setCommercialState(getCommercialPlanState({ plan: raw?.plan as string | null, repConfig: raw }));
-        setConfig({
-          ...defaultConfig,
-          ...raw,
-          deviceFilters: { ...defaultDeviceFilters, ...((raw.deviceFilters as Partial<DeviceFilters>) || {}) },
-        });
-      }
-      if (deptRes.data) setDepartments(deptRes.data);
-    };
-    load();
-  }, []);
+    const raw = (activeCompany?.rep_config || {}) as Record<string, unknown>;
+    setCommercialState(getCommercialPlanState({ repConfig: raw }));
+    setConfig(normalizedConfig(raw));
+  }, [activeCompany]);
 
-  const handleSave = async () => {
-    if (!isFeatureEnabled(commercialState, 'biometria') && config.biometriaAtiva) {
-      toast({ title: 'Plano não habilita biometria', description: getFeatureAccessMessage('biometria'), variant: 'destructive' });
+  const loadDevices = useCallback(async () => {
+    if (!activeOrganizationId) return;
+    const { data, error } = await supabase.functions.invoke<KioskDevice[]>(
+      'access-admin',
+      { body: { action: 'device-list', organizationId: activeOrganizationId } },
+    );
+    if (error) {
+      toast({ title: 'Falha ao carregar dispositivos', variant: 'destructive' });
       return;
     }
+    setDevices(data || []);
+  }, [activeOrganizationId, toast]);
 
-    localStorage.setItem('pontowebpro_kiosk_pin', config.kioskPin);
-    const { data: company } = await supabase.from('companies').select('id').limit(1).maybeSingle();
-    if (company) {
-      await supabase.from('companies').update({ rep_config: config as Record<string, unknown> }).eq('id', company.id);
+  useEffect(() => {
+    void loadDevices();
+  }, [loadDevices]);
+
+  const provisionDevice = async () => {
+    if (!activeOrganizationId || !activeCompanyId || !deviceName.trim()) {
+      toast({
+        title: 'Informe o estabelecimento e o nome do terminal',
+        variant: 'destructive',
+      });
+      return;
     }
-    toast({ title: 'Configurações salvas', description: 'As configurações do REP-P foram salvas com sucesso.' });
+    setDeviceBusy(true);
+    const { data, error } = await supabase.functions.invoke<
+      KioskDevice & { secret: string }
+    >('access-admin', {
+      body: {
+        action: 'device-create',
+        organizationId: activeOrganizationId,
+        companyId: activeCompanyId,
+        deviceName: deviceName.trim(),
+      },
+    });
+    setDeviceBusy(false);
+    if (error || !data?.secret) {
+      toast({
+        title: 'Provisionamento não concluído',
+        description: error?.message,
+        variant: 'destructive',
+      });
+      return;
+    }
+    activateKioskDevice({ publicId: data.public_id, secret: data.secret });
+    setDeviceName('');
+    await loadDevices();
+    toast({
+      title: 'Terminal autorizado nesta sessão',
+      description: 'A chave secreta foi aplicada a este navegador e não será exibida novamente.',
+    });
   };
 
-  const updateConfig = (key: keyof RepConfigData, value: boolean | number | string) => {
-    setConfig(prev => ({ ...prev, [key]: value }));
+  const revokeDevice = async (deviceId: string) => {
+    if (!activeOrganizationId) return;
+    const revokedDevice = devices.find((device) => device.id === deviceId);
+    const { error } = await supabase.functions.invoke('access-admin', {
+      body: {
+        action: 'device-revoke',
+        organizationId: activeOrganizationId,
+        deviceId,
+      },
+    });
+    if (error) {
+      toast({ title: 'Falha ao revogar', description: error.message, variant: 'destructive' });
+      return;
+    }
+    if (getKioskDeviceCredentials()?.publicId === revokedDevice?.public_id) {
+      deactivateKioskDevice();
+    }
+    await loadDevices();
+    toast({ title: 'Dispositivo revogado' });
   };
 
-  const updateDeviceFilter = (key: keyof DeviceFilters, value: boolean | string | string[] | null) => {
-    setConfig(prev => ({
-      ...prev,
-      deviceFilters: { ...prev.deviceFilters, [key]: value },
-    }));
-  };
+  const update = <K extends keyof JourneyConfig>(
+    key: K,
+    value: JourneyConfig[K],
+  ) => setConfig((current) => ({ ...current, [key]: value }));
 
-  const toggleDepartment = (desc: string) => {
-    setConfig(prev => {
-      const current = prev.deviceFilters.departamentos;
-      const next = current.includes(desc)
-        ? current.filter(d => d !== desc)
-        : [...current, desc];
-      return { ...prev, deviceFilters: { ...prev.deviceFilters, departamentos: next } };
+  const handleSave = async () => {
+    if (!activeCompanyId || !activeOrganizationId) {
+      toast({ title: 'Selecione um estabelecimento', variant: 'destructive' });
+      return;
+    }
+    if (
+      config.biometriaObrigatoria
+      && !isFeatureEnabled(commercialState, 'biometria')
+    ) {
+      toast({
+        title: 'Plano não habilita biometria',
+        description: getFeatureAccessMessage('biometria'),
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (
+      config.validarPerimetro
+      && (!Number.isFinite(config.geofenceLatitude)
+        || !Number.isFinite(config.geofenceLongitude))
+    ) {
+      toast({
+        title: 'Coordenadas obrigatórias',
+        description: 'Informe latitude e longitude do local autorizado.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const { error } = await supabase
+      .from('companies')
+      .update({ rep_config: config as unknown as Json })
+      .eq('organization_id', activeOrganizationId)
+      .eq('id', activeCompanyId);
+    if (error) {
+      toast({ title: 'Falha ao salvar', description: error.message, variant: 'destructive' });
+      return;
+    }
+    toast({
+      title: 'Regras atualizadas',
+      description: 'As próximas marcações serão validadas pelo backend.',
     });
   };
 
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Configuração REP-P</h1>
-            <p className="text-muted-foreground">Registrador Eletrônico de Ponto via Programa</p>
+            <h1 className="text-2xl font-bold">Configuração de Jornada</h1>
+            <p className="text-muted-foreground">
+              Regras operacionais aplicadas pelo servidor por estabelecimento
+            </p>
           </div>
-          <div className="text-right">
-            <p className="text-sm font-medium">Plano: {commercialState.plan.toUpperCase()}</p>
-            <p className="text-xs text-muted-foreground">Limite: {commercialState.employeesLimit} funcionários</p>
-          </div>
-          <Button onClick={handleSave}><Save className="w-4 h-4 mr-2" />Salvar</Button>
+          <Button onClick={handleSave}><Save className="mr-2 h-4 w-4" />Salvar</Button>
         </div>
 
         <Separator />
 
-        <div className="grid gap-6">
-          <Card className="shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><MonitorSmartphone className="w-5 h-5" />Modo Quiosque</CardTitle>
-              <CardDescription>Configurações do terminal de registro de ponto</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between"><div><Label>Modo Fullscreen Automático</Label><p className="text-sm text-muted-foreground">Iniciar em tela cheia ao acessar o quiosque</p></div><Switch checked={config.fullscreenAuto} onCheckedChange={(checked) => updateConfig('fullscreenAuto', checked)} /></div>
-              <div className="flex items-center justify-between"><div><Label>Som de Confirmação</Label><p className="text-sm text-muted-foreground">Emitir beep ao registrar ponto</p></div><Switch checked={config.somConfirmacao} onCheckedChange={(checked) => updateConfig('somConfirmacao', checked)} /></div>
-              <div className="flex items-center justify-between"><div><Label>Retorno Automático</Label><p className="text-sm text-muted-foreground">Voltar à tela inicial após registro</p></div><Switch checked={config.retornoAutomatico} onCheckedChange={(checked) => updateConfig('retornoAutomatico', checked)} /></div>
-              <div className="space-y-2"><Label>Tempo de Retorno (segundos)</Label><Input type="number" value={config.tempoRetorno} onChange={(e) => updateConfig('tempoRetorno', parseInt(e.target.value) || 5)} min={1} max={30} className="w-32" /></div>
-              <div className="space-y-2"><Label>PIN de Saída do Quiosque</Label><Input type="text" value={config.kioskPin} onChange={(e) => updateConfig('kioskPin', e.target.value)} maxLength={6} className="w-32 font-mono tracking-widest" /><p className="text-sm text-muted-foreground">PIN necessário para sair do modo quiosque no tablet</p></div>
-              <Separator />
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Biometria Facial Ativa</Label>
-                  <p className="text-sm text-muted-foreground">Quando desativada, o quiosque funciona apenas por matrícula. A foto do colaborador aparece após o registro para confirmação visual.</p>
-                </div>
-                <Switch checked={config.biometriaAtiva} onCheckedChange={(checked) => updateConfig('biometriaAtiva', checked)} />
-              </div>
-              {!config.biometriaAtiva && (
-                <div className="rounded-lg bg-warning/10 border border-warning/30 p-3 text-sm text-warning">
-                  ⚠️ Biometria facial desativada — o quiosque operará apenas por código de matrícula.
-                </div>
-              )}
-            </CardContent>
-          </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <Label>Estabelecimento</Label>
+            <Select
+              value={activeCompanyId}
+              onValueChange={selectCompany}
+              disabled={loadingCompanies || companies.length === 0}
+            >
+              <SelectTrigger className="mt-2 max-w-md">
+                <SelectValue placeholder="Selecione o estabelecimento" />
+              </SelectTrigger>
+              <SelectContent>
+                {companies.map((company) => (
+                  <SelectItem key={company.id} value={company.id}>
+                    {company.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
 
-          <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><Camera className="w-5 h-5" />Biometria Facial</CardTitle></CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between"><div><Label>Exigir Foto na Marcação</Label><p className="text-sm text-muted-foreground">Capturar foto do funcionário ao registrar</p></div><Switch checked={config.exigirFoto} onCheckedChange={(checked) => updateConfig('exigirFoto', checked)} /></div>
-              <div className="flex items-center justify-between"><div><Label>Validação Biométrica</Label><p className="text-sm text-muted-foreground">Comparar com foto cadastrada (requer IA)</p></div><Switch checked={config.validacaoBiometrica} onCheckedChange={(checked) => updateConfig('validacaoBiometrica', checked)} /></div>
-              
-              <Separator />
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label>Sensibilidade da Validação</Label>
-                  <span className="text-sm font-mono font-semibold text-primary">{Math.round(config.facialThreshold * 100)}%</span>
-                </div>
-                <Slider
-                  value={[config.facialThreshold * 100]}
-                  onValueChange={(val) => updateConfig('facialThreshold', val[0] / 100)}
-                  min={50}
-                  max={90}
-                  step={1}
-                />
-                <p className="text-xs text-muted-foreground">
-                  {config.facialThreshold >= 0.8
-                    ? '⚠️ Muito rigoroso — pode rejeitar funcionários legítimos com variação de iluminação.'
-                    : config.facialThreshold >= 0.7
-                    ? '🔒 Seguro — boa proteção contra fraudes, com margem razoável.'
-                    : config.facialThreshold >= 0.6
-                    ? '✅ Equilibrado — aceita variações normais de posição e iluminação.'
-                    : '⚡ Permissivo — aceita facilmente, menor segurança.'}
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label>Margem Mínima de Diferenciação</Label>
-                  <span className="text-sm font-mono font-semibold text-primary">{Math.round(config.facialMinMargin * 100)}%</span>
-                </div>
-                <Slider
-                  value={[config.facialMinMargin * 100]}
-                  onValueChange={(val) => updateConfig('facialMinMargin', val[0] / 100)}
-                  min={0}
-                  max={10}
-                  step={0.5}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Diferença mínima entre o 1º e 2º melhor resultado. Valores maiores evitam identificações ambíguas entre funcionários parecidos.
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Filter className="w-5 h-5" />Filtros por Dispositivo</CardTitle>
-              <CardDescription>Reduz o número de comparações faciais filtrando funcionários por local, departamento e sexo</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label>Ativar Filtros Inteligentes</Label>
-                  <p className="text-sm text-muted-foreground">Filtra funcionários antes da comparação facial para acelerar a identificação</p>
-                </div>
-                <Switch checked={config.deviceFilters.enabled} onCheckedChange={(checked) => updateDeviceFilter('enabled', checked)} />
-              </div>
-
-              {config.deviceFilters.enabled && (
-                <>
-                  <Separator />
-
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <Label>Filtrar por Departamento</Label>
-                        <p className="text-sm text-muted-foreground">Só comparar com funcionários dos departamentos selecionados</p>
-                      </div>
-                      <Switch checked={config.deviceFilters.filtrarDepartamento} onCheckedChange={(checked) => updateDeviceFilter('filtrarDepartamento', checked)} />
-                    </div>
-
-                    {config.deviceFilters.filtrarDepartamento && (
-                      <div className="ml-4 space-y-2 border-l-2 border-muted pl-4">
-                        <Label className="text-sm">Departamentos vinculados a este dispositivo:</Label>
-                        {departments.length === 0 ? (
-                          <p className="text-sm text-muted-foreground italic">Nenhum departamento cadastrado</p>
-                        ) : (
-                          <div className="grid grid-cols-2 gap-2">
-                            {departments.map(dept => (
-                              <label key={dept.id} className="flex items-center gap-2 text-sm cursor-pointer">
-                                <Checkbox
-                                  checked={config.deviceFilters.departamentos.includes(dept.descricao)}
-                                  onCheckedChange={() => toggleDepartment(dept.descricao)}
-                                />
-                                {dept.descricao}
-                              </label>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <Label>Filtrar por Sexo</Label>
-                        <p className="text-sm text-muted-foreground">Ex: vestiário masculino só compara com homens</p>
-                      </div>
-                      <Switch checked={config.deviceFilters.filtrarSexo} onCheckedChange={(checked) => updateDeviceFilter('filtrarSexo', checked)} />
-                    </div>
-
-                    {config.deviceFilters.filtrarSexo && (
-                      <div className="ml-4 border-l-2 border-muted pl-4">
-                        <Label className="text-sm mb-1 block">Sexo esperado neste terminal:</Label>
-                        <Select value={config.deviceFilters.sexo || ''} onValueChange={(val) => updateDeviceFilter('sexo', val || null)}>
-                          <SelectTrigger className="w-48">
-                            <SelectValue placeholder="Selecione..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="Masculino">Masculino</SelectItem>
-                            <SelectItem value="Feminino">Feminino</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <KeyRound className="h-5 w-5" /> Dispositivos autorizados
+            </CardTitle>
+            <CardDescription>
+              Cada terminal recebe uma credencial própria, revogável e vinculada à organização
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="flex flex-wrap gap-2">
+              <Input
+                className="max-w-sm"
+                placeholder="Ex.: Recepção da matriz"
+                value={deviceName}
+                onChange={(event) => setDeviceName(event.target.value)}
+              />
+              <Button disabled={deviceBusy} onClick={provisionDevice}>
+                <KeyRound className="mr-2 h-4 w-4" />
+                {deviceBusy ? 'Autorizando…' : 'Autorizar este navegador'}
+              </Button>
+            </div>
+            {getKioskDeviceCredentials() && (
+              <p className="text-sm text-emerald-700">
+                Este navegador possui uma credencial de dispositivo ativa nesta sessão.
+              </p>
+            )}
+            <div className="space-y-2">
+              {devices
+                .filter((device) => !activeCompanyId || device.company_id === activeCompanyId)
+                .map((device) => (
+                  <div
+                    key={device.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                  >
                     <div>
-                      <Label>Priorizar Histórico do Dispositivo</Label>
-                      <p className="text-sm text-muted-foreground">Funcionários que já usaram este terminal são comparados primeiro</p>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">{device.name}</span>
+                        <Badge variant={device.status === 'active' ? 'secondary' : 'outline'}>
+                          {device.status}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        ID {device.public_id} • Último contato:{' '}
+                        {device.last_seen_at
+                          ? new Date(device.last_seen_at).toLocaleString('pt-BR')
+                          : 'nunca'}
+                      </p>
                     </div>
-                    <Switch checked={config.deviceFilters.usarHistorico} onCheckedChange={(checked) => updateDeviceFilter('usarHistorico', checked)} />
+                    {device.status === 'active' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void revokeDevice(device.id)}
+                      >
+                        <ShieldOff className="mr-2 h-4 w-4" />Revogar
+                      </Button>
+                    )}
                   </div>
+                ))}
+            </div>
+          </CardContent>
+        </Card>
 
-                  {(config.deviceFilters.filtrarDepartamento && config.deviceFilters.departamentos.length > 0) || config.deviceFilters.filtrarSexo ? (
-                    <div className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-                      <p className="font-medium text-foreground mb-1">⚡ Filtros ativos:</p>
-                      {config.deviceFilters.filtrarDepartamento && config.deviceFilters.departamentos.length > 0 && (
-                        <p>• Departamentos: {config.deviceFilters.departamentos.join(', ')}</p>
-                      )}
-                      {config.deviceFilters.filtrarSexo && config.deviceFilters.sexo && (
-                        <p>• Sexo: {config.deviceFilters.sexo}</p>
-                      )}
-                      {config.deviceFilters.usarHistorico && <p>• Histórico do dispositivo ativo</p>}
-                      <p className="mt-1 italic">Se nenhum match for encontrado com filtros, o sistema tentará novamente sem filtros (fallback seguro).</p>
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </CardContent>
-          </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <MonitorSmartphone className="h-5 w-5" /> Experiência do quiosque
+            </CardTitle>
+            <CardDescription>Preferências visuais do terminal</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <ToggleRow
+              label="Tela cheia automática"
+              description="Solicitar modo de tela cheia ao abrir o quiosque"
+              checked={config.fullscreenAuto}
+              onChange={(value) => update('fullscreenAuto', value)}
+            />
+            <ToggleRow
+              label="Som de confirmação"
+              description="Emitir confirmação sonora após a marcação"
+              checked={config.somConfirmacao}
+              onChange={(value) => update('somConfirmacao', value)}
+            />
+            <ToggleRow
+              label="Retorno automático"
+              description="Voltar à identificação após exibir o comprovante"
+              checked={config.retornoAutomatico}
+              onChange={(value) => update('retornoAutomatico', value)}
+            />
+            <div className="space-y-2">
+              <Label>Tempo de retorno (segundos)</Label>
+              <Input
+                className="w-32"
+                type="number"
+                min={1}
+                max={30}
+                value={config.tempoRetorno}
+                onChange={(event) => update(
+                  'tempoRetorno',
+                  Math.min(30, Math.max(1, Number(event.target.value) || 5)),
+                )}
+              />
+            </div>
+          </CardContent>
+        </Card>
 
-          <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><MapPin className="w-5 h-5" />Geolocalização</CardTitle></CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between"><div><Label>Exigir Localização</Label><p className="text-sm text-muted-foreground">Capturar coordenadas GPS ao registrar</p></div><Switch checked={config.exigirLocalizacao} onCheckedChange={(checked) => updateConfig('exigirLocalizacao', checked)} /></div>
-              <div className="flex items-center justify-between"><div><Label>Validar Perímetro</Label><p className="text-sm text-muted-foreground">Bloquear marcações fora do raio permitido</p></div><Switch checked={config.validarPerimetro} onCheckedChange={(checked) => updateConfig('validarPerimetro', checked)} /></div>
-              <div className="space-y-2"><Label>Raio Permitido (metros)</Label><Input type="number" value={config.raioPermitido} onChange={(e) => updateConfig('raioPermitido', parseInt(e.target.value) || 100)} min={10} max={5000} className="w-32" /></div>
-            </CardContent>
-          </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Camera className="h-5 w-5" /> Validação facial
+            </CardTitle>
+            <CardDescription>
+              Prova de vida e comparação facial 1:1 processadas no servidor
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <ToggleRow
+              label="Biometria obrigatória"
+              description="Exigir token biométrico válido e não reutilizado em cada marcação"
+              checked={config.biometriaObrigatoria}
+              onChange={(value) => update('biometriaObrigatoria', value)}
+            />
+            <ConfidenceSlider
+              label="Confiança mínima de vivacidade"
+              value={config.livenessMinConfidence}
+              onChange={(value) => update('livenessMinConfidence', value)}
+            />
+            <ConfidenceSlider
+              label="Similaridade facial mínima"
+              value={config.faceMatchThreshold}
+              onChange={(value) => update('faceMatchThreshold', value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Os limites devem ser homologados com testes de FAR, FRR, iluminação,
+              diversidade e tentativas de fraude antes da operação em produção.
+            </p>
+          </CardContent>
+        </Card>
 
-          <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><Clock className="w-5 h-5" />Horários</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2"><Label>Início do Funcionamento</Label><Input type="time" value={config.horarioInicio} onChange={(e) => updateConfig('horarioInicio', e.target.value)} /></div>
-                <div className="space-y-2"><Label>Fim do Funcionamento</Label><Input type="time" value={config.horarioFim} onChange={(e) => updateConfig('horarioFim', e.target.value)} /></div>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <MapPin className="h-5 w-5" /> Localização autorizada
+            </CardTitle>
+            <CardDescription>
+              A decisão é recalculada no backend; a aprovação do navegador não é aceita
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <ToggleRow
+              label="Exigir localização"
+              description="Recusar marcações sem coordenadas"
+              checked={config.exigirLocalizacao}
+              onChange={(value) => update('exigirLocalizacao', value)}
+            />
+            <ToggleRow
+              label="Validar perímetro"
+              description="Recusar marcações fora do raio configurado"
+              checked={config.validarPerimetro}
+              onChange={(value) => update('validarPerimetro', value)}
+            />
+            {config.validarPerimetro && (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <NumberField
+                  label="Latitude"
+                  value={config.geofenceLatitude}
+                  step="0.000001"
+                  onChange={(value) => update('geofenceLatitude', value)}
+                />
+                <NumberField
+                  label="Longitude"
+                  value={config.geofenceLongitude}
+                  step="0.000001"
+                  onChange={(value) => update('geofenceLongitude', value)}
+                />
+                <NumberField
+                  label="Raio (metros)"
+                  value={config.raioPermitido}
+                  min={10}
+                  max={5000}
+                  onChange={(value) => update('raioPermitido', value || 100)}
+                />
               </div>
-              <p className="text-sm text-muted-foreground">O quiosque só aceitará marcações dentro deste horário.</p>
-            </CardContent>
-          </Card>
-        </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="h-5 w-5" /> Janela operacional
+            </CardTitle>
+            <CardDescription>
+              Horário interpretado no fuso da organização
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label>Início</Label>
+              <Input
+                type="time"
+                value={config.horarioInicio}
+                onChange={(event) => update('horarioInicio', event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Fim</Label>
+              <Input
+                type="time"
+                value={config.horarioFim}
+                onChange={(event) => update('horarioFim', event.target.value)}
+              />
+            </div>
+            <NumberField
+              label="Sincronização offline (horas)"
+              value={config.maxOfflineAgeHours}
+              min={1}
+              max={168}
+              onChange={(value) => update('maxOfflineAgeHours', value || 72)}
+            />
+          </CardContent>
+        </Card>
       </div>
     </AppLayout>
+  );
+}
+
+function ToggleRow({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div>
+        <Label>{label}</Label>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </div>
+  );
+}
+
+function ConfidenceSlider({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <Label>{label}</Label>
+        <span className="font-mono text-sm font-semibold text-primary">{value}%</span>
+      </div>
+      <Slider
+        value={[value]}
+        onValueChange={([next]) => onChange(next)}
+        min={70}
+        max={99}
+        step={1}
+      />
+    </div>
+  );
+}
+
+function NumberField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  step,
+}: {
+  label: string;
+  value: number | null;
+  onChange: (value: number | null) => void;
+  min?: number;
+  max?: number;
+  step?: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label>{label}</Label>
+      <Input
+        type="number"
+        value={value ?? ''}
+        min={min}
+        max={max}
+        step={step}
+        onChange={(event) => onChange(
+          event.target.value === '' ? null : Number(event.target.value),
+        )}
+      />
+    </div>
   );
 }

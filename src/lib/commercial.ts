@@ -1,5 +1,5 @@
 export type CommercialPlan = 'trial' | 'pro' | 'enterprise';
-export type CommercialFeature = 'biometria' | 'gemini' | 'kiosk' | 'portal' | 'exportacao';
+export type CommercialFeature = 'biometria' | 'kiosk' | 'portal' | 'exportacao';
 
 export interface CommercialPlanState {
   plan: CommercialPlan;
@@ -23,7 +23,7 @@ export function getCommercialPlanState(input: CommercialContextInput = {}): Comm
   const featureMap: Record<CommercialPlan, CommercialFeature[]> = {
     trial: [],
     pro: ['portal', 'exportacao'],
-    enterprise: ['biometria', 'gemini', 'kiosk', 'portal', 'exportacao'],
+    enterprise: ['biometria', 'kiosk', 'portal', 'exportacao'],
   };
 
   const forcedPlan = typeof repConfig.plan === 'string' ? (repConfig.plan as CommercialPlan) : null;
@@ -48,7 +48,6 @@ export function isFeatureEnabled(state: CommercialPlanState, feature: Commercial
 export function getFeatureAccessMessage(feature: CommercialFeature): string {
   const descriptions: Record<CommercialFeature, string> = {
     biometria: 'Este recurso exige o plano Enterprise.',
-    gemini: 'Este recurso exige o plano Enterprise. Para desbloquear, faça upgrade para Pro ou Enterprise.',
     kiosk: 'Este recurso exige o plano Enterprise.',
     portal: 'Este recurso exige o plano Pro ou Enterprise.',
     exportacao: 'Este recurso exige o plano Pro ou Enterprise.',

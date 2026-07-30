@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -36,8 +36,7 @@ export default function ResumoEscritorio() {
   const { toast } = useToast();
   const { config: systemConfig } = useSystemConfig();
 
-  useEffect(() => {
-    const load = async () => {
+  const load = useCallback(async () => {
       setLoading(true);
       try {
         const [allEmployees, allCompanies] = await Promise.all([getEmployees(), getCompanies()]);
@@ -133,9 +132,11 @@ export default function ResumoEscritorio() {
       } finally {
         setLoading(false);
       }
-    };
-    load();
-  }, [selectedMonth, selectedYear]);
+  }, [selectedMonth, selectedYear, toast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const handleExport = () => {
     const rows: string[] = [];

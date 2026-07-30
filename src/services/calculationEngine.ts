@@ -23,10 +23,11 @@ export const toHHMM = (mins: number): string => {
  * Calcula diferença entre dois horários em minutos
  */
 export const calcDiff = (start: string, end: string): number => {
+  if (!start || !end) return 0;
   const startMins = toMins(start);
   const endMins = toMins(end);
-  if (startMins === 0 || endMins === 0) return 0;
-  return Math.max(0, endMins - startMins);
+  const difference = endMins - startMins;
+  return difference >= 0 ? difference : difference + (24 * 60);
 };
 
 /**
@@ -55,7 +56,7 @@ export const calculateRow = (row: PointRow, cargaDiaria: number, tipoExtra: 'UTI
   // Quando almocoLivre está ativo, valida apenas o intervalo mínimo
   const alertaIntervalo = almocoLivre && intervaloAlmoco > 0 && intervaloAlmoco < intervaloMinimo;
   
-  const totalTrabalhado = t1 + t2 + t3;
+  const totalTrabalhado = row.workedMinutesOverride ?? (t1 + t2 + t3);
   const cargaMins = row.folga ? 0 : cargaDiaria;
   
   let normais = 0;
@@ -77,25 +78,20 @@ export const calculateRow = (row: PointRow, cargaDiaria: number, tipoExtra: 'UTI
   let ex50 = '', ex70 = '', ex100 = '';
   
   if (extras > 0) {
-    let percent = '50';
-
-    // Usa tipoExtra para determinar percentual
-    switch (tipoExtra) {
-      case 'FERIADO':
-        percent = extraConfig['Feriados']?.[0]?.coluna || '100';
-        break;
-      case 'DOMINGO':
-        percent = extraConfig['Domingos']?.[0]?.coluna || '100';
-        break;
-      case 'SABADO':
-        percent = extraConfig['Sábados']?.[0]?.coluna || '70';
-        break;
-      case 'FOLGA':
-        percent = extraConfig['Folgas']?.[0]?.coluna || '100';
-        break;
-      default:
-        percent = extraConfig['Dias Úteis']?.[0]?.coluna || '50';
-    }
+    const percent = (() => {
+      switch (tipoExtra) {
+        case 'FERIADO':
+          return extraConfig['Feriados']?.[0]?.coluna || '100';
+        case 'DOMINGO':
+          return extraConfig['Domingos']?.[0]?.coluna || '100';
+        case 'SABADO':
+          return extraConfig['Sábados']?.[0]?.coluna || '70';
+        case 'FOLGA':
+          return extraConfig['Folgas']?.[0]?.coluna || '100';
+        default:
+          return extraConfig['Dias Úteis']?.[0]?.coluna || '50';
+      }
+    })();
 
     if (percent === '100') ex100 = toHHMM(extras);
     else if (percent === '70') ex70 = toHHMM(extras);
@@ -366,7 +362,7 @@ export const calculateMonthSummary = (
 };
 
 /**
- * Gera hash SHA-256 simulado para integridade da batida
+ * Gera hash SHA-256 para verificação de integridade da batida
  */
 export const generatePunchHash = async (data: string): Promise<string> => {
   const encoder = new TextEncoder();

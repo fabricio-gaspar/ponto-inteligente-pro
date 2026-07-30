@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -59,11 +59,7 @@ export default function Feriados() {
   });
   const { toast } = useToast();
 
-  useEffect(() => {
-    loadHolidays();
-  }, []);
-
-  const loadHolidays = async () => {
+  const loadHolidays = useCallback(async () => {
     setLoading(true);
     try {
       const data = await getHolidays();
@@ -77,7 +73,11 @@ export default function Feriados() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    void loadHolidays();
+  }, [loadHolidays]);
 
   const resetForm = () => {
     setFormData({ data: '', descricao: '', tipo: 'NACIONAL' });

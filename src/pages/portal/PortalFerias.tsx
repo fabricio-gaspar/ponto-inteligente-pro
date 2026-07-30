@@ -6,18 +6,24 @@ export default function PortalFerias() {
   const { employee, portalFetch } = usePortal();
   const [loading, setLoading] = useState(true);
   const [dataAdmissao, setDataAdmissao] = useState<string | null>(null);
-  const [feriasGozadas, setFeriasGozadas] = useState<any[]>([]);
+  const [feriasGozadas, setFeriasGozadas] = useState<Array<{
+    starts_on: string;
+    ends_on: string;
+  }>>([]);
 
   useEffect(() => {
     if (!employee) return;
-    portalFetch('ferias', { employee_id: employee.id })
+    portalFetch<{
+      data_admissao: string | null;
+      ferias_gozadas: Array<{ starts_on: string; ends_on: string }>;
+    }>('ferias', { employee_id: employee.id })
       .then((data) => {
         setDataAdmissao(data.data_admissao);
         setFeriasGozadas(data.ferias_gozadas || []);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [employee]);
+  }, [employee, portalFetch]);
 
   if (loading) {
     return (
@@ -46,13 +52,13 @@ export default function PortalFerias() {
       // Count vacation days taken in this period
       const diasGozados = feriasGozadas
         .filter((f) => {
-          const fStart = new Date(f.data_inicio + 'T00:00:00');
+          const fStart = new Date(f.starts_on + 'T00:00:00');
           return fStart >= start && fStart <= end;
         })
-        .reduce((sum: number, f: any) => {
-          if (!f.data_fim) return sum + 1;
-          const s = new Date(f.data_inicio + 'T00:00:00');
-          const e = new Date(f.data_fim + 'T00:00:00');
+        .reduce((sum, vacation) => {
+          if (!vacation.ends_on) return sum + 1;
+          const s = new Date(vacation.starts_on + 'T00:00:00');
+          const e = new Date(vacation.ends_on + 'T00:00:00');
           return sum + Math.ceil((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24)) + 1;
         }, 0);
 

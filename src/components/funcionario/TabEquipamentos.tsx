@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { useOrganization } from '@/contexts/OrganizationContext';
+import { Input } from '@/components/ui/input';
 
 interface TabEquipamentosProps {
   employeeId?: string;
@@ -46,7 +48,9 @@ interface DiagnosticInfo {
 
 interface PortalInfo {
   portal_nivel: string;
-  portal_senha: string | null;
+  passwordConfigured: boolean;
+  activeSessions: number;
+  passwordUpdatedAt: string | null;
 }
 
 const nivelLabels: Record<string, string> = {
@@ -64,6 +68,7 @@ function getDeviceIcon(deviceId: string) {
 
 export function TabEquipamentos({ employeeId }: TabEquipamentosProps) {
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
   const [loading, setLoading] = useState(true);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [diagnostic, setDiagnostic] = useState<DiagnosticInfo>({
@@ -74,12 +79,15 @@ export function TabEquipamentos({ employeeId }: TabEquipamentosProps) {
   });
   const [portalInfo, setPortalInfo] = useState<PortalInfo>({
     portal_nivel: 'leitura',
-    portal_senha: null,
+    passwordConfigured: false,
+    activeSessions: 0,
+    passwordUpdatedAt: null,
   });
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [newPortalPassword, setNewPortalPassword] = useState('');
 
   const loadData = useCallback(async () => {
-    if (!employeeId) return;
+    if (!employeeId || !activeOrganizationId) return;
     setLoading(true);
 
     try {
@@ -87,6 +95,7 @@ export function TabEquipamentos({ employeeId }: TabEquipamentosProps) {
       const { data: punchesRaw } = await supabase
         .from('punches')
         .select('device_id, timestamp, lat, lng')
+        .eq('organization_id', activeOrganizationId)
         .eq('employee_id', employeeId)
         .not('device_id', 'is', null)
         .order('timestamp', { ascending: false })
@@ -119,6 +128,7 @@ export function TabEquipamentos({ employeeId }: TabEquipamentosProps) {
       const { data: allPunches } = await supabase
         .from('punches')
         .select('synced, timestamp, type')
+        .eq('organization_id', activeOrganizationId)
         .eq('employee_id', employeeId)
         .gte('timestamp', startOfMonth)
         .order('timestamp', { ascending: false });
@@ -134,16 +144,26 @@ export function TabEquipamentos({ employeeId }: TabEquipamentosProps) {
       }
 
       // 3. Portal info
-      const { data: emp } = await supabase
-        .from('employees')
-        .select('portal_nivel, portal_senha')
-        .eq('id', employeeId)
-        .maybeSingle();
-
-      if (emp) {
+      const { data: portalStatus, error: portalError } =
+        await supabase.functions.invoke<{
+          portalLevel: string;
+          passwordConfigured: boolean;
+          activeSessions: number;
+          passwordUpdatedAt: string | null;
+        }>('access-admin', {
+          body: {
+            action: 'portal-status',
+            organizationId: activeOrganizationId,
+            employeeId,
+          },
+        });
+      if (portalError) throw portalError;
+      if (portalStatus) {
         setPortalInfo({
-          portal_nivel: emp.portal_nivel,
-          portal_senha: emp.portal_senha,
+          portal_nivel: portalStatus.portalLevel,
+          passwordConfigured: portalStatus.passwordConfigured,
+          activeSessions: portalStatus.activeSessions,
+          passwordUpdatedAt: portalStatus.passwordUpdatedAt,
         });
       }
     } catch (err) {
@@ -151,44 +171,70 @@ export function TabEquipamentos({ employeeId }: TabEquipamentosProps) {
     } finally {
       setLoading(false);
     }
-  }, [employeeId]);
+  }, [activeOrganizationId, employeeId]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  const handleResetSenha = async () => {
-    if (!employeeId) return;
+  const handleSetPassword = async () => {
+    if (!employeeId || !activeOrganizationId) return;
+    if (newPortalPassword.length < 10) {
+      toast({
+        title: 'Senha muito curta',
+        description: 'Use ao menos 10 caracteres.',
+        variant: 'destructive',
+      });
+      return;
+    }
     setActionLoading('reset');
     try {
-      const { error } = await supabase
-        .from('employees')
-        .update({ portal_senha: null } as any)
-        .eq('id', employeeId);
+      const { error } = await supabase.functions.invoke('access-admin', {
+        body: {
+          action: 'portal-set-password',
+          organizationId: activeOrganizationId,
+          employeeId,
+          password: newPortalPassword,
+        },
+      });
       if (error) throw error;
-      setPortalInfo((prev) => ({ ...prev, portal_senha: null }));
-      toast({ title: 'Senha resetada', description: 'A senha do portal foi resetada para o número identificador padrão.' });
-    } catch (err: any) {
-      toast({ title: 'Erro', description: err.message, variant: 'destructive' });
+      setNewPortalPassword('');
+      toast({
+        title: 'Senha inicial definida',
+        description: 'As sessões anteriores foram revogadas; o funcionário deverá trocar a senha no portal.',
+      });
+      await loadData();
+    } catch (cause) {
+      toast({
+        title: 'Erro',
+        description: cause instanceof Error ? cause.message : 'Falha ao definir senha.',
+        variant: 'destructive',
+      });
     } finally {
       setActionLoading(null);
     }
   };
 
   const handleForceDisconnect = async () => {
-    if (!employeeId) return;
+    if (!employeeId || !activeOrganizationId) return;
     setActionLoading('disconnect');
     try {
-      const randomHash = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
-      const { error } = await supabase
-        .from('employees')
-        .update({ portal_senha: randomHash } as any)
-        .eq('id', employeeId);
+      const { error } = await supabase.functions.invoke('access-admin', {
+        body: {
+          action: 'portal-disconnect',
+          organizationId: activeOrganizationId,
+          employeeId,
+        },
+      });
       if (error) throw error;
-      setPortalInfo((prev) => ({ ...prev, portal_senha: randomHash }));
-      toast({ title: 'Sessão invalidada', description: 'A sessão do portal foi forçadamente encerrada. O funcionário precisará de uma nova senha.' });
-    } catch (err: any) {
-      toast({ title: 'Erro', description: err.message, variant: 'destructive' });
+      toast({ title: 'Sessões encerradas', description: 'O funcionário precisará autenticar-se novamente.' });
+      await loadData();
+    } catch (cause) {
+      toast({
+        title: 'Erro',
+        description: cause instanceof Error ? cause.message : 'Falha ao encerrar sessões.',
+        variant: 'destructive',
+      });
     } finally {
       setActionLoading(null);
     }
@@ -296,20 +342,31 @@ export function TabEquipamentos({ employeeId }: TabEquipamentosProps) {
             </div>
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">Senha Customizada:</span>
-              <Badge variant={portalInfo.portal_senha ? 'default' : 'outline'}>
-                {portalInfo.portal_senha ? 'Sim' : 'Padrão (Nº Identificador)'}
+              <Badge variant={portalInfo.passwordConfigured ? 'default' : 'outline'}>
+                {portalInfo.passwordConfigured ? 'Configurada' : 'Não configurada'}
               </Badge>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">Sessões ativas:</span>
+              <Badge variant="outline">{portalInfo.activeSessions}</Badge>
             </div>
           </div>
 
           <Separator />
 
           <div className="flex items-center gap-3 flex-wrap">
+            <Input
+              type="password"
+              value={newPortalPassword}
+              onChange={(event) => setNewPortalPassword(event.target.value)}
+              placeholder="Senha inicial (mín. 10 caracteres)"
+              className="max-w-xs"
+            />
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleResetSenha}
+              onClick={handleSetPassword}
               disabled={actionLoading !== null}
             >
               {actionLoading === 'reset' ? (
@@ -317,7 +374,7 @@ export function TabEquipamentos({ employeeId }: TabEquipamentosProps) {
               ) : (
                 <KeyRound className="h-4 w-4 mr-1" />
               )}
-              Resetar Senha
+              Definir senha inicial
             </Button>
             <Button
               type="button"

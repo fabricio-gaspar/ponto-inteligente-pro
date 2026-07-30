@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,7 @@ import { TabArquivos } from '@/components/funcionario/TabArquivos';
 import { TabEquipamentos } from '@/components/funcionario/TabEquipamentos';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { useOrganization } from '@/contexts/OrganizationContext';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
@@ -56,6 +57,7 @@ export default function FuncionarioForm() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useAuth();
+  const { activeOrganizationId } = useOrganization();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEditing = Boolean(id);
   const [loading, setLoading] = useState(false);
@@ -122,30 +124,26 @@ export default function FuncionarioForm() {
     usa_oculos: false,
   });
 
-  useEffect(() => {
-    loadRelatedData();
-    if (id) {
-      loadEmployee(id);
-    }
-  }, [id]);
-
-  const loadRelatedData = async () => {
+  const loadRelatedData = useCallback(async () => {
+    if (!activeOrganizationId) return;
     const [companiesRes, schedulesRes, deptsRes, funcoesRes] = await Promise.all([
-      supabase.from('companies').select('id, nome').order('nome'),
-      supabase.from('schedules').select('id, descricao').eq('desativado', false).order('descricao'),
-      supabase.from('departments').select('descricao').order('descricao'),
-      supabase.from('funcoes').select('descricao').order('descricao'),
+      supabase.from('companies').select('id, nome').eq('organization_id', activeOrganizationId!).order('nome'),
+      supabase.from('schedules').select('id, descricao').eq('organization_id', activeOrganizationId!).eq('desativado', false).order('descricao'),
+      supabase.from('departments').select('descricao').eq('organization_id', activeOrganizationId!).order('descricao'),
+      supabase.from('funcoes').select('descricao').eq('organization_id', activeOrganizationId!).order('descricao'),
     ]);
     setCompanies(companiesRes.data || []);
     setSchedules(schedulesRes.data || []);
     setDepartamentos((deptsRes.data || []).map(d => d.descricao));
     setFuncoes((funcoesRes.data || []).map(f => f.descricao));
-  };
+  }, [activeOrganizationId]);
 
-  const loadEmployee = async (employeeId: string) => {
+  const loadEmployee = useCallback(async (employeeId: string) => {
+    if (!activeOrganizationId) return;
     const { data: employee, error } = await supabase
       .from('employees')
       .select('*')
+      .eq('organization_id', activeOrganizationId!)
       .eq('id', employeeId)
       .maybeSingle();
 
@@ -216,7 +214,14 @@ export default function FuncionarioForm() {
       const d = new Date(employee.data_demissao + 'T00:00:00');
       setDemissaoText(format(d, 'dd/MM/yyyy'));
     }
-  };
+  }, [activeOrganizationId]);
+
+  useEffect(() => {
+    void loadRelatedData();
+    if (id) {
+      void loadEmployee(id);
+    }
+  }, [id, loadEmployee, loadRelatedData]);
 
   const cropFacialRegion = (img: HTMLImageElement, maxSize = 480): string => {
     const canvas = document.createElement('canvas');
@@ -260,10 +265,11 @@ export default function FuncionarioForm() {
   };
 
   const generatePIS = () => {
-    // Gera um número PIS/PASEP aleatório válido
-    const base = Math.floor(Math.random() * 10000000000)
-      .toString()
-      .padStart(10, '0');
+    // Auxilia dados de homologação. Em produção, confirme o PIS/PASEP documental.
+    const randomBytes = crypto.getRandomValues(new Uint32Array(2));
+    const base = (
+      (BigInt(randomBytes[0]) << 32n) | BigInt(randomBytes[1])
+    ).toString().slice(0, 10).padStart(10, '0');
     const weights = [3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
     let sum = 0;
     for (let i = 0; i < 10; i++) {
@@ -299,6 +305,7 @@ export default function FuncionarioForm() {
     setLoading(true);
     try {
       const employeeData: Record<string, any> = {
+        organization_id: activeOrganizationId,
         nome: formData.nome,
         cpf: formData.cpf,
         numero_folha: formData.numero_folha,
@@ -352,6 +359,7 @@ export default function FuncionarioForm() {
         const { error } = await supabase
           .from('employees')
           .update(employeeData as any)
+          .eq('organization_id', activeOrganizationId!)
           .eq('id', id);
         if (error) throw error;
         toast({

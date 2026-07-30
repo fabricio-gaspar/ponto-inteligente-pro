@@ -8,14 +8,16 @@ import { Slider } from '@/components/ui/slider';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
-  Save, Loader2, RefreshCw, Info, ScanFace, Sparkles, Zap, WifiOff, AlertCircle
+  Save, Loader2, RefreshCw, Info, ScanFace, Zap, ShieldCheck, AlertCircle
 } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { Progress } from '@/components/ui/progress';
-import { cn } from '@/lib/utils';
 import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
+import { useOrganization } from '@/contexts/OrganizationContext';
+import { useOrganizationCompanies } from '@/hooks/useOrganizationCompanies';
+import type { Json } from '@/integrations/supabase/types';
 
 interface BiometriaState {
   // Manutenção de Biometrias
@@ -25,16 +27,6 @@ interface BiometriaState {
   provaVidaReconhecimento: boolean;
   provaVidaReconhecimentoConfianca: number;
   confiancaMinReconhecimento: number;
-
-  // Padrão para reconhecimento (sem IA)
-  filtroSexo: string; // 'M' | 'F' | 'nao_filtrar'
-  filtroFaixaEtaria: string; // 'nao_filtrar' | '18-30' | '30-50' | '50+'
-  filtroCabelo: string; // 'nao_filtrar' | 'preto' | 'castanho' | 'loiro' | 'grisalho' | 'ruivo'
-  filtroOculos: string; // 'nao_filtrar' | 'sim' | 'nao'
-
-  // Inteligência Artificial
-  geminiEnabled: boolean;
-  geminiThreshold: number; // 50–95%
 
   // Performance
   biometryCaptureResolution: number;
@@ -56,12 +48,6 @@ const defaultState: BiometriaState = {
   provaVidaReconhecimento: true,
   provaVidaReconhecimentoConfianca: 30,
   confiancaMinReconhecimento: 60,
-  filtroSexo: 'nao_filtrar',
-  filtroFaixaEtaria: 'nao_filtrar',
-  filtroCabelo: 'nao_filtrar',
-  filtroOculos: 'nao_filtrar',
-  geminiEnabled: true,
-  geminiThreshold: 70,
   biometryCaptureResolution: 480,
   biometryBlurDetection: true,
   biometryBlurThreshold: 200,
@@ -71,6 +57,17 @@ const defaultState: BiometriaState = {
   biometryFramingCheck: false,
   biometryMinQuality: 0.55,
 };
+
+function parseBiometricConfig(raw: Record<string, unknown>): Partial<BiometriaState> {
+  const parsed: Partial<BiometriaState> = {};
+  for (const key of Object.keys(defaultState) as Array<keyof BiometriaState>) {
+    const value = raw[key];
+    if (typeof value === typeof defaultState[key]) {
+      Object.assign(parsed, { [key]: value });
+    }
+  }
+  return parsed;
+}
 
 async function normalizarFotoCanvas(base64: string): Promise<string> {
   return new Promise((resolve) => {
@@ -124,42 +121,27 @@ export default function BiometriaConfig() {
   const [biometriaAtiva, setBiometriaAtiva] = useState(true);
   const [commercialState, setCommercialState] = useState(() => getCommercialPlanState());
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
+  const {
+    companies,
+    activeCompany,
+    activeCompanyId,
+    selectCompany,
+    loading: loadingCompanies,
+  } = useOrganizationCompanies();
 
   useEffect(() => {
     const load = async () => {
-      const { data } = await supabase.from('companies').select('rep_config').limit(1).maybeSingle();
-      if (data?.rep_config) {
-        const rc = data.rep_config as Record<string, unknown>;
-        setCommercialState(getCommercialPlanState({ plan: rc?.plan as string | null, repConfig: rc }));
+      if (activeCompany?.rep_config) {
+        const rc = activeCompany.rep_config;
+        setCommercialState(getCommercialPlanState({ repConfig: rc }));
         if (typeof rc.biometriaAtiva === 'boolean') setBiometriaAtiva(rc.biometriaAtiva);
-        setState(prev => ({
-          ...prev,
-          ...(rc.salvarFotoQuiosque !== undefined && { salvarFotoQuiosque: rc.salvarFotoQuiosque }),
-          ...(rc.provaVidaCadastro !== undefined && { provaVidaCadastro: rc.provaVidaCadastro }),
-          ...(rc.provaVidaCadastroConfianca !== undefined && { provaVidaCadastroConfianca: rc.provaVidaCadastroConfianca }),
-          ...(rc.provaVidaReconhecimento !== undefined && { provaVidaReconhecimento: rc.provaVidaReconhecimento }),
-          ...(rc.provaVidaReconhecimentoConfianca !== undefined && { provaVidaReconhecimentoConfianca: rc.provaVidaReconhecimentoConfianca }),
-          ...(rc.confiancaMinReconhecimento !== undefined && { confiancaMinReconhecimento: rc.confiancaMinReconhecimento }),
-          ...(rc.filtroSexo !== undefined && { filtroSexo: rc.filtroSexo }),
-          ...(rc.filtroFaixaEtaria !== undefined && { filtroFaixaEtaria: rc.filtroFaixaEtaria }),
-          ...(rc.filtroCabelo !== undefined && { filtroCabelo: rc.filtroCabelo }),
-          ...(rc.filtroOculos !== undefined && { filtroOculos: rc.filtroOculos }),
-          ...(rc.geminiEnabled !== undefined && { geminiEnabled: rc.geminiEnabled }),
-          ...(rc.geminiThreshold !== undefined && { geminiThreshold: rc.geminiThreshold }),
-          ...(rc.biometryCaptureResolution !== undefined && { biometryCaptureResolution: rc.biometryCaptureResolution }),
-          ...(rc.biometryBlurDetection !== undefined && { biometryBlurDetection: rc.biometryBlurDetection }),
-          ...(rc.biometryBlurThreshold !== undefined && { biometryBlurThreshold: rc.biometryBlurThreshold }),
-          ...(rc.biometryMinLighting !== undefined && { biometryMinLighting: rc.biometryMinLighting }),
-          ...(rc.biometryLightingMin !== undefined && { biometryLightingMin: rc.biometryLightingMin }),
-          ...(rc.biometryLightingMax !== undefined && { biometryLightingMax: rc.biometryLightingMax }),
-          ...(rc.biometryFramingCheck !== undefined && { biometryFramingCheck: rc.biometryFramingCheck }),
-          ...(rc.biometryMinQuality !== undefined && { biometryMinQuality: rc.biometryMinQuality }),
-        }));
+        setState((previous) => ({ ...previous, ...parseBiometricConfig(rc) }));
       }
       setLoading(false);
     };
-    load();
-  }, []);
+    void load();
+  }, [activeCompany]);
 
   const handleSave = async () => {
     if (!isFeatureEnabled(commercialState, 'biometria')) {
@@ -169,14 +151,17 @@ export default function BiometriaConfig() {
 
     setSaving(true);
     try {
-      const { data: company } = await supabase.from('companies').select('id, rep_config').limit(1).maybeSingle();
-      if (!company) {
-        toast({ title: 'Erro', description: 'Nenhuma empresa encontrada.', variant: 'destructive' });
+      if (!activeCompany || !activeOrganizationId) {
+        toast({ title: 'Erro', description: 'Selecione um estabelecimento.', variant: 'destructive' });
         return;
       }
-      const existingConfig = (company.rep_config as Record<string, unknown>) || {};
+      const existingConfig = activeCompany.rep_config || {};
       const merged = { ...existingConfig, ...state };
-      const { error } = await supabase.from('companies').update({ rep_config: merged as Record<string, unknown> }).eq('id', company.id);
+      const { error } = await supabase
+        .from('companies')
+        .update({ rep_config: merged as unknown as Json })
+        .eq('organization_id', activeOrganizationId)
+        .eq('id', activeCompany.id);
       if (error) throw error;
       toast({ title: 'Configurações salvas', description: 'Configurações de biometria facial salvas com sucesso.' });
     } catch (err: unknown) {
@@ -194,6 +179,7 @@ export default function BiometriaConfig() {
       const { data: employees, error } = await supabase
         .from('employees')
         .select('id, nome, foto_base64')
+        .eq('organization_id', activeOrganizationId!)
         .eq('facial_enabled', true)
         .eq('ativo', true)
         .not('foto_base64', 'is', null);
@@ -210,7 +196,11 @@ export default function BiometriaConfig() {
         setNormalizeProgress({ current: processados + 1, total });
         try {
           const normalizada = await normalizarFotoCanvas(emp.foto_base64!);
-          await supabase.from('employees').update({ foto_base64: normalizada } as Record<string, unknown>).eq('id', emp.id);
+          await supabase
+            .from('employees')
+            .update({ foto_base64: normalizada } as Record<string, unknown>)
+            .eq('organization_id', activeOrganizationId!)
+            .eq('id', emp.id);
           processados++;
         } catch (e) {
           erros++;
@@ -254,6 +244,28 @@ export default function BiometriaConfig() {
           </Button>
         </div>
 
+        <Card>
+          <CardContent className="pt-6">
+            <Label>Estabelecimento</Label>
+            <Select
+              value={activeCompanyId}
+              onValueChange={selectCompany}
+              disabled={loadingCompanies || companies.length === 0}
+            >
+              <SelectTrigger className="mt-2">
+                <SelectValue placeholder="Selecione o estabelecimento" />
+              </SelectTrigger>
+              <SelectContent>
+                {companies.map((company) => (
+                  <SelectItem key={company.id} value={company.id}>
+                    {company.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+
         {!isFeatureEnabled(commercialState, 'biometria') && (
           <div className="flex items-start gap-3 p-4 rounded-lg bg-destructive/10 border border-destructive/30">
             <AlertCircle className="w-5 h-5 text-destructive mt-0.5 shrink-0" />
@@ -270,7 +282,7 @@ export default function BiometriaConfig() {
             <AlertCircle className="w-5 h-5 text-warning mt-0.5 shrink-0" />
             <div>
               <p className="text-sm font-medium text-warning">Biometria facial desativada</p>
-              <p className="text-xs text-warning/80 mt-0.5">O quiosque está operando apenas por matrícula. Para ativar a biometria facial, vá em Configuração REP-P → Modo Quiosque.</p>
+              <p className="text-xs text-warning/80 mt-0.5">O quiosque está operando apenas por matrícula. Para ativar a biometria facial, abra Configuração de Jornada → Modo Quiosque.</p>
             </div>
           </div>
         )}
@@ -364,148 +376,20 @@ export default function BiometriaConfig() {
           </CardContent>
         </Card>
 
-        {/* ── PADRÃO PARA RECONHECIMENTO FACIAL (SEM IA) ───────── */}
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
-              <WifiOff className="w-4 h-4 text-primary" />
-              Padrão para o Reconhecimento Facial
+              <ShieldCheck className="w-4 h-4 text-primary" />
+              Validação profissional no servidor
             </CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Filtros físicos usados para pré-selecionar candidatos antes da comparação local (sem IA). 
-              Reduz o pool de comparação e aumenta a precisão offline.
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              A marcação biométrica usa sessão AWS Face Liveness criada pelo
+              backend, compara somente o funcionário identificado pela matrícula
+              e entrega ao registro de ponto um token temporário validado pelo
+              servidor. Filtros por sexo, idade, cabelo ou óculos não são usados.
             </p>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label className="text-sm">Sexo</Label>
-                <Select value={state.filtroSexo} onValueChange={v => set('filtroSexo', v)}>
-                  <SelectTrigger className="h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="nao_filtrar">Não filtrar</SelectItem>
-                    <SelectItem value="M">Masculino</SelectItem>
-                    <SelectItem value="F">Feminino</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-sm">Faixa etária estimada</Label>
-                <Select value={state.filtroFaixaEtaria} onValueChange={v => set('filtroFaixaEtaria', v)}>
-                  <SelectTrigger className="h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="nao_filtrar">Não filtrar</SelectItem>
-                    <SelectItem value="18-30">18 – 30 anos</SelectItem>
-                    <SelectItem value="30-50">30 – 50 anos</SelectItem>
-                    <SelectItem value="50+">50+ anos</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-sm">Cor de cabelo predominante</Label>
-                <Select value={state.filtroCabelo} onValueChange={v => set('filtroCabelo', v)}>
-                  <SelectTrigger className="h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="nao_filtrar">Não filtrar</SelectItem>
-                    <SelectItem value="preto">Preto</SelectItem>
-                    <SelectItem value="castanho">Castanho</SelectItem>
-                    <SelectItem value="loiro">Loiro</SelectItem>
-                    <SelectItem value="grisalho">Grisalho / Branco</SelectItem>
-                    <SelectItem value="ruivo">Ruivo</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-sm">Usa óculos</Label>
-                <Select value={state.filtroOculos} onValueChange={v => set('filtroOculos', v)}>
-                  <SelectTrigger className="h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="nao_filtrar">Não filtrar</SelectItem>
-                    <SelectItem value="sim">Sim</SelectItem>
-                    <SelectItem value="nao">Não</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-2 p-3 bg-muted/50 rounded-lg">
-              <Info className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-              <p className="text-xs text-muted-foreground">
-                Para que os filtros funcionem, os funcionários precisam ter esses atributos preenchidos no cadastro 
-                (Características Biométricas Auxiliares). Filtros não configurados são ignorados.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* ── INTELIGÊNCIA ARTIFICIAL ───────────────────────────── */}
-        <Card className={cn(!state.geminiEnabled && 'border-muted')}>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Sparkles className="w-4 h-4 text-primary" />
-              Inteligência Artificial (Lovable AI)
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <ConfigRow
-              label="Ativar Lovable AI (Gemini) para verificação facial"
-              description="Quando ativado, a IA verifica os candidatos identificados localmente antes de aceitar"
-            >
-              <Switch checked={state.geminiEnabled} onCheckedChange={v => set('geminiEnabled', v)} />
-            </ConfigRow>
-
-            {state.geminiEnabled ? (
-              <>
-                <Separator />
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-sm">Confiança mínima da IA</Label>
-                    <span className="text-sm font-mono font-semibold text-primary">{state.geminiThreshold}%</span>
-                  </div>
-                  <Slider
-                    value={[state.geminiThreshold]}
-                    onValueChange={([v]) => set('geminiThreshold', v)}
-                    min={50}
-                    max={95}
-                    step={5}
-                  />
-                  <div className="flex justify-between text-xs text-muted-foreground">
-                    <span>50% (permissivo)</span>
-                    <span>95% (rigoroso)</span>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="p-4 bg-muted/40 rounded-lg border border-dashed space-y-2">
-                <div className="flex items-center gap-2">
-                  <WifiOff className="w-4 h-4 text-muted-foreground" />
-                  <p className="text-sm font-medium text-foreground">Modo local puro ativado</p>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  O reconhecimento funciona inteiramente no dispositivo, sem chamadas externas. 
-                  O algoritmo usa comparação por <strong>histograma (30%)</strong>, <strong>mapeamento zonal (25%)</strong>, 
-                  <strong> pHash (25%)</strong>, <strong>detecção de bordas (15%)</strong> e <strong>proporções (5%)</strong>. 
-                  Funciona offline e sem consumo de créditos de IA.
-                </p>
-                <div className="flex items-start gap-1.5 mt-1">
-                  <AlertCircle className="w-3.5 h-3.5 text-warning mt-0.5 shrink-0" />
-                  <p className="text-xs text-warning">
-                    Sem IA, a precisão pode ser menor em grupos grandes de funcionários com características similares.
-                  </p>
-                </div>
-              </div>
-            )}
           </CardContent>
         </Card>
 

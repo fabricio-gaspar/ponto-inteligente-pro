@@ -21,14 +21,6 @@ interface TendenciaBatidasProps {
 }
 
 export function TendenciaBatidas({ data }: TendenciaBatidasProps) {
-  // Gerar dados demo se não houver dados
-  const chartData = data.length > 0 
-    ? data 
-    : Array.from({ length: 7 }, (_, i) => ({
-        dia: `${String(new Date().getDate() - 6 + i).padStart(2, '0')}/${String(new Date().getMonth() + 1).padStart(2, '0')}`,
-        batidas: Math.floor(Math.random() * 30) + 20,
-      }));
-
   return (
     <Card className="h-full">
       <CardHeader className="pb-3">
@@ -43,7 +35,7 @@ export function TendenciaBatidas({ data }: TendenciaBatidasProps) {
       <CardContent>
         <div className="h-[240px]">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData}>
+            <AreaChart data={data}>
               <defs>
                 <linearGradient id="colorBatidas" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="hsl(199, 98%, 46%)" stopOpacity={0.3} />

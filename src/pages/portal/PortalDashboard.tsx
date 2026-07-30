@@ -16,24 +16,25 @@ export default function PortalDashboard() {
 
   useEffect(() => {
     if (!employee) return;
-    loadStats();
-  }, [employee]);
-
-  const loadStats = async () => {
-    try {
-      const [assinaturas, documentos, afastamentos] = await Promise.all([
-        portalFetch('assinaturas', { employee_id: employee!.id }),
-        portalFetch('documentos', { employee_id: employee!.id }),
-        portalFetch('afastamentos', { employee_id: employee!.id }),
-      ]);
+    const loadStats = async () => {
+      try {
+        const [assinaturas, documentos, afastamentos] = await Promise.all([
+          portalFetch<Array<{ closureId: string }>>('assinaturas', { employee_id: employee.id }),
+          portalFetch<Array<{ recebimento_confirmado: boolean }>>('documentos', { employee_id: employee.id }),
+          portalFetch<Array<{ id: string }>>('afastamentos', { employee_id: employee.id }),
+        ]);
       setStats({
         assinaturas: assinaturas?.length || 0,
         documentos: documentos?.length || 0,
-        docsNaoLidos: documentos?.filter((d: any) => !d.recebimento_confirmado)?.length || 0,
+        docsNaoLidos: documentos?.filter((document) => !document.recebimento_confirmado)?.length || 0,
         afastamentos: afastamentos?.length || 0,
       });
-    } catch {}
-  };
+      } catch {
+        setStats({ assinaturas: 0, documentos: 0, docsNaoLidos: 0, afastamentos: 0 });
+      }
+    };
+    void loadStats();
+  }, [employee, portalFetch]);
 
   const cards = [
     {

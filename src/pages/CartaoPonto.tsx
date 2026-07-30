@@ -5,30 +5,36 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
-  ChevronLeft, ChevronRight, Save, Settings, Filter, Search, Users, Grid3X3, Pencil, Trash2, Monitor, Calendar as CalendarIcon, Coffee, Stethoscope, Plane, FileText, Home,
+  ChevronLeft, ChevronRight, Save, Users, Grid3X3, Pencil, Trash2, Monitor, Coffee, Stethoscope, Plane, FileText, Home, LockKeyhole, LockOpen,
 } from 'lucide-react';
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, parseISO } from 'date-fns';
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import {
-  getEmployees, getPunchesByEmployee, getHolidays, getScheduleById, getEscalaMensal, getAssinatura, getCompanyById, createAssinatura, getTimecardEdits, saveTimecardEdits, getMonthlySchedulesForCompany,
+  getEmployees, getCompanyById, getTimecardEdits, saveTimecardEdits,
 } from '@/services/databaseService';
-import { Employee, Punch, Holiday, CalculatedRow, isScheduleWeekConfig, isScheduleMonthlyConfig, TimecardEdits, Schedule, EscalaMensal, TipoDia } from '@/types';
-import { calculateRow, calculateSummary, toMins } from '@/services/calculationEngine';
+import { Employee, TimecardEdits, Schedule } from '@/types';
+import { calculateSummary } from '@/services/calculationEngine';
 import { exportEspelhoCSV } from '@/services/exportService';
-import { AssinaturaDigital } from '@/components/ponto/AssinaturaDigital';
+import { generateTimecard, type TimecardResult } from '@/services/timecardService';
 import { FuncionarioInfoCard } from '@/components/ponto/FuncionarioInfoCard';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Calendar } from '@/components/ui/calendar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger, ContextMenuLabel } from '@/components/ui/context-menu';
 import { Badge } from '@/components/ui/badge';
-
-const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+import {
+  closeCompanyPeriod,
+  getPeriodClosureStatus,
+  reopenCompanyPeriod,
+} from '@/services/periodClosureService';
+import {
+  cancelAttendanceOccurrence,
+  createAttendanceOccurrence,
+  type AttendanceOccurrence,
+  type AttendanceOccurrenceType,
+} from '@/services/attendanceOccurrenceService';
 
 const isLightColor = (hex: string): boolean => {
   const c = hex.replace('#', '');
@@ -44,11 +50,18 @@ interface TimeCardRow {
   e1Edited: boolean; s1Edited: boolean; e2Edited: boolean; s2Edited: boolean; e3Edited: boolean; s3Edited: boolean;
   normais: string; faltas: string; ex50: string; ex70: string; ex100: string; alertaIntervalo?: boolean;
   tipoDiaSigla?: string; tipoDiaCor?: string;
+  occurrenceLabel?: string;
 }
 
 interface ManualEdit { dateObj: string; field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3'; value: string; isManual: boolean; }
 type JustificativaTipo = 'FOLGA' | 'AFASTAMENTO' | 'ATESTADO' | 'FERIAS' | 'LICENCA';
-interface Justificativa { dateObj: string; tipo: JustificativaTipo; observacao?: string; }
+interface Justificativa {
+  dateObj: string;
+  tipo: JustificativaTipo;
+  observacao?: string;
+  occurrenceId?: string;
+  legacy?: boolean;
+}
 type FlagField = 'almocoLivre' | 'compensado' | 'neutro' | 'isFolga' | 'refeicao';
 interface FlagOverride { dateObj: string; field: FlagField; value: boolean; }
 
@@ -60,26 +73,52 @@ const JUSTIFICATIVAS_CONFIG: Record<JustificativaTipo, { label: string; color: s
   LICENCA: { label: 'Licença', color: 'bg-rose-100 text-rose-700 border-rose-300', icon: FileText },
 };
 
+const OCCURRENCE_TYPE_BY_JUSTIFICATION: Record<JustificativaTipo, AttendanceOccurrenceType> = {
+  FOLGA: 'justification',
+  AFASTAMENTO: 'leave',
+  ATESTADO: 'justification',
+  FERIAS: 'vacation',
+  LICENCA: 'leave',
+};
+
+const occurrenceJustificationType = (
+  occurrence: AttendanceOccurrence,
+): JustificativaTipo => {
+  const evidence = occurrence.evidence && typeof occurrence.evidence === 'object'
+    && !Array.isArray(occurrence.evidence)
+    ? occurrence.evidence as Record<string, unknown>
+    : {};
+  const legacyType = evidence.justificationType;
+  if (
+    typeof legacyType === 'string'
+    && legacyType in JUSTIFICATIVAS_CONFIG
+  ) {
+    return legacyType as JustificativaTipo;
+  }
+  if (occurrence.occurrence_type === 'vacation') return 'FERIAS';
+  if (occurrence.occurrence_type === 'leave') return 'AFASTAMENTO';
+  return 'ATESTADO';
+};
+
 export default function CartaoPonto() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [punches, setPunches] = useState<Punch[]>([]);
-  const [holidays, setHolidays] = useState<Holiday[]>([]);
-  const [showAssinatura, setShowAssinatura] = useState(false);
-  const [assinaturaExistente, setAssinaturaExistente] = useState<{ hash: string; timestamp: string } | null>(null);
-  const [numeroFolha, setNumeroFolha] = useState('72');
+  const [canonicalTimecard, setCanonicalTimecard] = useState<TimecardResult | null>(null);
+  const [assinaturaExistente, setAssinaturaExistente] = useState<{
+    closureId: string;
+    hash: string;
+    timestamp: string;
+  } | null>(null);
+  const [closingPeriod, setClosingPeriod] = useState(false);
+  const [companyName, setCompanyName] = useState('');
   const [manualEdits, setManualEdits] = useState<ManualEdit[]>([]);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingCell, setEditingCell] = useState<{ dateObj: string; field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3'; currentValue: string } | null>(null);
   const [editValue, setEditValue] = useState('');
   const [justificativas, setJustificativas] = useState<Justificativa[]>([]);
   const [flagOverrides, setFlagOverrides] = useState<FlagOverride[]>([]);
-  const [dateFrom, setDateFrom] = useState<Date>(startOfMonth(new Date()));
-  const [dateTo, setDateTo] = useState<Date>(endOfMonth(new Date()));
   const [schedule, setSchedule] = useState<Schedule | undefined>(undefined);
-  const [escalaMensal, setEscalaMensal] = useState<EscalaMensal | undefined>(undefined);
-  const [allMonthlyTiposDia, setAllMonthlyTiposDia] = useState<TipoDia[]>([]);
   const [periodoDialogOpen, setPeriodoDialogOpen] = useState(false);
   const [periodoTipo, setPeriodoTipo] = useState<JustificativaTipo>('FERIAS');
   const [periodoInicio, setPeriodoInicio] = useState('');
@@ -89,9 +128,10 @@ export default function CartaoPonto() {
   const { user } = useAuth();
   const { config: systemConfig } = useSystemConfig();
 
-  const currentMonth = format(currentDate, 'yyyy-MM');
-  const monthStart = startOfMonth(currentDate);
-  const monthEnd = endOfMonth(currentDate);
+  const currentYear = currentDate.getFullYear();
+  const currentMonthNumber = currentDate.getMonth() + 1;
+  const monthStart = useMemo(() => startOfMonth(currentDate), [currentDate]);
+  const monthEnd = useMemo(() => endOfMonth(currentDate), [currentDate]);
 
   useEffect(() => {
     const load = async () => {
@@ -100,158 +140,105 @@ export default function CartaoPonto() {
       if (emps.length > 0 && !selectedEmployeeId) {
         setSelectedEmployeeId(emps[0].id);
       }
-      setHolidays(await getHolidays(currentDate.getFullYear()));
     };
     load();
-  }, []);
+  }, [currentDate, selectedEmployeeId]);
 
   useEffect(() => {
     const loadData = async () => {
       if (selectedEmployeeId) {
-        const monthPunches = await getPunchesByEmployee(selectedEmployeeId, format(monthStart, 'yyyy-MM-dd'), format(monthEnd, 'yyyy-MM-dd'));
-        setPunches(monthPunches);
+        const edits = await getTimecardEdits(selectedEmployeeId, currentYear, currentMonthNumber);
         
-        const assinatura = await getAssinatura(selectedEmployeeId, currentDate.getFullYear(), currentDate.getMonth() + 1);
-        setAssinaturaExistente(assinatura ? { hash: assinatura.hash, timestamp: assinatura.timestamp } : null);
-        
-        const edits = await getTimecardEdits(selectedEmployeeId, currentDate.getFullYear(), currentDate.getMonth() + 1);
-        
+        const legacyJustifications: Justificativa[] = [];
         if (edits) {
           setManualEdits((edits.manualEdits as any[] || []).map(e => ({ dateObj: e.dateObj, field: e.field, value: e.value, isManual: true })));
           setFlagOverrides((edits.flagOverrides as any[] || []).map(o => ({ dateObj: o.dateObj, field: o.field, value: o.value })));
-          setJustificativas((edits.justificativas as any[] || []).map(j => ({ dateObj: j.dateObj, tipo: j.tipo as JustificativaTipo, observacao: j.observacao })));
+          legacyJustifications.push(
+            ...(edits.justificativas as any[] || []).map(j => ({
+              dateObj: j.dateObj,
+              tipo: j.tipo as JustificativaTipo,
+              observacao: j.observacao,
+              legacy: true,
+            })),
+          );
         } else {
           setManualEdits([]); setFlagOverrides([]); setJustificativas([]);
         }
 
         const emp = employees.find(e => e.id === selectedEmployeeId);
         if (emp) {
-          const sch = await getScheduleById(emp.horario_id);
-          setSchedule(sch);
-          // Carregar escala mensal para QUALQUER tipo de schedule
-          const esc = await getEscalaMensal(emp.id, currentDate.getFullYear(), currentDate.getMonth() + 1);
-          setEscalaMensal(esc);
-          // Carregar tipos_dia de todos os schedules MENSAL da empresa (para resolver siglas)
-          const allMonthlySchedules = await getMonthlySchedulesForCompany(emp.empresa_id);
-          const allTipos: TipoDia[] = [];
-          allMonthlySchedules.forEach(s => {
-            if (isScheduleMonthlyConfig(s.config)) {
-              (s.config.tipos_dia || []).forEach(t => {
-                if (!allTipos.find(x => x.id === t.id)) allTipos.push(t);
-              });
-            }
-          });
-          setAllMonthlyTiposDia(allTipos);
+          const closures = await getPeriodClosureStatus(
+            emp.empresa_id,
+            currentYear,
+            currentMonthNumber,
+          );
+          const activeClosure = closures.find((closure) => closure.status === 'closed');
+          setAssinaturaExistente(activeClosure ? {
+            closureId: activeClosure.id,
+            hash: activeClosure.snapshot_hash,
+            timestamp: activeClosure.closed_at,
+          } : null);
+          const timecard = await generateTimecard(
+            emp.id,
+            currentYear,
+            currentMonthNumber,
+          );
+          setCanonicalTimecard(timecard);
+          setSchedule(timecard?.schedule);
+          const occurrenceJustifications = (timecard?.rows || []).flatMap((row) =>
+            (row.occurrences || [])
+              .filter((occurrence) =>
+                ['leave', 'vacation', 'justification'].includes(
+                  occurrence.occurrence_type,
+                ) && occurrence.minutes_credit === 0)
+              .map((occurrence) => ({
+                dateObj: row.dateObj,
+                tipo: occurrenceJustificationType(occurrence),
+                observacao: occurrence.reason,
+                occurrenceId: occurrence.id,
+              })));
+          setJustificativas([
+            ...legacyJustifications,
+            ...occurrenceJustifications,
+          ]);
+          const company = await getCompanyById(emp.empresa_id);
+          setCompanyName(company?.nome || '');
         }
       }
     };
     loadData();
-  }, [selectedEmployeeId, currentMonth, employees]); // Added employees dependency
+  }, [
+    currentMonthNumber,
+    currentYear,
+    employees,
+    selectedEmployeeId,
+  ]);
 
   const selectedEmployee = employees.find((e) => e.id === selectedEmployeeId);
+  const changeMonth = (offset: number) => {
+    setCurrentDate((date) => new Date(date.getFullYear(), date.getMonth() + offset, 1));
+  };
 
   const gridRows = useMemo((): TimeCardRow[] => {
-    if (!selectedEmployee || !schedule) return [];
-
-    if (isScheduleMonthlyConfig(schedule.config)) {
-      const monthlyConfig = schedule.config;
-      const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
-      
-      return days.map((day, index) => {
-        const dateStr = format(day, 'yyyy-MM-dd');
-        const weekday = getDay(day);
-        const dayPunches = punches.filter((p) => p.timestamp.startsWith(dateStr)).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-        const holiday = holidays.find((h) => h.data === dateStr);
-        const tipoId = escalaMensal?.dias?.[index] || monthlyConfig.escala_padrao?.[index];
-        const tipoDia = monthlyConfig.tipos_dia?.find(t => t.id === tipoId) || allMonthlyTiposDia.find(t => t.id === tipoId);
-        const isFolga = tipoDia?.is_folga || !!holiday;
-        const isDomingo = weekday === 0;
-        const isSabado = weekday === 6;
-        const cargaDiaria = tipoDia?.carga ? toMins(tipoDia.carga) : 0;
-        const getTime = (idx: number) => dayPunches[idx] ? format(parseISO(dayPunches[idx].timestamp), 'HH:mm') : '';
-        const almocoLivreFlag = tipoDia?.almoco_livre ?? false;
-        
-        const row = {
-          dateObj: dateStr, day: format(day, 'dd'), weekday: DIAS_SEMANA[weekday],
-          e1: getTime(0), s1: getTime(1), e2: getTime(2), s2: getTime(3), e3: getTime(4), s3: getTime(5),
-          folga: isFolga, isSpecialDay: isDomingo || !!holiday, specialDayName: holiday?.descricao,
-          almocoLivre: almocoLivreFlag, intervaloMinimo: 60,
-        };
-
-        const tipoExtra = isDomingo || holiday ? 'DOMINGO' : isSabado ? 'SABADO' : isFolga ? 'FOLGA' : 'UTIL';
-        const calculated = calculateRow(row, cargaDiaria, tipoExtra);
-
-        return {
-          ...calculated, dayOfWeek: weekday,
-          almocoLivre: almocoLivreFlag, compensado: tipoDia?.compensado ?? false, neutro: tipoDia?.neutro ?? false,
-          isFolga: tipoDia?.is_folga || !!holiday, refeicao: tipoDia?.somar_t ?? false,
-          e1Edited: false, s1Edited: false, e2Edited: false, s2Edited: false, e3Edited: false, s3Edited: false,
-          alertaIntervalo: calculated.alertaIntervalo,
-          tipoDiaSigla: tipoDia?.sigla, tipoDiaCor: tipoDia?.cor,
-        };
-      });
-    }
-    
-    // Weekly logic
-    const getDiasTrabalho = () => {
-      if (!isScheduleWeekConfig(schedule.config) || !schedule.config.dias) return [1, 2, 3, 4, 5];
-      return schedule.config.dias.filter(d => !d.is_extra).map(d => d.dia);
-    };
-    const getCargaDiariaMinutos = () => {
-      if (!isScheduleWeekConfig(schedule.config) || !schedule.config.dias) return 480;
-      const primeiroDiaTrabalho = schedule.config.dias.find(d => !d.is_extra);
-      if (!primeiroDiaTrabalho?.carga) return 480;
-      const [h, m] = primeiroDiaTrabalho.carga.split(':').map(Number);
-      return (h * 60) + (m || 0);
-    };
-    const cargaDiaria = getCargaDiariaMinutos();
-    const diasTrabalho = getDiasTrabalho();
-    
-    const getWeekdayConfig = (dayOfWeek: number) => {
-      if (!isScheduleWeekConfig(schedule.config) || !schedule.config.dias) return null;
-      return schedule.config.dias.find(d => d.dia === dayOfWeek);
-    };
-
-    const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
-
-    return days.map((day, index) => {
-      const dateStr = format(day, 'yyyy-MM-dd');
-      const weekday = getDay(day);
-      const dayPunches = punches.filter((p) => p.timestamp.startsWith(dateStr)).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-      const holiday = holidays.find((h) => h.data === dateStr);
-      const isDomingo = weekday === 0;
-      const isSabado = weekday === 6;
-      const diaConfig = getWeekdayConfig(weekday);
-      const getTime = (idx: number) => dayPunches[idx] ? format(parseISO(dayPunches[idx].timestamp), 'HH:mm') : '';
-
-      // Verificar se existe escala mensal para este funcionário (mesmo com horário semanal)
-      const escalaTipoId = escalaMensal?.dias?.[index];
-      const escalaTipoDia = escalaTipoId ? allMonthlyTiposDia.find(t => t.id === escalaTipoId) : undefined;
-
-      // Se tem escala mensal, usar folga da escala; senão, usar dias de trabalho do horário semanal
-      const isFolga = escalaTipoDia ? (escalaTipoDia.is_folga || !!holiday) : (!diasTrabalho.includes(weekday) || !!holiday);
-      const almocoLivreFlag = escalaTipoDia?.almoco_livre ?? diaConfig?.almoco_livre ?? false;
-      
-      const row = {
-        dateObj: dateStr, day: format(day, 'dd'), weekday: DIAS_SEMANA[weekday],
-        e1: getTime(0), s1: getTime(1), e2: getTime(2), s2: getTime(3), e3: getTime(4), s3: getTime(5),
-        folga: isFolga, isSpecialDay: isDomingo || !!holiday, specialDayName: holiday?.descricao,
-        almocoLivre: almocoLivreFlag, intervaloMinimo: 60,
-      };
-
-      const tipoExtra = isDomingo || holiday ? 'DOMINGO' : isSabado ? 'SABADO' : isFolga ? 'FOLGA' : 'UTIL';
-      const calculated = calculateRow(row, cargaDiaria, tipoExtra);
-
-      return {
-        ...calculated, dayOfWeek: weekday,
-        almocoLivre: almocoLivreFlag, compensado: escalaTipoDia?.compensado ?? diaConfig?.compensado ?? false, neutro: escalaTipoDia?.neutro ?? diaConfig?.neutro ?? false,
-        isFolga, refeicao: escalaTipoDia?.somar_t ?? diaConfig?.somar_t ?? false,
-        e1Edited: false, s1Edited: false, e2Edited: false, s2Edited: false, e3Edited: false, s3Edited: false,
-        alertaIntervalo: calculated.alertaIntervalo,
-        tipoDiaSigla: escalaTipoDia?.sigla, tipoDiaCor: escalaTipoDia?.cor,
-      };
-    });
-  }, [selectedEmployee, punches, holidays, currentMonth, schedule, escalaMensal, allMonthlyTiposDia]);
+    if (!canonicalTimecard) return [];
+    return canonicalTimecard.rows.map((row) => ({
+      ...row,
+      almocoLivre: row.almocoLivre ?? false,
+      compensado: row.tipoDia?.compensado ?? false,
+      neutro: row.tipoDia?.neutro ?? false,
+      isFolga: row.folga,
+      refeicao: row.tipoDia?.somar_t ?? false,
+      e1Edited: false,
+      s1Edited: false,
+      e2Edited: false,
+      s2Edited: false,
+      e3Edited: false,
+      s3Edited: false,
+      tipoDiaSigla: row.tipoDia?.sigla,
+      tipoDiaCor: row.tipoDia?.cor,
+      occurrenceLabel: row.justificativa?.tipo,
+    }));
+  }, [canonicalTimecard]);
 
   const summary = useMemo(() => calculateSummary(gridRows), [gridRows]);
 
@@ -278,29 +265,18 @@ export default function CartaoPonto() {
       month: currentDate.getMonth() + 1,
       manualEdits: manualEdits.map(e => ({ dateObj: e.dateObj, field: e.field, value: e.value, editedAt: new Date().toISOString(), editedBy: user?.id ?? null })),
       flagOverrides: flagOverrides.map(o => ({ dateObj: o.dateObj, field: o.field, value: o.value, editedAt: new Date().toISOString(), editedBy: user?.id ?? null })),
-      justificativas: justificativas.map(j => ({ dateObj: j.dateObj, tipo: j.tipo, observacao: j.observacao, createdAt: new Date().toISOString(), createdBy: user?.id ?? null })),
+      justificativas: justificativas
+        .filter((justification) => justification.legacy)
+        .map(j => ({ dateObj: j.dateObj, tipo: j.tipo, observacao: j.observacao, createdAt: new Date().toISOString(), createdBy: user?.id ?? null })),
       updatedAt: new Date().toISOString(),
     };
     
     await saveTimecardEdits(editsToSave);
-
-    // PORTARIA 671 — Registrar trilha de auditoria ao salvar edições manuais
-    await supabase.from('audit_logs').insert({
-      action: 'TIMECARD_EDIT',
-      entity_type: 'timecard_edits',
-      entity_id: `${selectedEmployeeId}_${currentDate.getFullYear()}_${currentDate.getMonth() + 1}`,
-      user_id: user?.id ?? null,
-      details: {
-        funcionario_id: selectedEmployeeId,
-        funcionario_nome: selectedEmployee?.nome ?? 'Desconhecido',
-        mes: currentDate.getMonth() + 1,
-        ano: currentDate.getFullYear(),
-        manualEditsCount: manualEdits.length,
-        flagOverridesCount: flagOverrides.length,
-        justificativasCount: justificativas.length,
-        editedBy: user?.email ?? 'desconhecido',
-      },
-    } as any);
+    setCanonicalTimecard(await generateTimecard(
+      selectedEmployeeId,
+      currentYear,
+      currentMonthNumber,
+    ));
 
     toast({ title: 'Salvo com sucesso', description: 'As alterações do cartão ponto foram persistidas e propagarão para os relatórios.' });
   };
@@ -311,11 +287,52 @@ export default function CartaoPonto() {
     toast({ title: 'Exportado', description: 'Espelho exportado com sucesso.' });
   };
 
-  const handleSign = async (hash: string, assinaturaBase64?: string) => {
-    if (!selectedEmployeeId) return;
-    await createAssinatura({ employee_id: selectedEmployeeId, ano: currentDate.getFullYear(), mes: currentDate.getMonth() + 1, hash, assinatura_base64: assinaturaBase64 });
-    setAssinaturaExistente({ hash, timestamp: new Date().toISOString() });
-    toast({ title: 'Espelho Assinado', description: 'O espelho de ponto foi assinado digitalmente.' });
+  const handleClosePeriod = async () => {
+    if (!selectedEmployee) return;
+    setClosingPeriod(true);
+    try {
+      const result = await closeCompanyPeriod(
+        selectedEmployee.empresa_id,
+        currentDate.getFullYear(),
+        currentDate.getMonth() + 1,
+      );
+      setAssinaturaExistente({
+        closureId: result.closure.id,
+        hash: result.snapshotHash,
+        timestamp: result.closure.closed_at,
+      });
+      toast({
+        title: 'Período fechado',
+        description: 'Regras, ocorrências, marcações e resultados foram congelados.',
+      });
+    } catch (cause) {
+      toast({
+        title: 'Fechamento não concluído',
+        description: cause instanceof Error ? cause.message : 'Verifique as pendências.',
+        variant: 'destructive',
+      });
+    } finally {
+      setClosingPeriod(false);
+    }
+  };
+
+  const handleReopenPeriod = async () => {
+    if (!assinaturaExistente) return;
+    const reason = window.prompt(
+      'Justifique a reabertura (mínimo 20 caracteres). Esta ação será auditada:',
+    );
+    if (!reason) return;
+    try {
+      await reopenCompanyPeriod(assinaturaExistente.closureId, reason);
+      setAssinaturaExistente(null);
+      toast({ title: 'Período reaberto', description: 'Alterações voltaram a ser permitidas.' });
+    } catch (cause) {
+      toast({
+        title: 'Reabertura não concluída',
+        description: cause instanceof Error ? cause.message : 'Tente novamente.',
+        variant: 'destructive',
+      });
+    }
   };
 
   const openEditDialog = (dateObj: string, field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3', currentValue: string) => {
@@ -358,20 +375,76 @@ export default function CartaoPonto() {
     return manualEdits.some(e => e.dateObj === dateObj && e.field === field && e.isManual);
   }, [manualEdits]);
 
-  const addJustificativa = (dateObj: string, tipo: JustificativaTipo) => {
-    setJustificativas(prev => {
-      const filtered = prev.filter(j => j.dateObj !== dateObj);
-      return [...filtered, { dateObj, tipo }];
-    });
-    toast({ title: 'Justificativa adicionada', description: `${JUSTIFICATIVAS_CONFIG[tipo].label} registrada para ${format(parseISO(dateObj), 'dd/MM/yyyy')}.` });
+  const addJustificativa = async (dateObj: string, tipo: JustificativaTipo) => {
+    if (!selectedEmployeeId || assinaturaExistente) return;
+    try {
+      const occurrence = await createAttendanceOccurrence({
+        employeeId: selectedEmployeeId,
+        occurrenceType: OCCURRENCE_TYPE_BY_JUSTIFICATION[tipo],
+        startsOn: dateObj,
+        endsOn: dateObj,
+        reason: JUSTIFICATIVAS_CONFIG[tipo].label,
+        status: 'approved',
+        evidence: { source: 'timecard', justificationType: tipo },
+      });
+      setJustificativas(prev => {
+        const filtered = prev.filter(j => j.dateObj !== dateObj);
+        return [...filtered, {
+          dateObj,
+          tipo,
+          occurrenceId: occurrence.id,
+          observacao: occurrence.reason,
+        }];
+      });
+      setCanonicalTimecard(await generateTimecard(
+        selectedEmployeeId,
+        currentYear,
+        currentMonthNumber,
+      ));
+      toast({ title: 'Ocorrência aprovada', description: `${JUSTIFICATIVAS_CONFIG[tipo].label} registrada com trilha de auditoria para ${format(parseISO(dateObj), 'dd/MM/yyyy')}.` });
+    } catch (cause) {
+      toast({
+        title: 'Não foi possível registrar',
+        description: cause instanceof Error ? cause.message : 'Tente novamente.',
+        variant: 'destructive',
+      });
+    }
   };
 
-  const removeJustificativa = (dateObj: string) => {
-    setJustificativas(prev => prev.filter(j => j.dateObj !== dateObj));
-    toast({ title: 'Justificativa removida', description: `Justificativa removida do dia ${format(parseISO(dateObj), 'dd/MM/yyyy')}.` });
+  const removeJustificativa = async (dateObj: string) => {
+    const justification = justificativas.find((item) => item.dateObj === dateObj);
+    if (!justification) return;
+    if (justification.occurrenceId) {
+      const reason = window.prompt(
+        'Informe o motivo do cancelamento (mínimo 10 caracteres). Se a ocorrência abranger vários dias, todo o período será cancelado:',
+      );
+      if (!reason) return;
+      try {
+        await cancelAttendanceOccurrence(justification.occurrenceId, reason);
+      } catch (cause) {
+        toast({
+          title: 'Não foi possível cancelar',
+          description: cause instanceof Error ? cause.message : 'Tente novamente.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      setJustificativas(prev =>
+        prev.filter(j => j.occurrenceId !== justification.occurrenceId));
+      if (selectedEmployeeId) {
+        setCanonicalTimecard(await generateTimecard(
+          selectedEmployeeId,
+          currentYear,
+          currentMonthNumber,
+        ));
+      }
+    } else {
+      setJustificativas(prev => prev.filter(j => j.dateObj !== dateObj));
+    }
+    toast({ title: 'Ocorrência cancelada', description: `O histórico do dia ${format(parseISO(dateObj), 'dd/MM/yyyy')} foi preservado na auditoria.` });
   };
 
-  const addJustificativaPeriodo = () => {
+  const addJustificativaPeriodo = async () => {
     if (!periodoInicio || !periodoFim) {
       toast({ title: 'Erro', description: 'Informe as datas de início e fim.', variant: 'destructive' });
       return;
@@ -382,17 +455,42 @@ export default function CartaoPonto() {
       toast({ title: 'Erro', description: 'A data fim deve ser maior ou igual à data início.', variant: 'destructive' });
       return;
     }
+    if (!selectedEmployeeId || assinaturaExistente) return;
     const days = eachDayOfInterval({ start, end });
-    setJustificativas(prev => {
-      const datesSet = new Set(days.map(d => format(d, 'yyyy-MM-dd')));
-      const filtered = prev.filter(j => !datesSet.has(j.dateObj));
-      const newJusts: Justificativa[] = days.map(d => ({
-        dateObj: format(d, 'yyyy-MM-dd'),
-        tipo: periodoTipo,
-        observacao: periodoObs || undefined,
-      }));
-      return [...filtered, ...newJusts];
-    });
+    try {
+      const occurrence = await createAttendanceOccurrence({
+        employeeId: selectedEmployeeId,
+        occurrenceType: OCCURRENCE_TYPE_BY_JUSTIFICATION[periodoTipo],
+        startsOn: periodoInicio,
+        endsOn: periodoFim,
+        reason: periodoObs.trim() || JUSTIFICATIVAS_CONFIG[periodoTipo].label,
+        status: 'approved',
+        evidence: { source: 'timecard', justificationType: periodoTipo },
+      });
+      setJustificativas(prev => {
+        const datesSet = new Set(days.map(d => format(d, 'yyyy-MM-dd')));
+        const filtered = prev.filter(j => !datesSet.has(j.dateObj));
+        const newJusts: Justificativa[] = days.map(d => ({
+          dateObj: format(d, 'yyyy-MM-dd'),
+          tipo: periodoTipo,
+          observacao: occurrence.reason,
+          occurrenceId: occurrence.id,
+        }));
+        return [...filtered, ...newJusts];
+      });
+      setCanonicalTimecard(await generateTimecard(
+        selectedEmployeeId,
+        currentYear,
+        currentMonthNumber,
+      ));
+    } catch (cause) {
+      toast({
+        title: 'Não foi possível registrar o período',
+        description: cause instanceof Error ? cause.message : 'Tente novamente.',
+        variant: 'destructive',
+      });
+      return;
+    }
     toast({
       title: 'Período registrado',
       description: `${JUSTIFICATIVAS_CONFIG[periodoTipo].label} aplicada de ${format(start, 'dd/MM/yyyy')} a ${format(end, 'dd/MM/yyyy')} (${days.length} dias).`,
@@ -423,26 +521,51 @@ export default function CartaoPonto() {
           <div className="flex items-center gap-2"><Grid3X3 className="w-5 h-5 text-slate-600" /><h1 className="text-sm font-bold text-slate-700 uppercase tracking-wide">Cartão Ponto</h1></div>
           <div className="flex items-center gap-1 flex-wrap">
             <Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3" onClick={handleSave} title="Salvar alterações"><Save className="w-4 h-4" /></Button>
+            {assinaturaExistente ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1 border-amber-300 text-amber-700"
+                onClick={handleReopenPeriod}
+                title="Reabrir período fechado"
+              >
+                <LockOpen className="h-4 w-4" />
+                <span className="hidden sm:inline text-xs">Reabrir</span>
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1 border-emerald-300 text-emerald-700"
+                onClick={handleClosePeriod}
+                disabled={!selectedEmployee || closingPeriod}
+                title="Fechar período para toda a empresa"
+              >
+                <LockKeyhole className="h-4 w-4" />
+                <span className="hidden sm:inline text-xs">
+                  {closingPeriod ? 'Fechando...' : 'Fechar período'}
+                </span>
+              </Button>
+            )}
             <Button variant="outline" size="sm" className="h-8 px-3 gap-1 text-purple-700 border-purple-300 hover:bg-purple-50" onClick={() => { setPeriodoTipo('FERIAS'); setPeriodoInicio(format(monthStart, 'yyyy-MM-dd')); setPeriodoFim(format(monthEnd, 'yyyy-MM-dd')); setPeriodoDialogOpen(true); }} title="Registrar Férias/Afastamento em lote"><Plane className="w-4 h-4" /><span className="text-xs hidden sm:inline">Férias/Afast.</span></Button>
-            <Button variant="outline" size="sm" className="h-8 px-3"><Settings className="w-4 h-4" /></Button>
-            <Button variant="outline" size="sm" className="h-8 px-3"><Filter className="w-4 h-4" /></Button>
           </div>
         </div>
         <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center gap-2 sm:gap-4 px-4 py-3 border-b border-slate-200 bg-white">
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-medium text-slate-500 uppercase">Período</span>
             <div className="flex items-center gap-1">
-              <Popover><PopoverTrigger asChild><Button variant="outline" size="sm" className="h-8 px-2 text-xs w-[100px] justify-start"><CalendarIcon className="w-3 h-3 mr-1" />{format(dateFrom, 'dd/MM/yyyy')}</Button></PopoverTrigger><PopoverContent className="w-auto p-0" align="start"><Calendar mode="single" selected={dateFrom} onSelect={(date) => date && setDateFrom(date)} initialFocus /></PopoverContent></Popover>
-              <Popover><PopoverTrigger asChild><Button variant="outline" size="sm" className="h-8 px-2 text-xs w-[100px] justify-start"><CalendarIcon className="w-3 h-3 mr-1" />{format(dateTo, 'dd/MM/yyyy')}</Button></PopoverTrigger><PopoverContent className="w-auto p-0" align="start"><Calendar mode="single" selected={dateTo} onSelect={(date) => date && setDateTo(date)} initialFocus /></PopoverContent></Popover>
+              <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => changeMonth(-1)} aria-label="Mês anterior"><ChevronLeft className="h-4 w-4" /></Button>
+              <div className="min-w-32 text-center text-xs font-medium capitalize">{format(currentDate, 'MMMM yyyy', { locale: ptBR })}</div>
+              <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => changeMonth(1)} aria-label="Próximo mês"><ChevronRight className="h-4 w-4" /></Button>
             </div>
           </div>
-          <div className="flex items-center gap-2"><span className="text-[10px] font-medium text-slate-500 uppercase">Nº Folha</span><Input value={numeroFolha} onChange={(e) => setNumeroFolha(e.target.value)} className="h-8 w-16 text-xs" /></div>
+          <div className="flex items-center gap-2"><span className="text-[10px] font-medium text-slate-500 uppercase">Nº Folha</span><span className="text-xs font-medium">{selectedEmployee?.numero_folha || '—'}</span></div>
           <div className="flex items-center gap-2 flex-1 min-w-0 w-full sm:w-auto">
             <span className="text-[10px] font-medium text-slate-500 uppercase shrink-0">Nome</span>
             <Select value={selectedEmployeeId} onValueChange={setSelectedEmployeeId}><SelectTrigger className="h-8 text-xs flex-1 max-w-md"><SelectValue placeholder="Selecione o funcionário" /></SelectTrigger><SelectContent>{employees.map((emp) => (<SelectItem key={emp.id} value={emp.id}>{emp.nome.toUpperCase()}</SelectItem>))}</SelectContent></Select>
-            {selectedEmployee && (<FuncionarioInfoCard employee={selectedEmployee} schedule={schedule} companyName={getCompanyById(selectedEmployee.empresa_id)?.toString()}><Button variant="outline" size="sm" className="h-8 w-8 p-0 border-primary/30 hover:bg-primary/10" title="Ver informações do funcionário"><Users className="w-4 h-4 text-primary" /></Button></FuncionarioInfoCard>)}
+            {selectedEmployee && (<FuncionarioInfoCard employee={selectedEmployee} schedule={schedule} companyName={companyName}><Button variant="outline" size="sm" className="h-8 w-8 p-0 border-primary/30 hover:bg-primary/10" title="Ver informações do funcionário"><Users className="w-4 h-4 text-primary" /></Button></FuncionarioInfoCard>)}
           </div>
-          <div className="flex items-center gap-1 flex-wrap"><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToPreviousEmployee}><ChevronLeft className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToNextEmployee}><ChevronRight className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0"><Search className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0"><Grid3X3 className="w-4 h-4" /></Button><Button variant="default" size="sm" className="h-8 px-3 text-xs">Atualizar</Button></div>
+          <div className="flex items-center gap-1 flex-wrap"><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToPreviousEmployee} aria-label="Funcionário anterior"><ChevronLeft className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToNextEmployee} aria-label="Próximo funcionário"><ChevronRight className="w-4 h-4" /></Button></div>
         </div>
         {/* Print-only header with logo */}
         <div className="hidden print:block px-4 py-3 border-b-2 border-black">
@@ -461,7 +584,7 @@ export default function CartaoPonto() {
               </div>
             </div>
             <div className="text-right text-xs">
-              <p className="font-semibold">Período: {format(dateFrom, 'dd/MM/yyyy')} até {format(dateTo, 'dd/MM/yyyy')}</p>
+              <p className="font-semibold">Período: {format(monthStart, 'dd/MM/yyyy')} até {format(monthEnd, 'dd/MM/yyyy')}</p>
               <p className="text-muted-foreground">Sistema de Ponto Eletrônico</p>
             </div>
           </div>

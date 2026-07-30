@@ -9,6 +9,7 @@ import { Fingerprint, Loader2, Eye, EyeOff } from 'lucide-react';
 export default function PortalLogin() {
   const navigate = useNavigate();
   const { login, isAuthenticated } = usePortal();
+  const [organizationSlug, setOrganizationSlug] = useState('');
   const [identificador, setIdentificador] = useState('');
   const [senha, setSenha] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -21,13 +22,17 @@ export default function PortalLogin() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!identificador.trim()) {
-      setError('Informe seu número identificador');
+    if (!organizationSlug.trim() || !identificador.trim() || !senha) {
+      setError('Informe a empresa, seu identificador e a senha');
       return;
     }
     setLoading(true);
     setError('');
-    const result = await login(identificador.trim(), senha.trim() || undefined);
+    const result = await login(
+      organizationSlug.trim().toLowerCase(),
+      identificador.trim(),
+      senha,
+    );
     setLoading(false);
     if (result.success) {
       navigate('/portal/dashboard');
@@ -52,12 +57,23 @@ export default function PortalLogin() {
         <div className="bg-[hsl(220,25%,16%)] border border-[hsl(215,20%,25%)] rounded-2xl p-8 shadow-2xl">
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-2">
+              <Label className="text-sm text-[hsl(215,20%,65%)]">Código da empresa</Label>
+              <Input
+                value={organizationSlug}
+                onChange={(event) => setOrganizationSlug(event.target.value)}
+                placeholder="Ex: minha-empresa"
+                autoComplete="organization"
+                autoFocus
+                className="h-12 bg-[hsl(220,25%,12%)] border-[hsl(215,20%,25%)] text-white placeholder:text-[hsl(215,20%,40%)] focus-visible:ring-[hsl(200,98%,39%)]"
+              />
+            </div>
+            <div className="space-y-2">
               <Label className="text-sm text-[hsl(215,20%,65%)]">Número Identificador</Label>
               <Input
                 value={identificador}
                 onChange={(e) => setIdentificador(e.target.value)}
                 placeholder="Ex: 131"
-                autoFocus
+                autoComplete="username"
                 className="h-12 bg-[hsl(220,25%,12%)] border-[hsl(215,20%,25%)] text-white placeholder:text-[hsl(215,20%,40%)] focus-visible:ring-[hsl(200,98%,39%)]"
               />
             </div>
@@ -69,7 +85,8 @@ export default function PortalLogin() {
                   type={showPassword ? 'text' : 'password'}
                   value={senha}
                   onChange={(e) => setSenha(e.target.value)}
-                  placeholder="Mesmo nº identificador na primeira vez"
+                  placeholder="Senha fornecida pelo RH"
+                  autoComplete="current-password"
                   className="h-12 bg-[hsl(220,25%,12%)] border-[hsl(215,20%,25%)] text-white placeholder:text-[hsl(215,20%,40%)] focus-visible:ring-[hsl(200,98%,39%)] pr-12"
                 />
                 <button

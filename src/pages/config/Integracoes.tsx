@@ -1,122 +1,65 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { AppLayout } from '@/components/layout';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Switch } from '@/components/ui/switch';
-import { Database, Cloud, Sparkles, ExternalLink, Info, CheckCircle, XCircle } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
-import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
+import { Database, Cloud, ScanFace, Info, CheckCircle, Clock3 } from 'lucide-react';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useOrganizationCompanies } from '@/hooks/useOrganizationCompanies';
 
-interface Integracao {
+interface IntegrationCard {
   id: string;
-  nome: string;
-  descricao: string;
+  name: string;
+  description: string;
+  status: 'active' | 'configuration' | 'planned';
+  statusLabel: string;
   icon: React.ComponentType<{ className?: string }>;
-  docUrl: string;
-  canToggle: boolean;
+  details: string;
 }
 
-const integracoesList: Integracao[] = [
+const integrations: IntegrationCard[] = [
   {
     id: 'supabase',
-    nome: 'Lovable Cloud',
-    descricao: 'Banco de dados PostgreSQL, autenticação e storage',
+    name: 'Supabase',
+    description: 'PostgreSQL, autenticação, RLS, Storage e Edge Functions',
+    status: 'active',
+    statusLabel: 'Base integrada',
     icon: Database,
-    docUrl: 'https://docs.lovable.dev/features/cloud',
-    canToggle: true,
+    details: 'A aplicação usa o Supabase como infraestrutura principal. A implantação de migrations e funções é controlada pelo pipeline de entrega.',
   },
   {
-    id: 'gemini',
-    nome: 'Lovable AI (Gemini)',
-    descricao: 'Biometria facial e auditoria inteligente',
-    icon: Sparkles,
-    docUrl: 'https://docs.lovable.dev/features/ai',
-    canToggle: true,
+    id: 'aws-liveness',
+    name: 'AWS Face Liveness',
+    description: 'Vivacidade e comparação facial 1:1 com decisão no servidor',
+    status: 'configuration',
+    statusLabel: 'Requer segredos',
+    icon: ScanFace,
+    details: 'A integração está implementada, mas somente fica operacional quando as credenciais, a região e a função IAM são configuradas no ambiente Supabase.',
   },
   {
-    id: 'folha',
-    nome: 'Sistema de Folha',
-    descricao: 'Exportação para sistemas de folha de pagamento',
+    id: 'payroll',
+    name: 'Folha de pagamento',
+    description: 'Arquivos e APIs específicas por fornecedor de folha',
+    status: 'planned',
+    statusLabel: 'Conector não contratado',
     icon: Cloud,
-    docUrl: 'https://docs.lovable.dev',
-    canToggle: false,
+    details: 'Não há um conector universal habilitado. Cada fornecedor deve ter layout versionado, homologação e trilha de reprocessamento antes de aparecer como ativo.',
   },
 ];
 
+const statusStyle: Record<IntegrationCard['status'], string> = {
+  active: 'bg-emerald-600 hover:bg-emerald-600',
+  configuration: 'bg-amber-500 hover:bg-amber-500 text-black',
+  planned: 'bg-muted text-muted-foreground hover:bg-muted',
+};
+
 export default function Integracoes() {
-  const { toast } = useToast();
-  const [enabled, setEnabled] = useState<Record<string, boolean>>({
-    supabase: true,
-    gemini: true,
-    folha: false,
-  });
-  const [loadingGemini, setLoadingGemini] = useState(false);
-  const [commercialState, setCommercialState] = useState(() => getCommercialPlanState());
-
-  // Carregar estado do geminiEnabled da rep_config
-  useEffect(() => {
-    const load = async () => {
-      const { data } = await supabase.from('companies').select('rep_config').limit(1).maybeSingle();
-      if (data?.rep_config) {
-        const rc = data.rep_config as Record<string, unknown>;
-        setCommercialState(getCommercialPlanState({ plan: rc?.plan as string | null, repConfig: rc }));
-        if (typeof rc.geminiEnabled === 'boolean') {
-          setEnabled(prev => ({ ...prev, gemini: rc.geminiEnabled }));
-        }
-      }
-    };
-    load();
-  }, []);
-
-  const handleToggle = async (id: string, checked: boolean) => {
-    const integ = integracoesList.find(i => i.id === id);
-
-    if (id === 'gemini' && !isFeatureEnabled(commercialState, 'gemini')) {
-      toast({ title: 'Plano não habilita Gemini', description: getFeatureAccessMessage('gemini'), variant: 'destructive' });
-      return;
-    }
-
-    // Toggle Gemini persiste na rep_config
-    if (id === 'gemini') {
-      setLoadingGemini(true);
-      try {
-        const { data: company } = await supabase.from('companies').select('id, rep_config').limit(1).maybeSingle();
-        if (company) {
-          const merged = { ...((company.rep_config as Record<string, unknown>) || {}), geminiEnabled: checked };
-          await supabase.from('companies').update({ rep_config: merged as Record<string, unknown> }).eq('id', company.id);
-        }
-        setEnabled(prev => ({ ...prev, [id]: checked }));
-        toast({
-          title: checked ? `${integ?.nome} ativado` : `${integ?.nome} desativado`,
-          description: checked
-            ? 'Verificação facial por IA ativada. Os candidatos locais serão confirmados pelo Gemini.'
-            : 'Modo local puro ativado. O reconhecimento usará apenas o algoritmo local (histograma, pHash, bordas).',
-          variant: checked ? 'default' : 'destructive',
-        });
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : 'Falha ao salvar.';
-        toast({ title: 'Erro', description: message, variant: 'destructive' });
-      } finally {
-        setLoadingGemini(false);
-      }
-      return;
-    }
-
-    setEnabled(prev => ({ ...prev, [id]: checked }));
-    toast({
-      title: checked ? `${integ?.nome} ativado` : `${integ?.nome} desativado`,
-      description: checked
-        ? `A integração ${integ?.nome} foi ativada com sucesso.`
-        : `A integração ${integ?.nome} foi desativada. Funcionalidades dependentes podem ser afetadas.`,
-      variant: checked ? 'default' : 'destructive',
-    });
-  };
-
-  const handleOpenDocs = (url: string) => {
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
+  const {
+    companies,
+    activeCompanyId,
+    selectCompany,
+    loading,
+  } = useOrganizationCompanies();
 
   return (
     <AppLayout>
@@ -124,83 +67,71 @@ export default function Integracoes() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Integrações</h1>
           <p className="text-muted-foreground">
-            Conecte com sistemas externos e habilite funcionalidades avançadas
+            Estado real dos serviços externos usados pelo estabelecimento
           </p>
         </div>
+
+        <Card>
+          <CardContent className="pt-6">
+            <Label>Estabelecimento</Label>
+            <Select
+              value={activeCompanyId}
+              onValueChange={selectCompany}
+              disabled={loading || companies.length === 0}
+            >
+              <SelectTrigger className="mt-2 max-w-md">
+                <SelectValue placeholder="Selecione o estabelecimento" />
+              </SelectTrigger>
+              <SelectContent>
+                {companies.map((company) => (
+                  <SelectItem key={company.id} value={company.id}>
+                    {company.nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
 
         <Card className="border-dashed bg-muted/30">
           <CardContent className="pt-4">
             <div className="flex items-start gap-3">
-              <Info className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
-              <div className="text-sm">
-                <p className="font-medium mb-1">Sobre as Integrações</p>
-                <p className="text-muted-foreground">
-                  Use os botões para ativar ou desativar cada integração conforme necessário.
-                  Desativar uma integração pode afetar funcionalidades que dependem dela.
-                </p>
-              </div>
+              <Info className="mt-0.5 h-5 w-5 flex-shrink-0 text-primary" />
+              <p className="text-sm text-muted-foreground">
+                Esta tela não simula ativações. Um serviço só é apresentado como
+                operacional depois de configurado e validado no ambiente.
+              </p>
             </div>
           </CardContent>
         </Card>
 
         <div className="grid gap-4">
-          {integracoesList.map((int) => {
-            const isOn = enabled[int.id] ?? false;
-            return (
-              <Card key={int.id} className={!isOn && int.canToggle ? 'opacity-60' : ''}>
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className={`p-2 rounded-lg ${isOn ? 'bg-primary/10' : 'bg-muted'}`}>
-                        <int.icon className={`w-5 h-5 ${isOn ? 'text-primary' : 'text-muted-foreground'}`} />
-                      </div>
-                      <div>
-                        <CardTitle className="text-lg">{int.nome}</CardTitle>
-                        <CardDescription>{int.descricao}</CardDescription>
-                      </div>
+          {integrations.map((integration) => (
+            <Card key={integration.id}>
+              <CardHeader>
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="rounded-lg bg-primary/10 p-2">
+                      <integration.icon className="h-5 w-5 text-primary" />
                     </div>
-                    <div className="flex items-center gap-3">
-                      <Badge
-                        variant={isOn ? 'default' : 'secondary'}
-                        className={isOn ? 'bg-emerald-600 hover:bg-emerald-600' : 'bg-destructive/15 text-destructive hover:bg-destructive/15'}
-                      >
-                        {isOn ? (
-                          <span className="flex items-center gap-1">
-                            <CheckCircle className="w-3 h-3" />
-                            Ativo
-                          </span>
-                        ) : (
-                          <span className="flex items-center gap-1">
-                            <XCircle className="w-3 h-3" />
-                            Inativo
-                          </span>
-                        )}
-                      </Badge>
-                      {int.canToggle && (
-                        <Switch
-                          checked={isOn}
-                          onCheckedChange={(checked) => handleToggle(int.id, checked)}
-                          disabled={((int.id === 'gemini' && loadingGemini) || (int.id === 'gemini' && !isFeatureEnabled(commercialState, 'gemini')))}
-                        />
-                      )}
+                    <div>
+                      <CardTitle className="text-lg">{integration.name}</CardTitle>
+                      <CardDescription>{integration.description}</CardDescription>
                     </div>
                   </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleOpenDocs(int.docUrl)}
-                    >
-                      <ExternalLink className="w-4 h-4 mr-2" />
-                      Documentação
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+                  <Badge className={statusStyle[integration.status]}>
+                    {integration.status === 'active'
+                      ? <CheckCircle className="mr-1 h-3 w-3" />
+                      : <Clock3 className="mr-1 h-3 w-3" />}
+                    {integration.statusLabel}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground">{integration.details}</p>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       </div>
     </AppLayout>

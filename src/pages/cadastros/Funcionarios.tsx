@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { Separator } from '@/components/ui/separator';
 import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
@@ -21,6 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Users, Plus, Search, Pencil, UserMinus, Camera } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 interface EmployeeRow {
   id: string;
@@ -40,19 +41,20 @@ export default function Funcionarios() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     const [empRes, compRes] = await Promise.all([
-      supabase.from('employees').select('id, nome, cpf, matricula, empresa_id, departamento, facial_enabled, ativo').order('nome'),
-      supabase.from('companies').select('id, nome').order('nome'),
+      supabase.from('employees').select('id, nome, cpf, matricula, empresa_id, departamento, facial_enabled, ativo').eq('organization_id', activeOrganizationId!).order('nome'),
+      supabase.from('companies').select('id, nome').eq('organization_id', activeOrganizationId!).order('nome'),
     ]);
     setEmployees(empRes.data || []);
     setCompanies(compRes.data || []);
-  };
+  }, [activeOrganizationId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const [dismissDialog, setDismissDialog] = useState<{ open: boolean; id: string; nome: string }>({ open: false, id: '', nome: '' });
   const [dismissDate, setDismissDate] = useState(new Date().toISOString().split('T')[0]);
@@ -63,7 +65,7 @@ export default function Funcionarios() {
       ativo: false,
       data_demissao: dismissDate,
       motivo_demissao: dismissReason || 'Sem motivo informado',
-    }).eq('id', dismissDialog.id);
+    }).eq('organization_id', activeOrganizationId!).eq('id', dismissDialog.id);
     if (error) {
       toast({ title: 'Erro', description: error.message, variant: 'destructive' });
       return;

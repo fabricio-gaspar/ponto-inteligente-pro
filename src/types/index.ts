@@ -2,6 +2,7 @@
 
 export interface Employee {
   id: string;
+  organization_id?: string;
   // DADOS DE IDENTIFICAÇÃO
   nome: string;
   cpf: string;
@@ -35,6 +36,7 @@ export interface Employee {
 
 export interface Company {
   id: string;
+  organization_id?: string;
   // DADOS DE IDENTIFICAÇÃO
   nome: string;
   tipo_documento: 'CNPJ' | 'CPF';
@@ -80,6 +82,8 @@ export interface RepConfig {
 
 export interface Punch {
   id: string;
+  organization_id?: string;
+  empresa_id?: string;
   employee_id: string;
   timestamp: string;
   type: PunchType;
@@ -90,6 +94,8 @@ export interface Punch {
   synced: boolean;
   device_id?: string;
   created_at: string;
+  idempotency_key?: string;
+  source?: string;
   // Portaria 671 - Imutabilidade
   locked?: boolean;
   locked_at?: string;
@@ -127,6 +133,7 @@ export interface TipoDia {
 export interface ScheduleMonthlyConfig {
   tipos_dia: TipoDia[];
   escala_padrao: string[]; // 31 posições com IDs de TipoDia
+  horario_padrao?: ScheduleDayConfig;
 }
 
 export interface EscalaMensal {
@@ -158,6 +165,7 @@ export type ScheduleType = 'SEMANAL' | 'CICLICO' | 'MENSAL';
 
 export interface ScheduleWeekConfig {
   dias: ScheduleDayConfig[];
+  data_base?: string;
 }
 
 export interface ScheduleDayConfig {
@@ -179,6 +187,40 @@ export interface ScheduleDayConfig {
   somar_t: boolean;
   carga: string;
   is_extra: boolean; // true = dia de hora extra (sábado/domingo típico)
+}
+
+export interface EmployeeScheduleAssignment {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  schedule_id: string;
+  valid_from: string;
+  valid_to: string | null;
+  reason: string;
+  status: 'active' | 'cancelled';
+  cancelled_at: string | null;
+  cancellation_reason: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  schedule?: Pick<Schedule, 'id' | 'numero' | 'descricao' | 'tipo'>;
+}
+
+export interface EmployeeScheduleDayOverride {
+  id: string;
+  organization_id: string;
+  employee_id: string;
+  work_date: string;
+  schedule_id: string | null;
+  is_day_off: boolean;
+  reason: string;
+  status: 'active' | 'cancelled';
+  cancelled_at: string | null;
+  cancellation_reason: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  schedule?: Pick<Schedule, 'id' | 'numero' | 'descricao' | 'tipo'> | null;
 }
 
 // Type guard para verificar se config é mensal
@@ -207,6 +249,9 @@ export interface PointRow {
   // Flags de Almoço Livre
   almocoLivre?: boolean;
   intervaloMinimo?: number; // Em minutos (padrão: 60 CLT)
+  workedMinutesOverride?: number;
+  additionalPunches?: string[];
+  punchCount?: number;
 }
 
 export interface CalculatedRow extends PointRow {

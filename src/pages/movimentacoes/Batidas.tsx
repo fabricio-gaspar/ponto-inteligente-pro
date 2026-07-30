@@ -13,7 +13,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { Employee } from '@/types';
 import { format, parseISO } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
-import { useAuth } from '@/contexts/AuthContext';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -25,6 +24,8 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
+import { useOrganization } from '@/contexts/OrganizationContext';
+import { cancelSecurePunch } from '@/services/securePunchService';
 
 interface PunchExtended {
   id: string;
@@ -44,7 +45,7 @@ interface PunchExtended {
 
 const Batidas = () => {
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { activeOrganizationId } = useOrganization();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [punches, setPunches] = useState<PunchExtended[]>([]);
   const [selectedEmployee, setSelectedEmployee] = useState('');
@@ -61,12 +62,15 @@ const Batidas = () => {
   useEffect(() => {
     const load = async () => {
       try {
-        const { data: emps } = await supabase.from('employees').select('*').eq('ativo', true).order('nome');
+        const { data: emps } = await supabase.from('employees').select('*')
+          .eq('organization_id', activeOrganizationId!)
+          .eq('ativo', true).order('nome');
         setEmployees((emps || []) as any[]);
 
         const { data: pnch } = await supabase
           .from('punches')
           .select('*')
+          .eq('organization_id', activeOrganizationId!)
           .order('timestamp', { ascending: false })
           .limit(500);
         setPunches((pnch || []) as any[]);
@@ -77,7 +81,7 @@ const Batidas = () => {
       }
     };
     load();
-  }, []);
+  }, [activeOrganizationId]);
 
   const filteredPunches = punches.filter(p => {
     if (!mostrarCanceladas && p.status === 'CANCELADO') return false;
@@ -99,11 +103,8 @@ const Batidas = () => {
     setCancelDialogOpen(true);
   };
 
-  /**
-   * PORTARIA 671/2021 — CANCELAMENTO LÓGICO (soft delete)
-   * Nenhuma batida é excluída fisicamente. O status muda para 'CANCELADO'
-   * e um audit_log é gerado com os dados originais e o motivo.
-   */
+  // Cancelamento lógico: a marcação original permanece imutável e a
+  // justificativa é registrada separadamente pelo backend.
   const handleConfirmCancel = async () => {
     if (!punchToCancel) return;
     if (!motivoCancelamento.trim()) {
@@ -113,56 +114,25 @@ const Batidas = () => {
 
     setCanceling(true);
     try {
-      const agora = new Date().toISOString();
-
-      // Registrar no audit_log ANTES do cancelamento, com dados originais completos
-      const auditEntry = {
-        action: 'CANCEL_PUNCH',
-        entity_type: 'punch',
-        entity_id: punchToCancel.id,
-        user_id: user?.id ?? null,
-        details: {
-          motivo: motivoCancelamento.trim(),
-          dadosOriginais: {
-            employee_id: punchToCancel.employee_id,
-            timestamp: punchToCancel.timestamp,
-            type: punchToCancel.type,
-            device_id: punchToCancel.device_id,
-            hash: punchToCancel.hash,
-            nsr: punchToCancel.nsr,
-            locked: punchToCancel.locked,
-            synced: punchToCancel.synced,
-          },
-          funcionario: getEmployeeName(punchToCancel.employee_id),
-          canceladoPor: user?.email ?? 'desconhecido',
-          canceladoEm: agora,
-          conformidade: 'Portaria 671/2021 — Cancelamento Lógico (soft delete)',
-        },
-      };
-
-      const { error: auditError } = await supabase.from('audit_logs').insert(auditEntry as any);
-      if (auditError) throw auditError;
-
-      // UPDATE lógico — nunca DELETE (Portaria 671/2021)
-      const { error } = await supabase
-        .from('punches')
-        .update({
-          status: 'CANCELADO',
-          cancelado_por: user?.id ?? null,
-          cancelado_em: agora,
-          motivo_cancelamento: motivoCancelamento.trim(),
-        } as any)
-        .eq('id', punchToCancel.id);
-      if (error) throw error;
+      await cancelSecurePunch(
+        punchToCancel.id,
+        motivoCancelamento.trim(),
+      );
+      const cancelledAt = new Date().toISOString();
 
       setPunches(prev =>
         prev.map(p =>
           p.id === punchToCancel.id
-            ? { ...p, status: 'CANCELADO', cancelado_por: user?.id ?? null, cancelado_em: agora, motivo_cancelamento: motivoCancelamento.trim() }
+            ? {
+              ...p,
+              status: 'CANCELADO',
+              cancelado_em: cancelledAt,
+              motivo_cancelamento: motivoCancelamento.trim(),
+            }
             : p
         )
       );
-      toast({ title: 'Batida cancelada', description: 'Cancelamento lógico registrado conforme Portaria 671/2021. O registro original permanece no banco.' });
+      toast({ title: 'Batida cancelada', description: 'O servidor preservou a marcação original e registrou a justificativa na trilha de auditoria.' });
       setCancelDialogOpen(false);
       setPunchToCancel(null);
       setMotivoCancelamento('');

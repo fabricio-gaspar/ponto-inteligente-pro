@@ -1,15 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Menu, Bell, Wifi, WifiOff, User, ChevronDown, LogOut, Settings, UserCircle } from 'lucide-react';
+import { Menu, Wifi, WifiOff, User, ChevronDown, LogOut, Settings, Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
+import { useOrganization } from '@/contexts/OrganizationContext';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
 
 interface AppHeaderProps {
   onMenuToggle?: () => void;
@@ -20,6 +23,13 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const { profile, role, signOut } = useAuth();
+  const {
+    organizations,
+    activeOrganizationId,
+    activeOrganization,
+    activeRole,
+    switchOrganization,
+  } = useOrganization();
   const { config } = useSystemConfig();
   const navigate = useNavigate();
 
@@ -42,7 +52,16 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
   const formatTime = (date: Date) =>
     date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-  const roleLabels: Record<string, string> = { admin: 'Administrador', gestor: 'Gestor', operador: 'Operador' };
+  const roleLabels: Record<string, string> = {
+    admin: 'Administrador',
+    gestor: 'Gestor',
+    operador: 'Operador',
+    owner: 'Proprietário',
+    manager: 'Gestor',
+    operator: 'Operador',
+    auditor: 'Auditor',
+    platform_admin: 'Administrador da plataforma',
+  };
 
   const handleSignOut = async () => {
     await signOut();
@@ -59,7 +78,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
         )}
         <div className="hidden sm:flex flex-col">
           <span className="text-sm font-semibold text-foreground leading-tight">{config.systemTitle}</span>
-          <span className="text-[10px] text-muted-foreground uppercase tracking-wider">REP-P Digital</span>
+          <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Gestão de jornada</span>
         </div>
       </div>
 
@@ -70,17 +89,31 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
       </div>
 
       <div className="flex items-center gap-3">
+        {organizations.length > 0 && activeOrganizationId && (
+          <Select value={activeOrganizationId} onValueChange={switchOrganization}>
+            <SelectTrigger
+              aria-label="Empresa ativa"
+              className="hidden lg:flex h-8 w-[220px] bg-background"
+            >
+              <Building2 className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+              <SelectValue placeholder="Selecione a empresa" />
+            </SelectTrigger>
+            <SelectContent>
+              {organizations.map((organization) => (
+                <SelectItem key={organization.id} value={organization.id}>
+                  {organization.nome}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+
         <div className={cn(
           "flex items-center gap-1.5 px-2 py-1 rounded-full text-xs font-medium",
           isOnline ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
         )}>
           {isOnline ? <><Wifi className="h-3.5 w-3.5" /><span className="hidden sm:inline">Online</span></> : <><WifiOff className="h-3.5 w-3.5" /><span className="hidden sm:inline">Offline</span></>}
         </div>
-
-        <Button variant="ghost" size="icon" className="relative">
-          <Bell className="h-5 w-5" />
-          <Badge variant="destructive" className="absolute -top-1 -right-1 h-5 w-5 p-0 flex items-center justify-center text-[10px]">3</Badge>
-        </Button>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -90,7 +123,9 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
               </div>
               <div className="hidden md:flex flex-col items-start">
                 <span className="text-sm font-medium">{profile?.nome || 'Usuário'}</span>
-                <span className="text-xs text-muted-foreground">{role ? roleLabels[role] : ''}</span>
+                <span className="text-xs text-muted-foreground">
+                  {roleLabels[activeRole || role || ''] || ''}
+                </span>
               </div>
               <ChevronDown className="h-4 w-4 text-muted-foreground" />
             </Button>
@@ -100,6 +135,9 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
               <div className="flex flex-col space-y-1">
                 <p className="text-sm font-medium">{profile?.nome || 'Usuário'}</p>
                 <p className="text-xs text-muted-foreground">{profile?.email}</p>
+                {activeOrganization && (
+                  <p className="text-xs text-muted-foreground">{activeOrganization.nome}</p>
+                )}
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

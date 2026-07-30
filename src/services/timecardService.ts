@@ -14,7 +14,6 @@ import {
   Schedule,
   HorasExtrasConfig,
   MonthSummary,
-  isScheduleWeekConfig,
   isScheduleMonthlyConfig,
   defaultHorasExtrasConfig,
 } from '@/types';
@@ -23,6 +22,7 @@ import {
   getPunchesByEmployee,
   getHolidays,
   getScheduleById,
+  getSchedules,
   getEscalaMensal,
   getTimecardEdits,
   getMonthlySchedulesForCompany,
@@ -40,8 +40,26 @@ import {
   endOfMonth,
   eachDayOfInterval,
   getDay,
-  parseISO,
 } from 'date-fns';
+import { supabase } from '@/integrations/supabase/client';
+import { requireActiveOrganizationId } from '@/services/organizationScope';
+import {
+  listAttendanceOccurrences,
+  type AttendanceOccurrence,
+} from '@/services/attendanceOccurrenceService';
+import {
+  groupPunchesByWorkday,
+  workedMinutes,
+  zonedTime,
+} from '@/services/workdayService';
+import {
+  effectiveScheduleForDate,
+  resolveScheduleDayConfig,
+} from '@/services/scheduleCalendar';
+import {
+  listEmployeeScheduleAssignments,
+  listEmployeeScheduleDayOverrides,
+} from '@/services/employeeScheduleService';
 
 const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
@@ -54,6 +72,10 @@ export interface TimecardDayRow extends CalculatedRow {
   cargaDiaria: number;
   holiday?: Holiday;
   justificativa?: { tipo: string; observacao?: string };
+  occurrences?: AttendanceOccurrence[];
+  scheduleId?: string;
+  scheduleDescription?: string;
+  scheduleSource?: 'default' | 'assignment' | 'day_override';
 }
 
 export interface TimecardResult {
@@ -81,36 +103,148 @@ export const generateTimecard = async (
 
   const monthStart = startOfMonth(new Date(year, month - 1));
   const monthEnd = endOfMonth(new Date(year, month - 1));
+  const organizationId = requireActiveOrganizationId();
 
-  const punches = await getPunchesByEmployee(
-    employeeId,
-    format(monthStart, 'yyyy-MM-dd'),
-    format(monthEnd, 'yyyy-MM-dd')
-  );
+  const [
+    { data: organization },
+    punches,
+    holidays,
+    occurrences,
+    assignments,
+    dayOverrides,
+    schedules,
+  ] = await Promise.all([
+    supabase
+      .from('organizations')
+      .select('timezone')
+      .eq('id', organizationId)
+      .single(),
+    getPunchesByEmployee(
+      employeeId,
+      format(monthStart, 'yyyy-MM-dd'),
+      format(monthEnd, 'yyyy-MM-dd'),
+    ),
+    getHolidays(year),
+    listAttendanceOccurrences({
+      employeeId,
+      startsOn: format(monthStart, 'yyyy-MM-dd'),
+      endsOn: format(monthEnd, 'yyyy-MM-dd'),
+      status: 'approved',
+    }),
+    listEmployeeScheduleAssignments(
+      employeeId,
+      format(monthStart, 'yyyy-MM-dd'),
+      format(monthEnd, 'yyyy-MM-dd'),
+      false,
+    ),
+    listEmployeeScheduleDayOverrides(
+      employeeId,
+      format(monthStart, 'yyyy-MM-dd'),
+      format(monthEnd, 'yyyy-MM-dd'),
+      false,
+    ),
+    getSchedules(),
+  ]);
+  const timezone = organization?.timezone || 'America/Sao_Paulo';
 
-  const holidays = await getHolidays(year);
-
-  let rows: TimecardDayRow[];
-
-  if (schedule && isScheduleMonthlyConfig(schedule.config)) {
-    rows = await generateMonthlyScheduleRows(employee, schedule, punches, holidays, year, month);
-  } else {
-    rows = generateWeeklyScheduleRows(employee, schedule, punches, holidays, year, month);
+  const scheduleById = new Map(schedules.map((item) => [item.id, item]));
+  if (schedule) scheduleById.set(schedule.id, schedule);
+  const relevantScheduleIds = new Set<string>([
+    employee.horario_id,
+    ...assignments.map((item) => item.schedule_id),
+    ...dayOverrides.flatMap((item) => item.schedule_id ? [item.schedule_id] : []),
+  ]);
+  const rowsBySchedule = new Map<string, TimecardDayRow[]>();
+  for (const scheduleId of relevantScheduleIds) {
+    const effectiveSchedule = scheduleById.get(scheduleId);
+    if (!effectiveSchedule) continue;
+    const scheduleRows = isScheduleMonthlyConfig(effectiveSchedule.config)
+      ? await generateMonthlyScheduleRows(
+        employee, effectiveSchedule, punches, holidays, year, month, timezone,
+      )
+      : generateWeeklyScheduleRows(
+        employee, effectiveSchedule, punches, holidays, year, month, timezone,
+      );
+    rowsBySchedule.set(scheduleId, scheduleRows);
   }
+
+  const fallbackRows = rowsBySchedule.get(employee.horario_id)
+    || generateWeeklyScheduleRows(
+      employee, schedule, punches, holidays, year, month, timezone,
+    );
+  let rows: TimecardDayRow[] = fallbackRows.map((fallbackRow, index) => {
+    const effective = effectiveScheduleForDate(
+      employee.horario_id,
+      fallbackRow.dateObj,
+      assignments,
+      dayOverrides,
+    );
+    const effectiveSchedule = effective.scheduleId
+      ? scheduleById.get(effective.scheduleId)
+      : undefined;
+    const selectedRow = effective.scheduleId
+      ? rowsBySchedule.get(effective.scheduleId)?.[index] || fallbackRow
+      : fallbackRow;
+    if (!effective.dayOff) {
+      return {
+        ...selectedRow,
+        scheduleId: effectiveSchedule?.id,
+        scheduleDescription: effectiveSchedule?.descricao,
+        scheduleSource: effective.source,
+      };
+    }
+
+    const recalculated = calculateRow(
+      {
+        dateObj: selectedRow.dateObj,
+        day: selectedRow.day,
+        weekday: selectedRow.weekday,
+        e1: selectedRow.e1,
+        s1: selectedRow.s1,
+        e2: selectedRow.e2,
+        s2: selectedRow.s2,
+        e3: selectedRow.e3,
+        s3: selectedRow.s3,
+        folga: true,
+        isSpecialDay: selectedRow.isSpecialDay,
+        specialDayName: selectedRow.specialDayName,
+        workedMinutesOverride: selectedRow.workedMinutesOverride,
+        additionalPunches: selectedRow.additionalPunches,
+        punchCount: selectedRow.punchCount,
+      },
+      selectedRow.cargaDiaria,
+      'FOLGA',
+    );
+    return {
+      ...selectedRow,
+      ...recalculated,
+      folga: true,
+      tipoExtra: 'FOLGA' as const,
+      scheduleId: effectiveSchedule?.id,
+      scheduleDescription: effectiveSchedule?.descricao || 'Folga programada',
+      scheduleSource: 'day_override' as const,
+    };
+  });
 
   // ============= APLICAR EDIÇÕES MANUAIS PERSISTIDAS =============
   const timecardEdits = await getTimecardEdits(employeeId, year, month);
   
   if (timecardEdits) {
     rows = rows.map(row => {
-      let modifiedRow = { ...row };
+      const modifiedRow = { ...row };
+      let hasManualPunchEdit = false;
       
       if (timecardEdits.manualEdits) {
         timecardEdits.manualEdits.forEach(edit => {
           if (edit.dateObj === row.dateObj) {
-            (modifiedRow as any)[edit.field] = edit.value;
+            modifiedRow[edit.field] = edit.value;
+            hasManualPunchEdit = true;
           }
         });
+      }
+      if (hasManualPunchEdit) {
+        modifiedRow.workedMinutesOverride = undefined;
+        modifiedRow.additionalPunches = undefined;
       }
       
       if (timecardEdits.flagOverrides) {
@@ -137,6 +271,9 @@ export const generateTimecard = async (
           folga: modifiedRow.folga,
           isSpecialDay: modifiedRow.isSpecialDay,
           specialDayName: modifiedRow.specialDayName,
+          workedMinutesOverride: modifiedRow.workedMinutesOverride,
+          additionalPunches: modifiedRow.additionalPunches,
+          punchCount: modifiedRow.punchCount,
         },
         modifiedRow.cargaDiaria,
         modifiedRow.tipoExtra
@@ -164,6 +301,8 @@ export const generateTimecard = async (
     }
   }
 
+  rows = rows.map((row) => applyOccurrences(row, occurrences));
+
   const summary = calculateMonthSummary(rows);
 
   return {
@@ -183,7 +322,8 @@ const generateMonthlyScheduleRows = async (
   punches: Punch[],
   holidays: Holiday[],
   year: number,
-  month: number
+  month: number,
+  timezone: string,
 ): Promise<TimecardDayRow[]> => {
   const monthStart = startOfMonth(new Date(year, month - 1));
   const monthEnd = endOfMonth(new Date(year, month - 1));
@@ -197,6 +337,7 @@ const generateMonthlyScheduleRows = async (
   // Fallback: carregar tipos_dia de todos os schedules MENSAL da empresa
   const allMonthlySchedules = await getMonthlySchedulesForCompany(employee.empresa_id);
   const allTipos: TipoDia[] = [];
+  const punchesByDay = groupPunchesByWorkday(punches, timezone);
   allMonthlySchedules.forEach(s => {
     if (isScheduleMonthlyConfig(s.config)) {
       (s.config.tipos_dia || []).forEach(t => {
@@ -208,23 +349,26 @@ const generateMonthlyScheduleRows = async (
   return days.map((day, index) => {
     const dateStr = format(day, 'yyyy-MM-dd');
     const weekday = getDay(day);
-    const dayPunches = punches
-      .filter((p) => p.timestamp.startsWith(dateStr))
-      .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    const dayPunches = punchesByDay.get(dateStr) || [];
 
     const holiday = holidays.find((h) => h.data === dateStr);
 
     const tipoId = escalaMensal?.dias?.[index] || monthlyConfig.escala_padrao?.[index];
     const tipoDia = monthlyConfig.tipos_dia?.find((t) => t.id === tipoId) || allTipos.find((t) => t.id === tipoId);
 
-    const isFolga = tipoDia?.is_folga || !!holiday;
+    const fallbackDayConfig = resolveScheduleDayConfig(schedule, day, tipoId);
+    const isFolga = tipoDia
+      ? tipoDia.is_folga
+      : (!fallbackDayConfig || fallbackDayConfig.is_extra);
     const isDomingo = weekday === 0;
     const isSabado = weekday === 6;
-    const cargaDiaria = tipoDia?.carga ? toMins(tipoDia.carga) : 0;
+    const cargaDiaria = tipoDia?.carga
+      ? toMins(tipoDia.carga)
+      : toMins(fallbackDayConfig?.carga || '00:00');
 
     const getTime = (idx: number) => {
       if (dayPunches[idx]) {
-        return format(parseISO(dayPunches[idx].timestamp), 'HH:mm');
+        return zonedTime(dayPunches[idx].timestamp, timezone);
       }
       return '';
     };
@@ -242,8 +386,12 @@ const generateMonthlyScheduleRows = async (
       folga: isFolga,
       isSpecialDay: isDomingo || !!holiday,
       specialDayName: holiday?.descricao,
-      almocoLivre: tipoDia?.almoco_livre ?? false,
+      almocoLivre: tipoDia?.almoco_livre ?? fallbackDayConfig?.almoco_livre ?? false,
       intervaloMinimo: 60,
+      workedMinutesOverride: workedMinutes(dayPunches),
+      additionalPunches: dayPunches.slice(6).map((punch) =>
+        zonedTime(punch.timestamp, timezone)),
+      punchCount: dayPunches.length,
     };
 
     let tipoExtra: 'UTIL' | 'SABADO' | 'DOMINGO' | 'FERIADO' | 'FOLGA' = 'UTIL';
@@ -271,56 +419,39 @@ const generateWeeklyScheduleRows = (
   punches: Punch[],
   holidays: Holiday[],
   year: number,
-  month: number
+  month: number,
+  timezone: string,
 ): TimecardDayRow[] => {
   const monthStart = startOfMonth(new Date(year, month - 1));
   const monthEnd = endOfMonth(new Date(year, month - 1));
   const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
-  // Extrai configuração de dias de trabalho do horário
-  const getDiasTrabalho = (): number[] => {
-    if (!schedule || !isScheduleWeekConfig(schedule.config) || !schedule.config.dias) {
-      return [1, 2, 3, 4, 5]; // Seg-Sex padrão
-    }
-    return schedule.config.dias.filter((d) => !d.is_extra).map((d) => d.dia);
-  };
-
-  const getCargaDiariaMinutos = (): number => {
-    if (!schedule || !isScheduleWeekConfig(schedule.config) || !schedule.config.dias) {
-      return 480; // 8h padrão
-    }
-    const primeiroDiaTrabalho = schedule.config.dias.find((d) => !d.is_extra);
-    if (!primeiroDiaTrabalho?.carga) return 480;
-    const [h, m] = primeiroDiaTrabalho.carga.split(':').map(Number);
-    return h * 60 + (m || 0);
-  };
-
-  const cargaDiaria = getCargaDiariaMinutos();
-  const diasTrabalho = getDiasTrabalho();
+  const punchesByDay = groupPunchesByWorkday(punches, timezone);
 
   return days.map((day) => {
     const dateStr = format(day, 'yyyy-MM-dd');
     const weekday = getDay(day);
-    const dayPunches = punches
-      .filter((p) => p.timestamp.startsWith(dateStr))
-      .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    const dayPunches = punchesByDay.get(dateStr) || [];
 
     const holiday = holidays.find((h) => h.data === dateStr);
-    const isFolga = !diasTrabalho.includes(weekday);
+    const weekdayConfig = schedule
+      ? resolveScheduleDayConfig(schedule, day)
+      : undefined;
+    const isFolga = schedule
+      ? (!weekdayConfig || weekdayConfig.is_extra)
+      : ![1, 2, 3, 4, 5].includes(weekday);
     const isDomingo = weekday === 0;
     const isSabado = weekday === 6;
+    const cargaDiaria = weekdayConfig?.carga
+      ? toMins(weekdayConfig.carga)
+      : (isFolga ? 0 : 480);
 
     const getTime = (index: number) => {
       if (dayPunches[index]) {
-        return format(parseISO(dayPunches[index].timestamp), 'HH:mm');
+        return zonedTime(dayPunches[index].timestamp, timezone);
       }
       return '';
     };
-
-    // Buscar config do dia da semana para extrair flag almoço livre
-    const weekdayConfig = schedule && isScheduleWeekConfig(schedule.config) 
-      ? schedule.config.dias?.find(d => d.dia === weekday) 
-      : null;
 
     const row: PointRow = {
       dateObj: dateStr,
@@ -338,6 +469,10 @@ const generateWeeklyScheduleRows = (
       // Flags de Almoço Livre propagadas do ScheduleDayConfig
       almocoLivre: weekdayConfig?.almoco_livre ?? false,
       intervaloMinimo: 60, // CLT: 1 hora
+      workedMinutesOverride: workedMinutes(dayPunches),
+      additionalPunches: dayPunches.slice(6).map((punch) =>
+        zonedTime(punch.timestamp, timezone)),
+      punchCount: dayPunches.length,
     };
 
     // Determina o tipo de extra baseado na prioridade
@@ -359,6 +494,54 @@ const generateWeeklyScheduleRows = (
     };
   });
 };
+
+function applyOccurrences(
+  row: TimecardDayRow,
+  occurrences: AttendanceOccurrence[],
+): TimecardDayRow {
+  const applicable = occurrences.filter((occurrence) =>
+    row.dateObj >= occurrence.starts_on && row.dateObj <= occurrence.ends_on);
+  if (applicable.length === 0) return row;
+
+  const fullDay = applicable.find((occurrence) =>
+    ['leave', 'vacation', 'justification'].includes(occurrence.occurrence_type)
+    && occurrence.minutes_credit === 0);
+  if (fullDay) {
+    return {
+      ...row,
+      occurrences: applicable,
+      justificativa: {
+        tipo: fullDay.occurrence_type,
+        observacao: fullDay.reason,
+      },
+      normais: row.folga ? '' : toHHMM(row.cargaDiaria),
+      faltas: '',
+      ex50: '',
+      ex70: '',
+      ex100: '',
+    };
+  }
+
+  const creditedMinutes = applicable.reduce(
+    (total, occurrence) => total + occurrence.minutes_credit,
+    0,
+  );
+  const missingMinutes = toMins(row.faltas);
+  const effectiveCredit = Math.min(missingMinutes, creditedMinutes);
+  return {
+    ...row,
+    occurrences: applicable,
+    justificativa: {
+      tipo: applicable.map((occurrence) => occurrence.occurrence_type).join(', '),
+      observacao: applicable.map((occurrence) => occurrence.reason).join(' • '),
+    },
+    normais: toHHMM(Math.min(
+      row.cargaDiaria,
+      toMins(row.normais) + effectiveCredit,
+    )),
+    faltas: toHHMM(Math.max(0, missingMinutes - effectiveCredit)),
+  };
+}
 
 // ============= FUNÇÕES DE RESUMO =============
 

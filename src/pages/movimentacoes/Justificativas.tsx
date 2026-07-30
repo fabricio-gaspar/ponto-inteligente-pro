@@ -16,10 +16,16 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { FileText, Plus, Search, CheckCircle, XCircle, Clock, Paperclip, Pencil, Trash2 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
 import { getEmployees } from '@/services/databaseService';
 import { Employee } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import {
+  cancelAttendanceOccurrence,
+  createAttendanceOccurrence,
+  decideAttendanceOccurrence,
+  listAttendanceOccurrences,
+  updateAttendanceOccurrence,
+} from '@/services/attendanceOccurrenceService';
 
 interface Justificativa {
   id: string;
@@ -57,12 +63,38 @@ export default function Justificativas() {
   }, []);
 
   const loadData = async () => {
-    const [emps, justRes] = await Promise.all([
+    const [emps, occurrences] = await Promise.all([
       getEmployees(),
-      supabase.from('justificativas').select('*').order('created_at', { ascending: false }),
+      listAttendanceOccurrences({ types: ['justification', 'leave', 'vacation'] }),
     ]);
     setEmployees(emps);
-    setJustificativas((justRes.data || []) as Justificativa[]);
+    const names = Object.fromEntries(emps.map((employee) => [employee.id, employee.nome]));
+    const statusLabel: Record<string, string> = {
+      pending: 'PENDENTE',
+      approved: 'APROVADO',
+      rejected: 'REJEITADO',
+      cancelled: 'CANCELADO',
+    };
+    setJustificativas(occurrences.map((occurrence) => {
+      const evidence = occurrence.evidence && typeof occurrence.evidence === 'object'
+        && !Array.isArray(occurrence.evidence)
+        ? occurrence.evidence
+        : {};
+      return {
+        id: occurrence.id,
+        funcionario_id: occurrence.employee_id,
+        funcionario: names[occurrence.employee_id] || 'Funcionário',
+        motivo: typeof evidence.motivo === 'string'
+          ? evidence.motivo
+          : occurrence.reason,
+        data_inicio: occurrence.starts_on,
+        data_fim: occurrence.ends_on,
+        status: statusLabel[occurrence.status] || 'PENDENTE',
+        observacao: typeof evidence.observacao === 'string'
+          ? evidence.observacao
+          : null,
+      };
+    }));
   };
 
   const resetForm = () => {
@@ -92,29 +124,31 @@ export default function Justificativas() {
       toast({ title: 'Campos obrigatórios', description: 'Preencha todos os campos obrigatórios.', variant: 'destructive' });
       return;
     }
-    const funcionario = employees.find(e => e.id === formData.funcionario_id);
+    const lowerReason = formData.motivo.toLocaleLowerCase('pt-BR');
+    const occurrenceType = lowerReason.includes('férias')
+      ? 'vacation' as const
+      : lowerReason.includes('licença') || lowerReason.includes('atestado')
+        ? 'leave' as const
+        : 'justification' as const;
+    const payload = {
+      employeeId: formData.funcionario_id,
+      occurrenceType,
+      startsOn: formData.data_inicio,
+      endsOn: formData.data_fim,
+      minutesCredit: 0,
+      reason: formData.motivo,
+      evidence: {
+        source: 'rh',
+        motivo: formData.motivo,
+        observacao: formData.observacao,
+      },
+    };
 
     if (editingJustificativa) {
-      await supabase.from('justificativas').update({
-        funcionario_id: formData.funcionario_id,
-        funcionario: funcionario?.nome || '',
-        motivo: formData.motivo,
-        data_inicio: formData.data_inicio,
-        data_fim: formData.data_fim,
-        status: formData.status,
-        observacao: formData.observacao || null,
-      }).eq('id', editingJustificativa.id);
+      await updateAttendanceOccurrence(editingJustificativa.id, payload);
       toast({ title: 'Justificativa atualizada', description: 'A justificativa foi atualizada com sucesso.' });
     } else {
-      await supabase.from('justificativas').insert({
-        funcionario_id: formData.funcionario_id,
-        funcionario: funcionario?.nome || '',
-        motivo: formData.motivo,
-        data_inicio: formData.data_inicio,
-        data_fim: formData.data_fim,
-        status: formData.status,
-        observacao: formData.observacao || null,
-      });
+      await createAttendanceOccurrence({ ...payload, status: 'pending' });
       toast({ title: 'Justificativa registrada', description: 'A justificativa foi registrada com sucesso.' });
     }
 
@@ -124,14 +158,18 @@ export default function Justificativas() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Tem certeza que deseja excluir esta justificativa?')) return;
-    await supabase.from('justificativas').delete().eq('id', id);
+    const reason = window.prompt('Informe o motivo do cancelamento (mínimo 10 caracteres):');
+    if (!reason) return;
+    await cancelAttendanceOccurrence(id, reason);
     loadData();
-    toast({ title: 'Justificativa excluída', description: 'A justificativa foi excluída com sucesso.' });
+    toast({ title: 'Justificativa cancelada', description: 'O histórico foi preservado para auditoria.' });
   };
 
   const handleChangeStatus = async (id: string, status: string) => {
-    await supabase.from('justificativas').update({ status }).eq('id', id);
+    await decideAttendanceOccurrence(
+      id,
+      status === 'APROVADO' ? 'approved' : 'rejected',
+    );
     loadData();
     toast({ title: status === 'APROVADO' ? 'Justificativa aprovada' : 'Justificativa rejeitada', description: `A justificativa foi ${status === 'APROVADO' ? 'aprovada' : 'rejeitada'} com sucesso.` });
   };
@@ -140,6 +178,7 @@ export default function Justificativas() {
     switch (status) {
       case 'APROVADO': return <Badge className="bg-green-100 text-green-700"><CheckCircle className="w-3 h-3 mr-1" />Aprovado</Badge>;
       case 'REJEITADO': return <Badge className="bg-red-100 text-red-700"><XCircle className="w-3 h-3 mr-1" />Rejeitado</Badge>;
+      case 'CANCELADO': return <Badge variant="secondary">Cancelado</Badge>;
       default: return <Badge className="bg-yellow-100 text-yellow-700"><Clock className="w-3 h-3 mr-1" />Pendente</Badge>;
     }
   };

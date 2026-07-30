@@ -16,8 +16,8 @@ export default function ResetPassword() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      toast({ title: 'Senha fraca', description: 'A senha deve ter pelo menos 6 caracteres.', variant: 'destructive' });
+    if (password.length < 10) {
+      toast({ title: 'Senha fraca', description: 'A senha deve ter pelo menos 10 caracteres.', variant: 'destructive' });
       return;
     }
     if (password !== confirm) {
@@ -63,11 +63,11 @@ export default function ResetPassword() {
                 <Input
                   id="new-password"
                   type="password"
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Mínimo 10 caracteres"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   required
-                  minLength={6}
+                  minLength={10}
                   className="pl-10 h-9 text-sm"
                 />
               </div>
@@ -83,7 +83,7 @@ export default function ResetPassword() {
                   value={confirm}
                   onChange={e => setConfirm(e.target.value)}
                   required
-                  minLength={6}
+                  minLength={10}
                   className="pl-10 h-9 text-sm"
                 />
               </div>

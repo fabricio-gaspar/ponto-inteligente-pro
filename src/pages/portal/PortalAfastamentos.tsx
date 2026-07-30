@@ -4,16 +4,22 @@ import { Briefcase, Loader2 } from 'lucide-react';
 
 export default function PortalAfastamentos() {
   const { employee, portalFetch } = usePortal();
-  const [afastamentos, setAfastamentos] = useState<any[]>([]);
+  const [afastamentos, setAfastamentos] = useState<Array<{
+    id: string;
+    occurrence_type: string;
+    starts_on: string;
+    ends_on: string;
+    reason: string;
+  }>>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!employee) return;
-    portalFetch('afastamentos', { employee_id: employee.id })
+    portalFetch<typeof afastamentos>('afastamentos', { employee_id: employee.id })
       .then(setAfastamentos)
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [employee]);
+  }, [employee, portalFetch]);
 
   const tipoLabel: Record<string, string> = {
     FERIAS: 'Férias',
@@ -60,17 +66,17 @@ export default function PortalAfastamentos() {
                   <tr key={a.id} className="border-t border-[hsl(215,20%,18%)]">
                     <td className="px-4 py-3">
                       <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-[hsl(215,20%,22%)]">
-                        {tipoLabel[a.tipo] || a.tipo}
+                        {tipoLabel[a.occurrence_type] || a.occurrence_type}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-xs">
-                      {a.data_inicio ? new Date(a.data_inicio + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}
+                      {a.starts_on ? new Date(a.starts_on + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}
                     </td>
                     <td className="px-4 py-3 text-xs">
-                      {a.data_fim ? new Date(a.data_fim + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}
+                      {a.ends_on ? new Date(a.ends_on + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}
                     </td>
                     <td className="px-4 py-3 text-xs text-[hsl(215,20%,55%)]">
-                      {a.motivo || a.observacoes || '—'}
+                      {a.reason || '—'}
                     </td>
                   </tr>
                 ))}

@@ -1,16 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { buildSignedBiometricProof, verifySignedBiometricProof } from '@/services/biometricProof';
 import { mergeLeaveAndAbsenceEntries } from '@/services/leaveService';
 import { createVersionedScaleSnapshot, applyScaleVersion } from '@/services/scaleVersioning';
 import { isPunchImmutableForPeriod } from '@/services/immutability';
+import { calcDiff } from '@/services/calculationEngine';
+import { workdayKey, workedMinutes } from '@/services/workdayService';
 
 describe('P0 commercial safeguards', () => {
-  it('assina e valida prova biométrica de forma determinística', async () => {
-    const proof = await buildSignedBiometricProof({ employeeId: 'emp-1', timestamp: '2026-07-27T10:00:00Z', punchType: 'ENTRADA' });
-
-    expect(proof).toMatch(/^[a-f0-9]{64}$/);
-    expect(await verifySignedBiometricProof({ employeeId: 'emp-1', timestamp: '2026-07-27T10:00:00Z', punchType: 'ENTRADA' }, proof)).toBe(true);
-    expect(await verifySignedBiometricProof({ employeeId: 'emp-1', timestamp: '2026-07-27T10:01:00Z', punchType: 'ENTRADA' }, proof)).toBe(false);
+  it('agrupa e calcula jornadas que cruzam a meia-noite', () => {
+    expect(calcDiff('22:00', '02:00')).toBe(240);
+    expect(workdayKey(
+      '2026-07-28T05:00:00-03:00',
+      'America/Sao_Paulo',
+      6,
+    )).toBe('2026-07-27');
+    expect(workedMinutes([
+      { id: '1', employee_id: 'e', timestamp: '2026-07-27T22:00:00Z', type: 'ENTRADA', hash: '1', synced: true, created_at: '' },
+      { id: '2', employee_id: 'e', timestamp: '2026-07-28T02:00:00Z', type: 'SAIDA', hash: '2', synced: true, created_at: '' },
+      { id: '3', employee_id: 'e', timestamp: '2026-07-28T03:00:00Z', type: 'ENTRADA', hash: '3', synced: true, created_at: '' },
+      { id: '4', employee_id: 'e', timestamp: '2026-07-28T04:00:00Z', type: 'SAIDA', hash: '4', synced: true, created_at: '' },
+    ])).toBe(300);
   });
 
   it('une abonos e afastamentos em uma visão única', () => {

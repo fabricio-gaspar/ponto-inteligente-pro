@@ -1,20 +1,52 @@
 import React, { useEffect, useState } from 'react';
 import { usePortal } from '@/contexts/PortalContext';
-import { User, Building2, Clock, Briefcase, MapPin, Phone, Mail } from 'lucide-react';
-import { Loader2 } from 'lucide-react';
+import { User, Building2, Phone, Loader2, LockKeyhole, AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+
+type PortalData = Record<string, string | null | undefined>;
 
 export default function PortalDados() {
-  const { employee, portalFetch } = usePortal();
-  const [dados, setDados] = useState<any>(null);
+  const { employee, portalFetch, markPasswordChanged } = usePortal();
+  const [dados, setDados] = useState<PortalData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
 
   useEffect(() => {
     if (!employee) return;
     portalFetch('dados', { employee_id: employee.id })
-      .then(setDados)
+      .then((data) => setDados(data as PortalData))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [employee]);
+  }, [employee, portalFetch]);
+
+  const handlePasswordChange = async () => {
+    setPasswordMessage('');
+    if (newPassword.length < 10 || newPassword !== confirmPassword) {
+      setPasswordMessage('Use ao menos 10 caracteres e confirme a mesma senha.');
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await portalFetch('alterar-senha', {
+        senha: currentPassword,
+        novaSenha: newPassword,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordMessage('Senha alterada com segurança.');
+      markPasswordChanged();
+    } catch (cause) {
+      setPasswordMessage(cause instanceof Error ? cause.message : 'Falha ao alterar senha.');
+    } finally {
+      setChangingPassword(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -71,6 +103,53 @@ export default function PortalDados() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <h1 className="text-xl font-bold">Meus Dados</h1>
+
+      <div className="bg-[hsl(220,25%,15%)] border border-[hsl(215,20%,22%)] rounded-2xl overflow-hidden">
+        <div className="flex items-center gap-2 px-5 py-3 border-b border-[hsl(215,20%,22%)] bg-[hsl(220,25%,13%)]">
+          <LockKeyhole className="w-4 h-4 text-[hsl(200,98%,50%)]" />
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-[hsl(215,20%,60%)]">
+            Segurança do acesso
+          </h2>
+        </div>
+        <div className="space-y-3 p-5">
+          {employee?.must_change_password && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-300">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              Troque a senha inicial antes de utilizar o portal regularmente.
+            </div>
+          )}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Input
+              type="password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              placeholder="Senha atual"
+            />
+            <Input
+              type="password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              placeholder="Nova senha"
+            />
+            <Input
+              type="password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              placeholder="Confirmar nova senha"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-[hsl(215,20%,55%)]">{passwordMessage}</p>
+            <Button
+              onClick={() => void handlePasswordChange()}
+              disabled={changingPassword || !currentPassword || !newPassword}
+            >
+              {changingPassword && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Alterar senha
+            </Button>
+          </div>
+        </div>
+      </div>
 
       {sections.map((section) => (
         <div

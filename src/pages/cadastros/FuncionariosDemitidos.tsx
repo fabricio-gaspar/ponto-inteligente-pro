@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import { UserX, Search, Eye, RotateCcw, Calendar, FileText } from 'lucide-react'
 import { Separator } from '@/components/ui/separator';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 interface DismissedEmployee {
   id: string;
@@ -39,27 +40,31 @@ export default function FuncionariosDemitidos() {
   const [selectedEmployee, setSelectedEmployee] = useState<DismissedEmployee | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
 
-  useEffect(() => { loadData(); }, []);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     const [empRes, compRes] = await Promise.all([
       supabase.from('employees')
         .select('id, nome, cpf, matricula, empresa_id, departamento, funcao, data_admissao, data_demissao, motivo_demissao, foto_base64')
+        .eq('organization_id', activeOrganizationId!)
         .eq('ativo', false)
         .not('data_demissao', 'is', null)
         .order('data_demissao', { ascending: false }),
-      supabase.from('companies').select('id, nome').order('nome'),
+      supabase.from('companies').select('id, nome').eq('organization_id', activeOrganizationId!).order('nome'),
     ]);
     setEmployees(empRes.data || []);
     setCompanies(compRes.data || []);
-  };
+  }, [activeOrganizationId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const handleReactivate = async (id: string) => {
     if (!window.confirm('Deseja reativar este funcionário? Ele voltará à listagem de funcionários ativos.')) return;
     const { error } = await supabase.from('employees').update({
       ativo: true, data_demissao: null, motivo_demissao: null,
-    }).eq('id', id);
+    }).eq('organization_id', activeOrganizationId!).eq('id', id);
     if (error) {
       toast({ title: 'Erro', description: error.message, variant: 'destructive' });
       return;

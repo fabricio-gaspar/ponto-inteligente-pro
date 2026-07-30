@@ -1,11 +1,13 @@
-import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, AuditLog, AssinaturaEspelho, isScheduleMonthlyConfig, TipoDia, ScheduleMonthlyConfig, TimecardEdits } from '../types';
-import { generatePunchHash, defaultExtraConfig } from './calculationEngine';
-import { buildSignedBiometricProof } from './biometricProof';
+import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, AuditLog, isScheduleMonthlyConfig, TipoDia, ScheduleMonthlyConfig, TimecardEdits } from '../types';
+import { defaultExtraConfig } from './calculationEngine';
 import { supabase } from '@/integrations/supabase/client';
+import { requireActiveOrganizationId } from './organizationScope';
+import { recordSecurePunch } from './securePunchService';
 
-// ============= AUDIT LOGS (Portaria 671) =============
+// ============= AUDIT LOGS =============
 
 export const createAuditLog = async (log: Omit<AuditLog, 'id' | 'timestamp'>): Promise<AuditLog> => {
+  const organizationId = requireActiveOrganizationId();
   const { data, error } = await supabase
     .from('audit_logs')
     .insert({
@@ -14,6 +16,7 @@ export const createAuditLog = async (log: Omit<AuditLog, 'id' | 'timestamp'>): P
       entity_id: log.entity_id,
       user_id: log.user_id || null,
       details: log.details as any,
+      organization_id: organizationId,
     })
     .select()
     .single();
@@ -22,7 +25,10 @@ export const createAuditLog = async (log: Omit<AuditLog, 'id' | 'timestamp'>): P
 };
 
 export const getAuditLogs = async (entityType?: string, entityId?: string): Promise<AuditLog[]> => {
-  let query = supabase.from('audit_logs').select('*').order('timestamp', { ascending: false });
+  const organizationId = requireActiveOrganizationId();
+  let query = supabase.from('audit_logs').select('*')
+    .eq('organization_id', organizationId)
+    .order('timestamp', { ascending: false });
   if (entityType) query = query.eq('entity_type', entityType);
   if (entityId) query = query.eq('entity_id', entityId);
   const { data, error } = await query;
@@ -33,7 +39,8 @@ export const getAuditLogs = async (entityType?: string, entityId?: string): Prom
 // ============= EMPLOYEES =============
 
 export const getEmployees = async (): Promise<Employee[]> => {
-  const { data, error } = await supabase.from('employees').select('*').order('nome');
+  const { data, error } = await supabase.from('employees').select('*')
+    .eq('organization_id', requireActiveOrganizationId()).order('nome');
   if (error) throw error;
   return (data || []) as any[];
 };
@@ -42,54 +49,70 @@ export const getEmployeesLight = async (): Promise<Omit<Employee, 'foto_base64'>
   const { data, error } = await supabase
     .from('employees')
     .select('id, nome, cpf, matricula, empresa_id, departamento, funcao, facial_enabled, ativo, horario_id, data_admissao, data_demissao, created_at, updated_at, portal_nivel, numero_folha, numero_identificador, estrutura, email, telefone, celular')
+    .eq('organization_id', requireActiveOrganizationId())
     .order('nome');
   if (error) throw error;
   return (data || []) as any[];
 };
 
 export const getEmployeeById = async (id: string): Promise<Employee | undefined> => {
-  const { data, error } = await supabase.from('employees').select('*').eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('employees').select('*')
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id).maybeSingle();
   if (error) throw error;
   return data as any || undefined;
 };
 
 export const getEmployeeByMatricula = async (matricula: string): Promise<Employee | undefined> => {
-  const { data, error } = await supabase.from('employees').select('*').eq('matricula', matricula).maybeSingle();
+  const { data, error } = await supabase.from('employees').select('*')
+    .eq('organization_id', requireActiveOrganizationId())
+    .eq('matricula', matricula).maybeSingle();
   if (error) throw error;
   return data as any || undefined;
 };
 
 export const getEmployeeByCPF = async (cpf: string): Promise<Employee | undefined> => {
   const cleanCPF = cpf.replace(/\D/g, '');
+  const organizationId = requireActiveOrganizationId();
   // Try exact match first, then normalized match
-  const { data, error } = await supabase.from('employees').select('*').eq('cpf', cleanCPF).maybeSingle();
+  const { data, error } = await supabase.from('employees').select('*')
+    .eq('organization_id', organizationId).eq('cpf', cleanCPF).maybeSingle();
   if (error) {
     // Fallback: CPF may be stored with mask, search with ilike
-    const { data: allData, error: err2 } = await supabase.from('employees').select('*').ilike('cpf', `%${cleanCPF.slice(-6)}%`);
+    const { data: allData, error: err2 } = await supabase.from('employees').select('*')
+      .eq('organization_id', organizationId).ilike('cpf', `%${cleanCPF.slice(-6)}%`);
     if (err2) throw err2;
     return (allData || []).find((e: any) => e.cpf.replace(/\D/g, '') === cleanCPF) as any || undefined;
   }
   if (data) return data as any;
   // Fallback: search by last digits if stored with mask
-  const { data: fallback, error: err3 } = await supabase.from('employees').select('*').ilike('cpf', `%${cleanCPF.slice(-6)}%`);
+  const { data: fallback, error: err3 } = await supabase.from('employees').select('*')
+    .eq('organization_id', organizationId).ilike('cpf', `%${cleanCPF.slice(-6)}%`);
   if (err3) throw err3;
   return (fallback || []).find((e: any) => e.cpf.replace(/\D/g, '') === cleanCPF) as any || undefined;
 };
 
 export const createEmployee = async (data: Omit<Employee, 'id' | 'created_at' | 'updated_at'>): Promise<Employee> => {
-  const { data: result, error } = await supabase.from('employees').insert(data as any).select().single();
+  const { data: result, error } = await supabase.from('employees').insert({
+    ...data,
+    organization_id: requireActiveOrganizationId(),
+  } as any).select().single();
   if (error) throw error;
   return result as any;
 };
 
 export const updateEmployee = async (id: string, data: Partial<Employee>): Promise<Employee | null> => {
-  const { data: result, error } = await supabase.from('employees').update(data as any).eq('id', id).select().single();
+  const { data: result, error } = await supabase.from('employees').update(data as any)
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id).select().single();
   if (error) throw error;
   return result as any;
 };
 
 export const deleteEmployee = async (id: string): Promise<boolean> => {
-  const { error } = await supabase.from('employees').delete().eq('id', id);
+  const { error } = await supabase.from('employees').update({
+    ativo: false,
+    data_demissao: new Date().toISOString().slice(0, 10),
+    motivo_demissao: 'Desativado pelo sistema',
+  }).eq('organization_id', requireActiveOrganizationId()).eq('id', id);
   if (error) throw error;
   return true;
 };
@@ -97,31 +120,38 @@ export const deleteEmployee = async (id: string): Promise<boolean> => {
 // ============= COMPANIES =============
 
 export const getCompanies = async (): Promise<Company[]> => {
-  const { data, error } = await supabase.from('companies').select('*').order('nome');
+  const { data, error } = await supabase.from('companies').select('*')
+    .eq('organization_id', requireActiveOrganizationId()).order('nome');
   if (error) throw error;
   return (data || []) as any[];
 };
 
 export const getCompanyById = async (id: string): Promise<Company | undefined> => {
-  const { data, error } = await supabase.from('companies').select('*').eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('companies').select('*')
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id).maybeSingle();
   if (error) throw error;
   return data as any || undefined;
 };
 
 export const createCompany = async (data: Omit<Company, 'id' | 'created_at'>): Promise<Company> => {
-  const { data: result, error } = await supabase.from('companies').insert(data as any).select().single();
+  const { data: result, error } = await supabase.from('companies').insert({
+    ...data,
+    organization_id: requireActiveOrganizationId(),
+  } as any).select().single();
   if (error) throw error;
   return result as any;
 };
 
 export const updateCompany = async (id: string, data: Partial<Company>): Promise<Company | null> => {
-  const { data: result, error } = await supabase.from('companies').update(data as any).eq('id', id).select().single();
+  const { data: result, error } = await supabase.from('companies').update(data as any)
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id).select().single();
   if (error) throw error;
   return result as any;
 };
 
 export const deleteCompany = async (id: string): Promise<boolean> => {
-  const { error } = await supabase.from('companies').delete().eq('id', id);
+  const { error } = await supabase.from('companies').update({ ativo: false })
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id);
   if (error) throw error;
   return true;
 };
@@ -129,31 +159,38 @@ export const deleteCompany = async (id: string): Promise<boolean> => {
 // ============= SCHEDULES =============
 
 export const getSchedules = async (): Promise<Schedule[]> => {
-  const { data, error } = await supabase.from('schedules').select('*').order('numero');
+  const { data, error } = await supabase.from('schedules').select('*')
+    .eq('organization_id', requireActiveOrganizationId()).order('numero');
   if (error) throw error;
   return (data || []) as any[];
 };
 
 export const getScheduleById = async (id: string): Promise<Schedule | undefined> => {
-  const { data, error } = await supabase.from('schedules').select('*').eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('schedules').select('*')
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id).maybeSingle();
   if (error) throw error;
   return data as any || undefined;
 };
 
 export const createSchedule = async (data: Omit<Schedule, 'id' | 'created_at'>): Promise<Schedule> => {
-  const { data: result, error } = await supabase.from('schedules').insert(data as any).select().single();
+  const { data: result, error } = await supabase.from('schedules').insert({
+    ...data,
+    organization_id: requireActiveOrganizationId(),
+  } as any).select().single();
   if (error) throw error;
   return result as any;
 };
 
 export const updateSchedule = async (id: string, data: Partial<Schedule>): Promise<Schedule | null> => {
-  const { data: result, error } = await supabase.from('schedules').update(data as any).eq('id', id).select().single();
+  const { data: result, error } = await supabase.from('schedules').update(data as any)
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id).select().single();
   if (error) throw error;
   return result as any;
 };
 
 export const deleteSchedule = async (id: string): Promise<boolean> => {
-  const { error } = await supabase.from('schedules').delete().eq('id', id);
+  const { error } = await supabase.from('schedules').update({ desativado: true })
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id);
   if (error) throw error;
   return true;
 };
@@ -161,7 +198,8 @@ export const deleteSchedule = async (id: string): Promise<boolean> => {
 // ============= DEPARTAMENTOS =============
 
 export const getDepartamentos = async (): Promise<string[]> => {
-  const { data, error } = await supabase.from('departments').select('descricao').order('descricao');
+  const { data, error } = await supabase.from('departments').select('descricao')
+    .eq('organization_id', requireActiveOrganizationId()).order('descricao');
   if (error) throw error;
   return (data || []).map((d: any) => d.descricao);
 };
@@ -169,7 +207,8 @@ export const getDepartamentos = async (): Promise<string[]> => {
 // ============= FUNÇÕES =============
 
 export const getFuncoes = async (): Promise<string[]> => {
-  const { data, error } = await supabase.from('funcoes').select('descricao').order('descricao');
+  const { data, error } = await supabase.from('funcoes').select('descricao')
+    .eq('organization_id', requireActiveOrganizationId()).order('descricao');
   if (error) throw error;
   return (data || []).map((f: any) => f.descricao);
 };
@@ -199,6 +238,7 @@ export const getOrCreateMonthlyScheduleForCompany = async (empresaId: string, no
   const { data, error } = await supabase
     .from('schedules')
     .select('*')
+    .eq('organization_id', requireActiveOrganizationId())
     .eq('tipo', 'MENSAL')
     .eq('empresa_id', empresaId)
     .limit(1);
@@ -228,6 +268,7 @@ export const getMonthlySchedulesForCompany = async (empresaId: string): Promise<
   const { data, error } = await supabase
     .from('schedules')
     .select('*')
+    .eq('organization_id', requireActiveOrganizationId())
     .eq('tipo', 'MENSAL')
     .eq('empresa_id', empresaId);
   if (error) throw error;
@@ -255,9 +296,27 @@ export const createMonthlyScheduleForCompany = async (empresaId: string, nome: s
 // ============= PUNCHES =============
 
 export const getPunches = async (): Promise<Punch[]> => {
-  const { data, error } = await supabase.from('punches').select('*').order('timestamp', { ascending: false });
+  const { data, error } = await supabase.from('punches').select('*')
+    .eq('organization_id', requireActiveOrganizationId())
+    .order('timestamp', { ascending: false });
   if (error) throw error;
   return (data || []) as any[];
+};
+
+export const getPunchesBetween = async (
+  startDate: string,
+  endDate: string,
+): Promise<Punch[]> => {
+  const { data, error } = await supabase
+    .from('punches')
+    .select('id, employee_id, timestamp, type, hash, nsr, synced, locked, locked_at, device_id, lat, lng, created_at')
+    .eq('organization_id', requireActiveOrganizationId())
+    .eq('status', 'ATIVO')
+    .gte('timestamp', `${startDate}T00:00:00`)
+    .lte('timestamp', `${endDate}T23:59:59.999`)
+    .order('timestamp', { ascending: true });
+  if (error) throw error;
+  return (data || []) as Punch[];
 };
 
 export const getTodayPunches = async (): Promise<Punch[]> => {
@@ -265,6 +324,7 @@ export const getTodayPunches = async (): Promise<Punch[]> => {
   const { data, error } = await supabase
     .from('punches')
     .select('id, employee_id, timestamp, type, hash, nsr, synced, locked, locked_at, device_id, lat, lng, created_at')
+    .eq('organization_id', requireActiveOrganizationId())
     .gte('timestamp', today)
     .lte('timestamp', today + 'T23:59:59')
     .order('timestamp', { ascending: false });
@@ -273,7 +333,9 @@ export const getTodayPunches = async (): Promise<Punch[]> => {
 };
 
 export const getPunchesByEmployee = async (employeeId: string, startDate?: string, endDate?: string): Promise<Punch[]> => {
-  let query = supabase.from('punches').select('*').eq('employee_id', employeeId).order('timestamp');
+  let query = supabase.from('punches').select('*')
+    .eq('organization_id', requireActiveOrganizationId())
+    .eq('employee_id', employeeId).eq('status', 'ATIVO').order('timestamp');
   if (startDate) query = query.gte('timestamp', startDate);
   if (endDate) query = query.lte('timestamp', endDate + 'T23:59:59');
   const { data, error } = await query;
@@ -294,31 +356,21 @@ export const createPunch = async (data: {
   foto_base64?: string;
   device_id?: string;
 }): Promise<Punch> => {
-  const timestamp = new Date().toISOString();
-  const hashData = `${data.employee_id}|${timestamp}|${data.type}|${data.lat || ''}|${data.lng || ''}`;
-  const hash = await generatePunchHash(hashData);
-  const biometricProof = await buildSignedBiometricProof({ employeeId: data.employee_id, timestamp, punchType: data.type, deviceId: data.device_id });
-  
-  const { data: result, error } = await supabase.from('punches').insert({
-    employee_id: data.employee_id,
-    timestamp,
+  const result = await recordSecurePunch({
+    employeeId: data.employee_id,
     type: data.type,
-    lat: data.lat,
-    lng: data.lng,
-    hash,
-    foto_base64: data.foto_base64,
-    synced: true,
-    device_id: data.device_id,
-    biometric_proof: biometricProof,
-  }).select().single();
-  if (error) throw error;
-  return result as any;
+    latitude: data.lat,
+    longitude: data.lng,
+    source: data.device_id ? 'kiosk' : 'web',
+  });
+  return result.punch;
 };
 
 // ============= HOLIDAYS =============
 
 export const getHolidays = async (year?: number): Promise<Holiday[]> => {
-  let query = supabase.from('holidays').select('*').order('data');
+  let query = supabase.from('holidays').select('*')
+    .eq('organization_id', requireActiveOrganizationId()).order('data');
   if (year) {
     query = query.gte('data', `${year}-01-01`).lte('data', `${year}-12-31`);
   }
@@ -328,25 +380,31 @@ export const getHolidays = async (year?: number): Promise<Holiday[]> => {
 };
 
 export const isHoliday = async (date: string, empresaId?: string): Promise<Holiday | undefined> => {
-  const { data, error } = await supabase.from('holidays').select('*').eq('data', date);
+  const { data, error } = await supabase.from('holidays').select('*')
+    .eq('organization_id', requireActiveOrganizationId()).eq('data', date);
   if (error) throw error;
   return (data || []).find((h: any) => !h.empresa_id || h.empresa_id === empresaId) as any || undefined;
 };
 
 export const createHoliday = async (data: Omit<Holiday, 'id'>): Promise<Holiday> => {
-  const { data: result, error } = await supabase.from('holidays').insert(data as any).select().single();
+  const { data: result, error } = await supabase.from('holidays').insert({
+    ...data,
+    organization_id: requireActiveOrganizationId(),
+  } as any).select().single();
   if (error) throw error;
   return result as any;
 };
 
 export const updateHoliday = async (id: string, data: Partial<Holiday>): Promise<Holiday | null> => {
-  const { data: result, error } = await supabase.from('holidays').update(data as any).eq('id', id).select().single();
+  const { data: result, error } = await supabase.from('holidays').update(data as any)
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id).select().single();
   if (error) throw error;
   return result as any;
 };
 
 export const deleteHoliday = async (id: string): Promise<boolean> => {
-  const { error } = await supabase.from('holidays').delete().eq('id', id);
+  const { error } = await supabase.from('holidays').delete()
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id);
   if (error) throw error;
   return true;
 };
@@ -354,25 +412,32 @@ export const deleteHoliday = async (id: string): Promise<boolean> => {
 // ============= EXTRA CONFIG =============
 
 export const getExtraConfig = async (): Promise<ExtraConfig> => {
-  const { data, error } = await supabase.from('extra_config').select('config').limit(1).maybeSingle();
+  const { data, error } = await supabase.from('extra_config').select('config')
+    .eq('organization_id', requireActiveOrganizationId()).limit(1).maybeSingle();
   if (error) throw error;
   return data?.config as ExtraConfig || defaultExtraConfig;
 };
 
 export const saveExtraConfig = async (config: ExtraConfig): Promise<void> => {
+  const organizationId = requireActiveOrganizationId();
   // Upsert: check if exists
-  const { data: existing } = await supabase.from('extra_config').select('id').limit(1).maybeSingle();
+  const { data: existing } = await supabase.from('extra_config').select('id')
+    .eq('organization_id', organizationId).limit(1).maybeSingle();
   if (existing) {
     await supabase.from('extra_config').update({ config: config as any }).eq('id', existing.id);
   } else {
-    await supabase.from('extra_config').insert({ config: config as any });
+    await supabase.from('extra_config').insert({
+      config: config as any,
+      organization_id: organizationId,
+    });
   }
 };
 
 // ============= ESCALAS MENSAIS =============
 
 export const getEscalasMensais = async (ano?: number, mes?: number): Promise<EscalaMensal[]> => {
-  let query = supabase.from('escalas_mensais').select('*');
+  let query = supabase.from('escalas_mensais').select('*')
+    .eq('organization_id', requireActiveOrganizationId());
   if (ano) query = query.eq('ano', ano);
   if (mes) query = query.eq('mes', mes);
   const { data, error } = await query;
@@ -384,6 +449,7 @@ export const getEscalaMensal = async (employeeId: string, ano: number, mes: numb
   const { data, error } = await supabase
     .from('escalas_mensais')
     .select('*')
+    .eq('organization_id', requireActiveOrganizationId())
     .eq('employee_id', employeeId)
     .eq('ano', ano)
     .eq('mes', mes)
@@ -394,6 +460,7 @@ export const getEscalaMensal = async (employeeId: string, ano: number, mes: numb
 
 export const createEscalaMensal = async (data: Omit<EscalaMensal, 'id' | 'created_at' | 'updated_at'>): Promise<EscalaMensal> => {
   const { data: result, error } = await supabase.from('escalas_mensais').insert({
+    organization_id: requireActiveOrganizationId(),
     employee_id: data.employee_id,
     horario_id: data.horario_id,
     ano: data.ano,
@@ -408,7 +475,8 @@ export const updateEscalaMensal = async (id: string, data: Partial<EscalaMensal>
   const updateData: any = {};
   if (data.dias) updateData.dias = data.dias;
   if (data.horario_id) updateData.horario_id = data.horario_id;
-  const { data: result, error } = await supabase.from('escalas_mensais').update(updateData).eq('id', id).select().single();
+  const { data: result, error } = await supabase.from('escalas_mensais').update(updateData)
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id).select().single();
   if (error) throw error;
   return result as any;
 };
@@ -423,6 +491,7 @@ export const createEscalaVersion = async (employeeId: string, ano: number, mes: 
     created_at: new Date().toISOString(),
   };
   await supabase.from('audit_logs').insert({
+    organization_id: requireActiveOrganizationId(),
     action: 'SCALE_VERSION_CREATED',
     entity_type: 'escala',
     entity_id: `${employeeId}_${ano}_${mes}`,
@@ -454,7 +523,9 @@ export const gerarEscalaMensalFromPadrao = async (
 // ============= LOCK PUNCH =============
 
 export const lockPunch = async (id: string): Promise<boolean> => {
-  const { error } = await supabase.from('punches').update({ locked: true, locked_at: new Date().toISOString() }).eq('id', id);
+  const { error } = await supabase.from('punches')
+    .update({ locked: true, locked_at: new Date().toISOString() })
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id);
   if (error) throw error;
   await createAuditLog({
     action: 'LOCK_PUNCH',
@@ -466,11 +537,16 @@ export const lockPunch = async (id: string): Promise<boolean> => {
 };
 
 export const lockPunchesForPeriod = async (employeeId: string, startDate: string, endDate: string): Promise<number> => {
-  const existing = await supabase.from('punches').select('id').eq('employee_id', employeeId).gte('timestamp', startDate).lte('timestamp', endDate + 'T23:59:59').eq('locked', false).maybeSingle();
+  const organizationId = requireActiveOrganizationId();
+  const existing = await supabase.from('punches').select('id')
+    .eq('organization_id', organizationId).eq('employee_id', employeeId)
+    .gte('timestamp', startDate).lte('timestamp', endDate + 'T23:59:59')
+    .eq('locked', false).maybeSingle();
   if (existing.error) throw existing.error;
   const { data, error } = await supabase
     .from('punches')
     .update({ locked: true, locked_at: new Date().toISOString() })
+    .eq('organization_id', organizationId)
     .eq('employee_id', employeeId)
     .gte('timestamp', startDate)
     .lte('timestamp', endDate + 'T23:59:59')
@@ -496,6 +572,7 @@ export const getTimecardEdits = async (employeeId: string, year: number, month: 
   const { data, error } = await supabase
     .from('timecard_edits')
     .select('*')
+    .eq('organization_id', requireActiveOrganizationId())
     .eq('employee_id', employeeId)
     .eq('year', year)
     .eq('month', month)
@@ -517,6 +594,7 @@ export const saveTimecardEdits = async (edits: TimecardEdits): Promise<void> => 
   const existing = await getTimecardEdits(edits.employee_id, edits.year, edits.month);
   
   const payload = {
+    organization_id: requireActiveOrganizationId(),
     employee_id: edits.employee_id,
     year: edits.year,
     month: edits.month,
@@ -529,6 +607,7 @@ export const saveTimecardEdits = async (edits: TimecardEdits): Promise<void> => 
     await supabase
       .from('timecard_edits')
       .update(payload)
+      .eq('organization_id', requireActiveOrganizationId())
       .eq('employee_id', edits.employee_id)
       .eq('year', edits.year)
       .eq('month', edits.month);
@@ -552,81 +631,12 @@ export const deleteTimecardEdits = async (employeeId: string, year: number, mont
   const { error } = await supabase
     .from('timecard_edits')
     .delete()
+    .eq('organization_id', requireActiveOrganizationId())
     .eq('employee_id', employeeId)
     .eq('year', year)
     .eq('month', month);
   if (error) throw error;
   return true;
-};
-
-// ============= ASSINATURAS DIGITAIS =============
-
-export const getAssinaturas = async (): Promise<AssinaturaEspelho[]> => {
-  const { data, error } = await supabase.from('assinaturas').select('*');
-  if (error) throw error;
-  return (data || []) as any[];
-};
-
-export const getAssinatura = async (employeeId: string, ano: number, mes: number): Promise<AssinaturaEspelho | undefined> => {
-  const { data, error } = await supabase
-    .from('assinaturas')
-    .select('*')
-    .eq('employee_id', employeeId)
-    .eq('ano', ano)
-    .eq('mes', mes)
-    .maybeSingle();
-  if (error) throw error;
-  return data as any || undefined;
-};
-
-export const createAssinatura = async (data: {
-  employee_id: string;
-  ano: number;
-  mes: number;
-  hash: string;
-  assinatura_base64?: string;
-  ip?: string;
-}): Promise<AssinaturaEspelho> => {
-  const employee = await getEmployeeById(data.employee_id);
-  const period = `${data.ano}-${String(data.mes).padStart(2, '0')}`;
-  const signedPayload = `${employee?.nome || data.employee_id}|${period}|${data.hash}`;
-  const signatureProof = await buildSignedBiometricProof({ employeeId: data.employee_id, timestamp: signedPayload, punchType: 'ASSINATURA' });
-  // Remove existing
-  await supabase
-    .from('assinaturas')
-    .delete()
-    .eq('employee_id', data.employee_id)
-    .eq('ano', data.ano)
-    .eq('mes', data.mes);
-  
-  const { data: result, error } = await supabase.from('assinaturas').insert({
-    employee_id: data.employee_id,
-    ano: data.ano,
-    mes: data.mes,
-    hash: data.hash,
-    assinatura_base64: data.assinatura_base64,
-    signature_proof: signatureProof,
-    ip: data.ip,
-  }).select().single();
-  if (error) throw error;
-  
-  // Lock punches for period
-  const startDate = `${data.ano}-${String(data.mes).padStart(2, '0')}-01`;
-  const endDate = `${data.ano}-${String(data.mes).padStart(2, '0')}-31`;
-  await lockPunchesForPeriod(data.employee_id, startDate, endDate);
-  
-  await createAuditLog({
-    action: 'SIGN_TIMECARD',
-    entity_type: 'assinatura',
-    entity_id: result.id,
-    details: {
-      employee_id: data.employee_id,
-      periodo: `${data.mes}/${data.ano}`,
-      hash: data.hash,
-    },
-  });
-  
-  return result as any;
 };
 
 // ============= SEED DATA (NO-OPS - data lives in the database) =============

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -31,6 +31,7 @@ import { Plus, CheckCircle, Clock, Download, Trash2, Loader2 } from 'lucide-reac
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 const TIPOS_DOCUMENTO = [
   { value: 'HOLERITE', label: 'Holerite' },
@@ -48,6 +49,7 @@ interface Doc {
   descricao: string | null;
   referencia: string | null;
   file_url: string | null;
+  download_url?: string | null;
   file_name: string | null;
   recebimento_confirmado: boolean;
   recebimento_data: string | null;
@@ -61,6 +63,7 @@ interface TabArquivosProps {
 
 export function TabArquivos({ employeeId }: TabArquivosProps) {
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
   const [docs, setDocs] = useState<Doc[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -68,19 +71,31 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
   const [form, setForm] = useState({ tipo: '', titulo: '', descricao: '', referencia: '' });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
-  useEffect(() => {
-    if (employeeId) loadDocs();
-  }, [employeeId]);
-
-  const loadDocs = async () => {
-    if (!employeeId) return;
+  const loadDocs = useCallback(async () => {
+    if (!employeeId || !activeOrganizationId) return;
     const { data } = await supabase
       .from('employee_documents')
       .select('*')
+      .eq('organization_id', activeOrganizationId)
       .eq('employee_id', employeeId)
       .order('created_at', { ascending: false });
-    setDocs((data as Doc[]) || []);
-  };
+    const documents = ((data as Doc[]) || []);
+    const withDownloads = await Promise.all(documents.map(async (document) => {
+      if (!document.file_url) return document;
+      if (/^https?:\/\//.test(document.file_url)) {
+        return { ...document, download_url: document.file_url };
+      }
+      const { data: signed } = await supabase.storage
+        .from('employee-documents')
+        .createSignedUrl(document.file_url, 300);
+      return { ...document, download_url: signed?.signedUrl || null };
+    }));
+    setDocs(withDownloads);
+  }, [activeOrganizationId, employeeId]);
+
+  useEffect(() => {
+    void loadDocs();
+  }, [loadDocs]);
 
   const handleUpload = async () => {
     if (!employeeId || !form.tipo || !form.titulo) {
@@ -95,21 +110,19 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
       if (selectedFile) {
         setUploading(true);
         const ext = selectedFile.name.split('.').pop();
-        const path = `${employeeId}/${Date.now()}.${ext}`;
+        const path = `${activeOrganizationId}/${employeeId}/${crypto.randomUUID()}.${ext}`;
         const { error: uploadError } = await supabase.storage
           .from('employee-documents')
           .upload(path, selectedFile);
         if (uploadError) throw uploadError;
 
-        const { data: urlData } = supabase.storage
-          .from('employee-documents')
-          .getPublicUrl(path);
-        fileUrl = urlData.publicUrl;
+        fileUrl = path;
         fileName = selectedFile.name;
         setUploading(false);
       }
 
       const { error } = await supabase.from('employee_documents').insert({
+        organization_id: activeOrganizationId!,
         employee_id: employeeId,
         tipo: form.tipo,
         titulo: form.titulo,
@@ -124,7 +137,7 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
       setDialogOpen(false);
       setForm({ tipo: '', titulo: '', descricao: '', referencia: '' });
       setSelectedFile(null);
-      loadDocs();
+      void loadDocs();
     } catch (err: any) {
       toast({ title: 'Erro', description: err.message, variant: 'destructive' });
     } finally {
@@ -133,44 +146,21 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
     }
   };
 
-  const handleConfirmRecebimento = async (doc: Doc) => {
-    if (doc.recebimento_confirmado) return;
-    if (!confirm('Confirmar recebimento deste documento? Esta ação registrará data/hora e IP como assinatura digital.')) return;
-
-    try {
-      // Get IP
-      let ip = 'unknown';
-      try {
-        const res = await fetch('https://api.ipify.org?format=json');
-        const data = await res.json();
-        ip = data.ip;
-      } catch {}
-
-      const { error } = await supabase
-        .from('employee_documents')
-        .update({
-          recebimento_confirmado: true,
-          recebimento_data: new Date().toISOString(),
-          recebimento_ip: ip,
-        })
-        .eq('id', doc.id);
-      if (error) throw error;
-
-      toast({ title: 'Recebimento confirmado' });
-      loadDocs();
-    } catch (err: any) {
-      toast({ title: 'Erro', description: err.message, variant: 'destructive' });
-    }
-  };
-
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (doc: Doc) => {
     if (!confirm('Excluir este documento?')) return;
-    const { error } = await supabase.from('employee_documents').delete().eq('id', id);
+    const { error } = await supabase
+      .from('employee_documents')
+      .delete()
+      .eq('organization_id', activeOrganizationId!)
+      .eq('id', doc.id);
     if (error) {
       toast({ title: 'Erro ao excluir', variant: 'destructive' });
     } else {
+      if (doc.file_url && !/^https?:\/\//.test(doc.file_url)) {
+        await supabase.storage.from('employee-documents').remove([doc.file_url]);
+      }
       toast({ title: 'Documento excluído' });
-      loadDocs();
+      void loadDocs();
     }
   };
 
@@ -224,21 +214,21 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
                       <CheckCircle className="h-3 w-3 mr-1" /> Confirmado
                     </Badge>
                   ) : (
-                    <Badge variant="secondary" className="cursor-pointer" onClick={() => handleConfirmRecebimento(doc)}>
-                      <Clock className="h-3 w-3 mr-1" /> Confirmar
+                    <Badge variant="secondary">
+                      <Clock className="h-3 w-3 mr-1" /> Aguardando funcionário
                     </Badge>
                   )}
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-1">
-                    {doc.file_url && (
+                    {doc.download_url && (
                       <Button variant="ghost" size="icon" className="h-7 w-7" asChild>
-                        <a href={doc.file_url} target="_blank" rel="noopener noreferrer">
+                        <a href={doc.download_url} target="_blank" rel="noopener noreferrer">
                           <Download className="h-3.5 w-3.5" />
                         </a>
                       </Button>
                     )}
-                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" type="button" onClick={() => handleDelete(doc.id)}>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" type="button" onClick={() => handleDelete(doc)}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
