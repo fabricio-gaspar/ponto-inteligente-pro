@@ -69,34 +69,43 @@ export type Database = {
         Row: {
           ano: number
           assinatura_base64: string | null
+          auth_method: string | null
           employee_id: string
           hash: string
           id: string
           ip: string | null
           mes: number
           organization_id: string
+          period_closure_id: string | null
+          signed_payload: Json | null
           timestamp: string
         }
         Insert: {
           ano: number
           assinatura_base64?: string | null
+          auth_method?: string | null
           employee_id: string
           hash: string
           id?: string
           ip?: string | null
           mes: number
           organization_id: string
+          period_closure_id?: string | null
+          signed_payload?: Json | null
           timestamp?: string
         }
         Update: {
           ano?: number
           assinatura_base64?: string | null
+          auth_method?: string | null
           employee_id?: string
           hash?: string
           id?: string
           ip?: string | null
           mes?: number
           organization_id?: string
+          period_closure_id?: string | null
+          signed_payload?: Json | null
           timestamp?: string
         }
         Relationships: [
@@ -109,6 +118,82 @@ export type Database = {
           },
           {
             foreignKeyName: "assinaturas_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assinaturas_period_closure_id_fkey"
+            columns: ["period_closure_id"]
+            isOneToOne: false
+            referencedRelation: "period_closures"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      attendance_occurrences: {
+        Row: {
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          employee_id: string
+          ends_on: string
+          evidence: Json
+          id: string
+          minutes_credit: number
+          occurrence_type: string
+          organization_id: string
+          reason: string
+          requested_by: string | null
+          starts_on: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          employee_id: string
+          ends_on: string
+          evidence?: Json
+          id?: string
+          minutes_credit?: number
+          occurrence_type: string
+          organization_id: string
+          reason: string
+          requested_by?: string | null
+          starts_on: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          employee_id?: string
+          ends_on?: string
+          evidence?: Json
+          id?: string
+          minutes_credit?: number
+          occurrence_type?: string
+          organization_id?: string
+          reason?: string
+          requested_by?: string | null
+          starts_on?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_occurrences_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "attendance_occurrences_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -204,6 +289,143 @@ export type Database = {
           },
           {
             foreignKeyName: "biometric_consents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      biometric_sessions: {
+        Row: {
+          confidence: number | null
+          consumed_at: string | null
+          created_at: string
+          device_id: string | null
+          employee_id: string
+          expires_at: string
+          id: string
+          liveness_score: number | null
+          organization_id: string
+          proof_hash: string | null
+          provider: string
+          provider_session_id: string
+          purpose: string
+          status: string
+          verified_at: string | null
+        }
+        Insert: {
+          confidence?: number | null
+          consumed_at?: string | null
+          created_at?: string
+          device_id?: string | null
+          employee_id: string
+          expires_at: string
+          id?: string
+          liveness_score?: number | null
+          organization_id: string
+          proof_hash?: string | null
+          provider: string
+          provider_session_id: string
+          purpose?: string
+          status?: string
+          verified_at?: string | null
+        }
+        Update: {
+          confidence?: number | null
+          consumed_at?: string | null
+          created_at?: string
+          device_id?: string | null
+          employee_id?: string
+          expires_at?: string
+          id?: string
+          liveness_score?: number | null
+          organization_id?: string
+          proof_hash?: string | null
+          provider?: string
+          provider_session_id?: string
+          purpose?: string
+          status?: string
+          verified_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "biometric_sessions_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "kiosk_devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "biometric_sessions_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "biometric_sessions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      biometric_templates: {
+        Row: {
+          consent_id: string | null
+          created_at: string
+          employee_id: string
+          id: string
+          organization_id: string
+          provider: string
+          provider_subject_id: string
+          revoked_at: string | null
+          status: string
+          template_version: string
+        }
+        Insert: {
+          consent_id?: string | null
+          created_at?: string
+          employee_id: string
+          id?: string
+          organization_id: string
+          provider: string
+          provider_subject_id: string
+          revoked_at?: string | null
+          status?: string
+          template_version: string
+        }
+        Update: {
+          consent_id?: string | null
+          created_at?: string
+          employee_id?: string
+          id?: string
+          organization_id?: string
+          provider?: string
+          provider_subject_id?: string
+          revoked_at?: string | null
+          status?: string
+          template_version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "biometric_templates_consent_id_fkey"
+            columns: ["consent_id"]
+            isOneToOne: false
+            referencedRelation: "biometric_consents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "biometric_templates_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "biometric_templates_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -1084,6 +1306,119 @@ export type Database = {
           },
         ]
       }
+      kiosk_devices: {
+        Row: {
+          allowed_origins: string[]
+          company_id: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          last_seen_at: string | null
+          name: string
+          organization_id: string
+          public_id: string
+          secret_hash: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          allowed_origins?: string[]
+          company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          last_seen_at?: string | null
+          name: string
+          organization_id: string
+          public_id?: string
+          secret_hash: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          allowed_origins?: string[]
+          company_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          last_seen_at?: string | null
+          name?: string
+          organization_id?: string
+          public_id?: string
+          secret_hash?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kiosk_devices_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kiosk_devices_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      notification_outbox: {
+        Row: {
+          attempts: number
+          channel: string
+          created_at: string
+          id: string
+          last_error: string | null
+          next_attempt_at: string
+          organization_id: string
+          payload: Json
+          recipient: string
+          sent_at: string | null
+          status: string
+          template: string
+        }
+        Insert: {
+          attempts?: number
+          channel: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          next_attempt_at?: string
+          organization_id: string
+          payload?: Json
+          recipient: string
+          sent_at?: string | null
+          status?: string
+          template: string
+        }
+        Update: {
+          attempts?: number
+          channel?: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          next_attempt_at?: string
+          organization_id?: string
+          payload?: Json
+          recipient?: string
+          sent_at?: string | null
+          status?: string
+          template?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_outbox_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_memberships: {
         Row: {
           ativo: boolean
@@ -1125,6 +1460,53 @@ export type Database = {
           },
         ]
       }
+      organization_subscriptions: {
+        Row: {
+          billing_customer_id: string | null
+          created_at: string
+          current_period_ends_at: string | null
+          employee_limit: number
+          features: Json
+          organization_id: string
+          plan: string
+          status: string
+          trial_ends_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          billing_customer_id?: string | null
+          created_at?: string
+          current_period_ends_at?: string | null
+          employee_limit?: number
+          features?: Json
+          organization_id: string
+          plan?: string
+          status?: string
+          trial_ends_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          billing_customer_id?: string | null
+          created_at?: string
+          current_period_ends_at?: string | null
+          employee_limit?: number
+          features?: Json
+          organization_id?: string
+          plan?: string
+          status?: string
+          trial_ends_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_subscriptions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organizations: {
         Row: {
           created_at: string
@@ -1154,6 +1536,72 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      period_closures: {
+        Row: {
+          closed_at: string
+          closed_by: string
+          company_id: string | null
+          ends_on: string
+          id: string
+          organization_id: string
+          reopen_reason: string | null
+          reopened_at: string | null
+          reopened_by: string | null
+          rules_snapshot: Json
+          snapshot: Json
+          snapshot_hash: string
+          starts_on: string
+          status: string
+        }
+        Insert: {
+          closed_at?: string
+          closed_by: string
+          company_id?: string | null
+          ends_on: string
+          id?: string
+          organization_id: string
+          reopen_reason?: string | null
+          reopened_at?: string | null
+          reopened_by?: string | null
+          rules_snapshot?: Json
+          snapshot: Json
+          snapshot_hash: string
+          starts_on: string
+          status?: string
+        }
+        Update: {
+          closed_at?: string
+          closed_by?: string
+          company_id?: string | null
+          ends_on?: string
+          id?: string
+          organization_id?: string
+          reopen_reason?: string | null
+          reopened_at?: string | null
+          reopened_by?: string | null
+          rules_snapshot?: Json
+          snapshot?: Json
+          snapshot_hash?: string
+          starts_on?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "period_closures_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "period_closures_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       platform_administrators: {
         Row: {
@@ -1193,6 +1641,60 @@ export type Database = {
           succeeded?: boolean
         }
         Relationships: []
+      }
+      privacy_requests: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          details: Json
+          due_at: string | null
+          employee_id: string | null
+          id: string
+          organization_id: string
+          request_type: string
+          status: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          details?: Json
+          due_at?: string | null
+          employee_id?: string | null
+          id?: string
+          organization_id: string
+          request_type: string
+          status?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          details?: Json
+          due_at?: string | null
+          employee_id?: string | null
+          id?: string
+          organization_id?: string
+          request_type?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "privacy_requests_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "privacy_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {
@@ -1256,6 +1758,54 @@ export type Database = {
           },
           {
             foreignKeyName: "punch_cancellations_punch_id_fkey"
+            columns: ["punch_id"]
+            isOneToOne: true
+            referencedRelation: "punches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      punch_receipts: {
+        Row: {
+          created_at: string
+          id: string
+          organization_id: string
+          payload: Json
+          payload_hash: string
+          punch_id: string
+          receipt_number: string
+          server_signature: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          organization_id: string
+          payload: Json
+          payload_hash: string
+          punch_id: string
+          receipt_number: string
+          server_signature: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          organization_id?: string
+          payload?: Json
+          payload_hash?: string
+          punch_id?: string
+          receipt_number?: string
+          server_signature?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "punch_receipts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "punch_receipts_punch_id_fkey"
             columns: ["punch_id"]
             isOneToOne: true
             referencedRelation: "punches"
@@ -1365,6 +1915,60 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      schedule_versions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          organization_id: string
+          rules: Json
+          schedule_id: string
+          timezone: string
+          valid_from: string
+          valid_to: string | null
+          workday_cutoff: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organization_id: string
+          rules?: Json
+          schedule_id: string
+          timezone?: string
+          valid_from: string
+          valid_to?: string | null
+          workday_cutoff?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          organization_id?: string
+          rules?: Json
+          schedule_id?: string
+          timezone?: string
+          valid_from?: string
+          valid_to?: string | null
+          workday_cutoff?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_versions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_versions_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "schedules"
             referencedColumns: ["id"]
           },
         ]
@@ -1501,6 +2105,19 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: boolean
       }
+      close_period_secure: {
+        Args: {
+          p_actor: string
+          p_company_id: string
+          p_ends_on: string
+          p_organization_id: string
+          p_rules_snapshot: Json
+          p_snapshot: Json
+          p_snapshot_hash: string
+          p_starts_on: string
+        }
+        Returns: Json
+      }
       get_user_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
@@ -1536,6 +2153,16 @@ export type Database = {
         }
         Returns: string
       }
+      reopen_period_secure: {
+        Args: {
+          p_actor: string
+          p_closure_id: string
+          p_organization_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      safe_uuid: { Args: { value: string }; Returns: string }
       shares_organization_with: {
         Args: { p_user_id: string }
         Returns: boolean
