@@ -41,6 +41,5 @@ export default defineConfig(({ mode }) => ({
       'sonner',
       'react-router-dom',
     ],
-    force: true,
   },
 }));
