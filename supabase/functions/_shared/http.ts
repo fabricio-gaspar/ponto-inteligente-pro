@@ -12,6 +12,18 @@ function configuredOrigins(): string[] {
     .filter(Boolean);
 }
 
+// Origens confiáveis por padrão (preview/publicação Lovable e desenvolvimento local).
+const DEFAULT_ORIGIN_PATTERNS: RegExp[] = [
+  /^https:\/\/([a-z0-9-]+\.)*lovable\.app$/i,
+  /^https:\/\/([a-z0-9-]+\.)*lovableproject\.com$/i,
+  /^http:\/\/localhost(:\d+)?$/i,
+  /^http:\/\/127\.0\.0\.1(:\d+)?$/i,
+];
+
+function isDefaultAllowedOrigin(origin: string): boolean {
+  return DEFAULT_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin));
+}
+
 export function requestOrigin(req: Request): string | null {
   return req.headers.get("origin")?.replace(/\/$/, "") || null;
 }
@@ -19,7 +31,7 @@ export function requestOrigin(req: Request): string | null {
 export function isAllowedOrigin(req: Request): boolean {
   const origin = requestOrigin(req);
   if (!origin) return true;
-  return configuredOrigins().includes(origin);
+  return configuredOrigins().includes(origin) || isDefaultAllowedOrigin(origin);
 }
 
 export function corsHeaders(req: Request): HeadersInit {
