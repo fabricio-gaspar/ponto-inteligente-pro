@@ -14,6 +14,11 @@ export default function ResetPassword() {
   const { toast } = useToast();
   const navigate = useNavigate();
 
+  const handleBackToLogin = async () => {
+    await supabase.auth.signOut();
+    navigate('/auth', { replace: true });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password.length < 10) {
@@ -90,6 +95,14 @@ export default function ResetPassword() {
             </div>
             <Button type="submit" className="w-full h-9 text-[13px] font-medium" disabled={loading}>
               {loading ? 'Redefinindo...' : 'Redefinir Senha'}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={handleBackToLogin}
+              className="w-full h-8 text-[12px] font-normal text-muted-foreground"
+            >
+              Voltar para o login
             </Button>
           </form>
         </div>
