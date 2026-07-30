@@ -109,10 +109,12 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
         return;
       }
 
+      // Os registros legados usam "ATIVA"; os novos usam "active".
+      const ACTIVE_STATUSES = ['active', 'ACTIVE', 'ativa', 'ATIVA'];
       let query = supabase
         .from('organizations')
         .select('id, nome, slug, status, timezone')
-        .eq('status', 'active')
+        .in('status', ACTIVE_STATUSES)
         .order('nome');
       if (!platformAdmin) query = query.in('id', allowedIds);
 
