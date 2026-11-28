@@ -2254,6 +2254,7 @@ export type Database = {
           motivo_cancelamento: string | null
           nsr: number
           organization_id: string
+          outside_operation_window: boolean
           received_at: string
           source: string
           status: string
@@ -2281,6 +2282,7 @@ export type Database = {
           motivo_cancelamento?: string | null
           nsr?: number
           organization_id: string
+          outside_operation_window?: boolean
           received_at?: string
           source?: string
           status?: string
@@ -2308,6 +2310,7 @@ export type Database = {
           motivo_cancelamento?: string | null
           nsr?: number
           organization_id?: string
+          outside_operation_window?: boolean
           received_at?: string
           source?: string
           status?: string

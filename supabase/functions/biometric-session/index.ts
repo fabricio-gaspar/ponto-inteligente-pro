@@ -1,3 +1,5 @@
+import { biometricThresholds } from "../_shared/biometric-policy.ts";
+import { comparisonTarget } from "./reference-image.ts";
 import {
   CompareFacesCommand,
   CreateFaceLivenessSessionCommand,
@@ -227,7 +229,7 @@ Deno.serve(async (req) => {
     const { data: session, error: sessionError } = await supabase
       .from("biometric_sessions")
       .select(
-        "id, employee_id, organization_id, provider_session_id, status, expires_at",
+        "id, employee_id, organization_id, device_id, provider_session_id, status, expires_at",
       )
       .eq("id", body.sessionId)
       .eq("organization_id", body.organizationId)
@@ -235,9 +237,15 @@ Deno.serve(async (req) => {
     if (sessionError || !session || session.status !== "created") {
       throw new HttpError(409, "Sessão biométrica inválida ou já processada.");
     }
+    if (session.device_id !== deviceId) {
+      throw new HttpError(403, "Terminal diferente do início da sessão.");
+    }
     if (new Date(session.expires_at).getTime() <= Date.now()) {
       await supabase.from("biometric_sessions")
-        .update({ status: "expired" }).eq("id", session.id);
+        .update({ status: "expired" }).eq("id", session.id).eq(
+          "status",
+          "created",
+        );
       throw new HttpError(410, "Sessão biométrica expirada.");
     }
 
@@ -246,10 +254,11 @@ Deno.serve(async (req) => {
         SessionId: session.provider_session_id,
       }),
     );
-    if (result.Status !== "SUCCEEDED" || !result.ReferenceImage?.Bytes) {
+    const target = comparisonTarget(result.ReferenceImage);
+    if (result.Status !== "SUCCEEDED" || !target) {
       await supabase.from("biometric_sessions")
         .update({ status: "failed", verified_at: new Date().toISOString() })
-        .eq("id", session.id);
+        .eq("id", session.id).eq("status", "created");
       throw new HttpError(
         422,
         "Prova de vivacidade não aprovada.",
@@ -260,26 +269,36 @@ Deno.serve(async (req) => {
     const { data: employee } = await supabase
       .from("employees")
       .select("foto_base64, empresa_id")
+      .eq("ativo", true)
+      .eq("facial_enabled", true)
       .eq("id", session.employee_id)
       .eq("organization_id", body.organizationId)
       .maybeSingle();
     if (!employee?.foto_base64) {
       throw new HttpError(422, "Foto de referência indisponível.");
     }
-    const { data: company } = await supabase
+    const { data: company, error: configError } = await supabase
       .from("companies")
       .select("rep_config")
       .eq("id", employee.empresa_id)
       .eq("organization_id", body.organizationId)
       .maybeSingle();
-    const repConfig = (company?.rep_config || {}) as Record<string, unknown>;
-    const minimumLiveness = Number(repConfig.livenessMinConfidence || 90);
-    const minimumMatch = Number(repConfig.faceMatchThreshold || 90);
+    if (configError || !company) {
+      throw new HttpError(503, "Configuração da empresa indisponível.");
+    }
+    if (deviceCompanyId && deviceCompanyId !== employee.empresa_id) {
+      throw new HttpError(403, "Terminal de outro estabelecimento.");
+    }
+    const repConfig = (company.rep_config || {}) as Record<string, unknown>;
+    const {
+      livenessMinConfidence: minimumLiveness,
+      faceMatchThreshold: minimumMatch,
+    } = biometricThresholds(repConfig);
 
     const comparison = await rekognition.send(
       new CompareFacesCommand({
         SourceImage: { Bytes: decodeBase64Photo(employee.foto_base64) },
-        TargetImage: { Bytes: result.ReferenceImage.Bytes },
+        TargetImage: target,
         SimilarityThreshold: minimumMatch,
         QualityFilter: "AUTO",
       }),
@@ -302,13 +321,22 @@ Deno.serve(async (req) => {
       verifiedAt,
     ]);
 
-    await supabase.from("biometric_sessions").update({
+    const { data: verified, error: verificationError } = await supabase.from(
+      "biometric_sessions",
+    ).update({
       status: passed ? "passed" : "failed",
       confidence: faceConfidence / 100,
       liveness_score: livenessConfidence / 100,
       proof_hash: hash,
       verified_at: verifiedAt,
-    }).eq("id", session.id);
+    }).eq("id", session.id).eq("status", "created")
+      .gt("expires_at", verifiedAt).select("id").maybeSingle();
+    if (verificationError) {
+      throw new HttpError(500, "Falha ao gravar a verificação.");
+    }
+    if (!verified) {
+      throw new HttpError(409, "Sessão expirada ou já processada.");
+    }
 
     return json(req, {
       passed,
