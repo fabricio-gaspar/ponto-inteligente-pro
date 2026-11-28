@@ -169,4 +169,6 @@ assert.equal(
 );
 console.log('tenant RLS read/write isolation validated');
 console.log('critical evidence RLS and immutability validated');
+await database.exec(await readFile(resolve('scripts/test-punch-rules.sql'), 'utf8'));
+console.log('biometric proof consumption, idempotency and operation windows validated');
 await database.close();

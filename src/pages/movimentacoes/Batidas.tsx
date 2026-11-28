@@ -41,6 +41,7 @@ interface PunchExtended {
   cancelado_por: string | null;
   cancelado_em: string | null;
   motivo_cancelamento: string | null;
+  outside_operation_window: boolean;
 }
 
 const Batidas = () => {
@@ -234,6 +235,9 @@ const Batidas = () => {
                               className={isCancelada ? 'text-muted-foreground line-through' : ''}>
                               {punch.type}
                             </Badge>
+                            {punch.outside_operation_window && (
+                              <Badge variant="outline" className="ml-1">Fora da janela operacional</Badge>
+                            )}
                           </TableCell>
                           <TableCell className="text-muted-foreground text-xs font-mono">
                             {punch.nsr}
