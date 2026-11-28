@@ -36,6 +36,7 @@ import {
 } from './calculationEngine';
 import {
   format,
+  addDays,
   startOfMonth,
   endOfMonth,
   eachDayOfInterval,
@@ -55,6 +56,7 @@ import {
 import {
   effectiveScheduleForDate,
   resolveScheduleDayConfig,
+  buildCalendarDay,
 } from '@/services/scheduleCalendar';
 import {
   listEmployeeScheduleAssignments,
@@ -70,6 +72,7 @@ export interface TimecardDayRow extends CalculatedRow {
   tipoDia?: TipoDia;
   tipoExtra: 'UTIL' | 'SABADO' | 'DOMINGO' | 'FERIADO' | 'FOLGA';
   cargaDiaria: number;
+  contractTimes?: string[];
   holiday?: Holiday;
   justificativa?: { tipo: string; observacao?: string };
   occurrences?: AttendanceOccurrence[];
@@ -121,8 +124,8 @@ export const generateTimecard = async (
       .single(),
     getPunchesByEmployee(
       employeeId,
-      format(monthStart, 'yyyy-MM-dd'),
-      format(monthEnd, 'yyyy-MM-dd'),
+      format(addDays(monthStart, -1), 'yyyy-MM-dd'),
+      format(addDays(monthEnd, 2), 'yyyy-MM-dd'),
     ),
     getHolidays(year),
     listAttendanceOccurrences({
@@ -303,6 +306,12 @@ export const generateTimecard = async (
 
   rows = rows.map((row) => applyOccurrences(row, occurrences));
 
+  rows = rows.map(row => {
+    const outsideEmployment = (employee.data_admissao && row.dateObj < employee.data_admissao)
+      || (employee.data_demissao && row.dateObj > employee.data_demissao);
+    if (!outsideEmployment || row.punchCount || row.e1 || row.s1) return row;
+    return { ...row, folga: true, cargaDiaria: 0, normais: '', faltas: '', ex50: '', ex70: '', ex100: '' };
+  });
   const summary = calculateMonthSummary(rows);
 
   return {
@@ -406,6 +415,7 @@ const generateMonthlyScheduleRows = async (
       ...calculated,
       dayOfWeek: weekday,
       tipoDia,
+      contractTimes: tipoDia ? [tipoDia.entrada1, tipoDia.saida1, tipoDia.entrada2, tipoDia.saida2, tipoDia.entrada3, tipoDia.saida3].filter(Boolean) : buildCalendarDay(schedule, day, 'default', tipoId).intervals.flatMap(i => [i.start, i.end]),
       tipoExtra,
       cargaDiaria,
       holiday,
@@ -488,6 +498,7 @@ const generateWeeklyScheduleRows = (
       ...calculated,
       dayOfWeek: weekday,
       tipoDia: undefined,
+      contractTimes: schedule ? buildCalendarDay(schedule, day, 'default').intervals.flatMap(i => [i.start, i.end]) : [],
       tipoExtra,
       cargaDiaria,
       holiday,

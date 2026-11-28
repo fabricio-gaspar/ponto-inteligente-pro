@@ -1,3 +1,4 @@
+import { indexJourneyDays, type JourneyDay } from "../_shared/journey-days.ts";
 import { authorizeUser, serviceClient } from "../_shared/access.ts";
 import {
   errorResponse,
@@ -15,7 +16,9 @@ interface ClientTimecard {
 }
 
 interface ClosePeriodRequest {
-  action: "status" | "close" | "reopen";
+  action: "status" | "close" | "reopen" | "journey-list" | "journey-save";
+  employeeId?: string;
+  day?: JourneyDay;
   organizationId: string;
   companyId?: string;
   startsOn?: string;
@@ -102,18 +105,80 @@ Deno.serve(async (req) => {
     const startsOn = validateDate(body.startsOn, "Data inicial");
     const endsOn = validateDate(body.endsOn, "Data final");
     if (endsOn < startsOn) throw new HttpError(400, "Período inválido.");
+    const scope = {
+      p_org: body.organizationId,
+      p_company: body.companyId,
+      p_start: startsOn,
+      p_end: endsOn,
+    };
+    if (body.action === "journey-list" || body.action === "journey-save") {
+      if (!body.employeeId) {
+        throw new HttpError(400, "Funcionário obrigatório.");
+      }
+      if (body.action === "journey-list") {
+        const { data, error } = await supabase.rpc("journey_days", {
+          ...scope,
+          p_employee: body.employeeId,
+        });
+        if (error) throw error;
+        return json(req, data);
+      }
+      const day = body.day;
+      if (
+        !day || validateDate(day.date, "Data do lançamento") < startsOn ||
+        day.date > endsOn ||
+        !["none", "dsr", "holiday_rest"].includes(day.rest) ||
+        !day.reason?.trim() || day.reason.trim().length > 500 ||
+        ![day.revision, day.credit50, day.credit70, day.credit100, day.used]
+          .every((n) => Number.isSafeInteger(n) && n >= 0) ||
+        day.credit50 + day.credit70 + day.credit100 > 1440 || day.used > 1440
+      ) {
+        throw new HttpError(
+          422,
+          "Confira a data, os minutos e a justificativa do lançamento.",
+        );
+      }
+      const { data, error } = await supabase.rpc("save_journey_day", {
+        p_org: body.organizationId,
+        p_company: body.companyId,
+        p_employee: body.employeeId,
+        p_date: day.date,
+        p_expected: day.revision,
+        p_rest: day.rest,
+        p_credit50: day.credit50,
+        p_credit70: day.credit70,
+        p_credit100: day.credit100,
+        p_used: day.used,
+        p_reason: day.reason,
+        p_actor: access.userId,
+      });
+      if (error) throw new HttpError(409, error.message);
+      return json(req, { revision: data });
+    }
+    if (body.action !== "close") throw new HttpError(400, "Ação desconhecida.");
     const timecards = body.timecards || [];
 
-    const { data: employees, error: employeesError } = await supabase
+    const { data: employees, error: employeesError, count } = await supabase
       .from("employees")
-      .select("id, nome, matricula, horario_id")
+      .select(
+        "id, nome, cpf, matricula, numero_folha, horario_id, data_admissao, data_demissao",
+        { count: "exact" },
+      )
       .eq("organization_id", body.organizationId)
       .eq("empresa_id", body.companyId)
-      .eq("ativo", true)
+      .or(`data_admissao.is.null,data_admissao.lte.${endsOn}`)
+      .or(`data_demissao.is.null,data_demissao.gte.${startsOn}`)
+      .or(`ativo.eq.true,data_demissao.gte.${startsOn}`)
       .order("id");
     if (employeesError) throw employeesError;
+    if (count !== employees?.length) {
+      throw new HttpError(
+        409,
+        "Consulta de funcionários incompleta para este período.",
+      );
+    }
     if (!employees?.length) {
-      throw new HttpError(422, "Empresa sem funcionários ativos.");
+      throw new HttpError(422, "Empresa sem funcionários no período.");
     }
 
     const expectedIds = new Set(employees.map((employee) => employee.id));
@@ -121,12 +186,13 @@ Deno.serve(async (req) => {
       timecards.map((timecard) => timecard.employeeId),
     );
     if (
+      timecards.length !== expectedIds.size ||
       suppliedIds.size !== expectedIds.size ||
       [...expectedIds].some((id) => !suppliedIds.has(id))
     ) {
       throw new HttpError(
         422,
-        "O fechamento deve conter o cartão de todos os funcionários ativos.",
+        "O fechamento deve conter o cartão de todos os funcionários do período.",
         "INCOMPLETE_TIMECARDS",
       );
     }
@@ -149,9 +215,8 @@ Deno.serve(async (req) => {
     const scheduleIds = [
       ...new Set(employees.map((employee) => employee.horario_id)),
     ];
-    const endExclusive = new Date(`${endsOn}T00:00:00Z`);
-    endExclusive.setUTCDate(endExclusive.getUTCDate() + 2);
     const [
+      { data: journeyDays, error: journeyError },
       { data: punches, error: punchesError },
       { data: occurrences, error: occurrencesError },
       { data: schedules, error: schedulesError },
@@ -161,16 +226,13 @@ Deno.serve(async (req) => {
       { data: company, error: companyError },
       { data: organization, error: organizationError },
     ] = await Promise.all([
-      supabase.from("punches")
-        .select(
-          "id, employee_id, timestamp, type, nsr, hash, hash_anterior, received_at, source, device_id, status",
-        )
-        .eq("organization_id", body.organizationId)
-        .eq("empresa_id", body.companyId)
-        .eq("status", "ATIVO")
-        .gte("timestamp", `${startsOn}T00:00:00Z`)
-        .lt("timestamp", endExclusive.toISOString())
-        .order("timestamp"),
+      supabase.rpc("journey_days", scope),
+      supabase.rpc("closure_punch_evidence", {
+        p_org: body.organizationId,
+        p_company: body.companyId,
+        p_start: startsOn,
+        p_end: endsOn,
+      }),
       supabase.from("attendance_occurrences")
         .select(
           "id, employee_id, occurrence_type, starts_on, ends_on, minutes_credit, reason, status, decided_at",
@@ -212,7 +274,8 @@ Deno.serve(async (req) => {
         .eq("id", body.organizationId)
         .single(),
     ]);
-    const evidenceError = punchesError || occurrencesError || schedulesError ||
+    const evidenceError = journeyError || punchesError || occurrencesError ||
+      schedulesError ||
       scheduleVersionsError ||
       holidaysError || editsError || companyError || organizationError;
     if (evidenceError) throw evidenceError;
@@ -225,11 +288,51 @@ Deno.serve(async (req) => {
       );
     }
 
+    if (
+      (punches || []).some((p: { employee_id: string }) =>
+        !expectedIds.has(p.employee_id)
+      )
+    ) {
+      throw new HttpError(
+        409,
+        "Há marcações de vínculo ausente no fechamento. Confira a lotação e as datas do contrato.",
+      );
+    }
     const cardsByEmployee = Object.fromEntries(
       timecards.map((timecard) => [timecard.employeeId, timecard]),
     );
+    const confirmed = journeyDays as JourneyDay[];
+    const contracts = new Map(
+      employees.map((employee) => [employee.id, employee]),
+    );
+    if (
+      confirmed.some((day) => {
+        const employee = contracts.get(day.employeeId);
+        return !employee ||
+          (employee.data_admissao && day.date < employee.data_admissao) ||
+          (employee.data_demissao && day.date > employee.data_demissao);
+      })
+    ) {
+      throw new HttpError(409, "Lançamento de jornada sem vínculo no período.");
+    }
+    try {
+      for (const card of timecards) {
+        indexJourneyDays(
+          confirmed.filter((day) => day.employeeId === card.employeeId),
+          card.rows,
+        );
+      }
+    } catch (cause) {
+      throw new HttpError(
+        422,
+        cause instanceof Error
+          ? cause.message
+          : "Lançamento de jornada inválido.",
+      );
+    }
     const snapshot = {
-      version: 1,
+      version: 3,
+      journeyDays: confirmed,
       organization: {
         id: organization.id,
         name: organization.nome,
@@ -246,10 +349,14 @@ Deno.serve(async (req) => {
         employeeId: employee.id,
         name: employee.nome,
         registration: employee.matricula,
+        payrollCode: employee.numero_folha,
+        cpf: employee.cpf,
+        admittedOn: employee.data_admissao,
+        departedOn: employee.data_demissao,
         scheduleId: employee.horario_id,
         rows: cardsByEmployee[employee.id].rows,
         summary: cardsByEmployee[employee.id].summary,
-        punches: (punches || []).filter((punch) =>
+        punches: (punches || []).filter((punch: { employee_id: string }) =>
           punch.employee_id === employee.id
         ),
         occurrences: (occurrences || [])

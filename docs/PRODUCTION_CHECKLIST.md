@@ -21,6 +21,8 @@ infraestrutura e da operação do cliente.
 - Validar envio de convite, recuperação de senha e troca obrigatória da senha
   inicial do portal.
 
+A configuração e os critérios de aceite dos arquivos estão no [guia de exportações fiscais e Contmatic](EXPORTACOES.md).
+
 ## Testes de aceite obrigatórios
 
 - Marcação online, repetida e offline com idempotência.

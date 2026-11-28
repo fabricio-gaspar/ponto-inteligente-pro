@@ -1,4 +1,5 @@
 import React from 'react';
+import { PeriodExports } from '@/components/config/PeriodExports';
 import { AppLayout } from '@/components/layout';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -41,9 +42,9 @@ const integrations: IntegrationCard[] = [
     name: 'Folha de pagamento',
     description: 'Arquivos e APIs específicas por fornecedor de folha',
     status: 'planned',
-    statusLabel: 'Conector não contratado',
+    statusLabel: 'Contmatic em homologação',
     icon: Cloud,
-    details: 'Não há um conector universal habilitado. Cada fornecedor deve ter layout versionado, homologação e trilha de reprocessamento antes de aparecer como ativo.',
+    details: 'O lote da competência fechada preenche os eventos em horas da planilha de apontamentos Contmatic. A importação é conferida pelo escritório no Phoenix.',
   },
 ];
 
@@ -105,6 +106,7 @@ export default function Integracoes() {
           </CardContent>
         </Card>
 
+        {activeCompanyId && <PeriodExports key={activeCompanyId} companyId={activeCompanyId} />}
         <div className="grid gap-4">
           {integrations.map((integration) => (
             <Card key={integration.id}>

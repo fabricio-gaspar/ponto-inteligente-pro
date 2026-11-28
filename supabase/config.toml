@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.close-period]
 verify_jwt = false
+
+[functions.export-period]
+verify_jwt = false
