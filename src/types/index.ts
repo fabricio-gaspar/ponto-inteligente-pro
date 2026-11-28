@@ -461,6 +461,7 @@ export interface PersistedManualEdit {
   dateObj: string;
   field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3';
   value: string;
+  reason?: string;
   editedAt: string;
   editedBy?: string;
 }

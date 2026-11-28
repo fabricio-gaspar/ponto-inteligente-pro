@@ -104,16 +104,27 @@ Deno.serve(async (req) => {
     if (endsOn < startsOn) throw new HttpError(400, "Período inválido.");
     const timecards = body.timecards || [];
 
-    const { data: employees, error: employeesError } = await supabase
+    const { data: employees, error: employeesError, count } = await supabase
       .from("employees")
-      .select("id, nome, matricula, horario_id")
+      .select(
+        "id, nome, cpf, matricula, numero_folha, horario_id, data_admissao, data_demissao",
+        { count: "exact" },
+      )
       .eq("organization_id", body.organizationId)
       .eq("empresa_id", body.companyId)
-      .eq("ativo", true)
+      .or(`data_admissao.is.null,data_admissao.lte.${endsOn}`)
+      .or(`data_demissao.is.null,data_demissao.gte.${startsOn}`)
+      .or(`ativo.eq.true,data_demissao.gte.${startsOn}`)
       .order("id");
     if (employeesError) throw employeesError;
+    if (count !== employees?.length) {
+      throw new HttpError(
+        409,
+        "Consulta de funcionários incompleta para este período.",
+      );
+    }
     if (!employees?.length) {
-      throw new HttpError(422, "Empresa sem funcionários ativos.");
+      throw new HttpError(422, "Empresa sem funcionários no período.");
     }
 
     const expectedIds = new Set(employees.map((employee) => employee.id));
@@ -121,12 +132,13 @@ Deno.serve(async (req) => {
       timecards.map((timecard) => timecard.employeeId),
     );
     if (
+      timecards.length !== expectedIds.size ||
       suppliedIds.size !== expectedIds.size ||
       [...expectedIds].some((id) => !suppliedIds.has(id))
     ) {
       throw new HttpError(
         422,
-        "O fechamento deve conter o cartão de todos os funcionários ativos.",
+        "O fechamento deve conter o cartão de todos os funcionários do período.",
         "INCOMPLETE_TIMECARDS",
       );
     }
@@ -149,8 +161,6 @@ Deno.serve(async (req) => {
     const scheduleIds = [
       ...new Set(employees.map((employee) => employee.horario_id)),
     ];
-    const endExclusive = new Date(`${endsOn}T00:00:00Z`);
-    endExclusive.setUTCDate(endExclusive.getUTCDate() + 2);
     const [
       { data: punches, error: punchesError },
       { data: occurrences, error: occurrencesError },
@@ -161,16 +171,12 @@ Deno.serve(async (req) => {
       { data: company, error: companyError },
       { data: organization, error: organizationError },
     ] = await Promise.all([
-      supabase.from("punches")
-        .select(
-          "id, employee_id, timestamp, type, nsr, hash, hash_anterior, received_at, source, device_id, status",
-        )
-        .eq("organization_id", body.organizationId)
-        .eq("empresa_id", body.companyId)
-        .eq("status", "ATIVO")
-        .gte("timestamp", `${startsOn}T00:00:00Z`)
-        .lt("timestamp", endExclusive.toISOString())
-        .order("timestamp"),
+      supabase.rpc("closure_punch_evidence", {
+        p_org: body.organizationId,
+        p_company: body.companyId,
+        p_start: startsOn,
+        p_end: endsOn,
+      }),
       supabase.from("attendance_occurrences")
         .select(
           "id, employee_id, occurrence_type, starts_on, ends_on, minutes_credit, reason, status, decided_at",
@@ -225,11 +231,21 @@ Deno.serve(async (req) => {
       );
     }
 
+    if (
+      (punches || []).some((p: { employee_id: string }) =>
+        !expectedIds.has(p.employee_id)
+      )
+    ) {
+      throw new HttpError(
+        409,
+        "Há marcações de vínculo ausente no fechamento. Confira a lotação e as datas do contrato.",
+      );
+    }
     const cardsByEmployee = Object.fromEntries(
       timecards.map((timecard) => [timecard.employeeId, timecard]),
     );
     const snapshot = {
-      version: 1,
+      version: 2,
       organization: {
         id: organization.id,
         name: organization.nome,
@@ -246,10 +262,14 @@ Deno.serve(async (req) => {
         employeeId: employee.id,
         name: employee.nome,
         registration: employee.matricula,
+        payrollCode: employee.numero_folha,
+        cpf: employee.cpf,
+        admittedOn: employee.data_admissao,
+        departedOn: employee.data_demissao,
         scheduleId: employee.horario_id,
         rows: cardsByEmployee[employee.id].rows,
         summary: cardsByEmployee[employee.id].summary,
-        punches: (punches || []).filter((punch) =>
+        punches: (punches || []).filter((punch: { employee_id: string }) =>
           punch.employee_id === employee.id
         ),
         occurrences: (occurrences || [])

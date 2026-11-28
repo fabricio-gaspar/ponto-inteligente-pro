@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -53,7 +54,7 @@ interface TimeCardRow {
   occurrenceLabel?: string;
 }
 
-interface ManualEdit { dateObj: string; field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3'; value: string; isManual: boolean; }
+interface ManualEdit { dateObj: string; field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3'; value: string; reason?: string; isManual: boolean; }
 type JustificativaTipo = 'FOLGA' | 'AFASTAMENTO' | 'ATESTADO' | 'FERIAS' | 'LICENCA';
 interface Justificativa {
   dateObj: string;
@@ -115,6 +116,7 @@ export default function CartaoPonto() {
   const [manualEdits, setManualEdits] = useState<ManualEdit[]>([]);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingCell, setEditingCell] = useState<{ dateObj: string; field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3'; currentValue: string } | null>(null);
+  const [editReason, setEditReason] = useState('');
   const [editValue, setEditValue] = useState('');
   const [justificativas, setJustificativas] = useState<Justificativa[]>([]);
   const [flagOverrides, setFlagOverrides] = useState<FlagOverride[]>([]);
@@ -151,7 +153,7 @@ export default function CartaoPonto() {
         
         const legacyJustifications: Justificativa[] = [];
         if (edits) {
-          setManualEdits((edits.manualEdits as any[] || []).map(e => ({ dateObj: e.dateObj, field: e.field, value: e.value, isManual: true })));
+          setManualEdits((edits.manualEdits as any[] || []).map(e => ({ dateObj: e.dateObj, field: e.field, value: e.value, reason: e.reason, isManual: true })));
           setFlagOverrides((edits.flagOverrides as any[] || []).map(o => ({ dateObj: o.dateObj, field: o.field, value: o.value })));
           legacyJustifications.push(
             ...(edits.justificativas as any[] || []).map(j => ({
@@ -263,7 +265,7 @@ export default function CartaoPonto() {
       employee_id: selectedEmployeeId,
       year: currentDate.getFullYear(),
       month: currentDate.getMonth() + 1,
-      manualEdits: manualEdits.map(e => ({ dateObj: e.dateObj, field: e.field, value: e.value, editedAt: new Date().toISOString(), editedBy: user?.id ?? null })),
+      manualEdits: manualEdits.map(e => ({ dateObj: e.dateObj, field: e.field, value: e.value, reason: e.reason, editedAt: new Date().toISOString(), editedBy: user?.id ?? null })),
       flagOverrides: flagOverrides.map(o => ({ dateObj: o.dateObj, field: o.field, value: o.value, editedAt: new Date().toISOString(), editedBy: user?.id ?? null })),
       justificativas: justificativas
         .filter((justification) => justification.legacy)
@@ -338,6 +340,7 @@ export default function CartaoPonto() {
   const openEditDialog = (dateObj: string, field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3', currentValue: string) => {
     setEditingCell({ dateObj, field, currentValue });
     setEditValue(currentValue);
+    setEditReason(manualEdits.find(e => e.dateObj === dateObj && e.field === field)?.reason || '');
     setEditDialogOpen(true);
   };
 
@@ -347,23 +350,19 @@ export default function CartaoPonto() {
       toast({ title: 'Período fechado', description: 'Não é possível editar um espelho já assinado.', variant: 'destructive' });
       return;
     }
+    if (!editReason.trim()) { toast({ title: 'Informe o motivo da alteração', variant: 'destructive' }); return; }
     const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
     if (editValue && !timeRegex.test(editValue)) { toast({ title: 'Formato inválido', description: 'Use o formato HH:MM (ex: 08:00)', variant: 'destructive' }); return; }
     setManualEdits(prev => {
       const filtered = prev.filter(e => !(e.dateObj === editingCell.dateObj && e.field === editingCell.field));
-      if (editValue) return [...filtered, { dateObj: editingCell.dateObj, field: editingCell.field, value: editValue, isManual: true }];
-      return filtered;
+      return [...filtered, { dateObj: editingCell.dateObj, field: editingCell.field, value: editValue ? editValue.padStart(5, '0') : '', reason: editReason.trim(), isManual: true }];
     });
     toast({ title: 'Horário atualizado', description: `Horário ${editValue || 'removido'} com sucesso.` });
     setEditDialogOpen(false); setEditingCell(null); setEditValue('');
   };
 
   const deleteTime = (dateObj: string, field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3') => {
-    setManualEdits(prev => {
-      const filtered = prev.filter(e => !(e.dateObj === dateObj && e.field === field));
-      return [...filtered, { dateObj, field, value: '', isManual: true }];
-    });
-    toast({ title: 'Horário excluído', description: 'O horário foi removido.' });
+    openEditDialog(dateObj, field, '');
   };
 
   const getTimeValue = useCallback((dateObj: string, field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3', originalValue: string) => {
@@ -773,7 +772,7 @@ export default function CartaoPonto() {
         </div>
       </div>
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent><DialogHeader><DialogTitle>Editar Horário</DialogTitle></DialogHeader><div className="py-4"><Input value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="HH:MM" className="text-center text-lg" autoFocus /></div><DialogFooter><Button variant="outline" onClick={() => setEditDialogOpen(false)}>Cancelar</Button><Button onClick={saveManualEdit}>Salvar</Button></DialogFooter></DialogContent>
+        <DialogContent><DialogHeader><DialogTitle>Editar Horário</DialogTitle></DialogHeader><div className="py-4"><Input value={editValue} onChange={(e) => setEditValue(e.target.value)} placeholder="HH:MM" className="text-center text-lg" autoFocus /><Label className="mt-3 block">Motivo da alteração<Input value={editReason} onChange={e => setEditReason(e.target.value)} maxLength={150} /></Label></div><DialogFooter><Button variant="outline" onClick={() => setEditDialogOpen(false)}>Cancelar</Button><Button onClick={saveManualEdit}>Salvar</Button></DialogFooter></DialogContent>
       </Dialog>
       <Dialog open={periodoDialogOpen} onOpenChange={setPeriodoDialogOpen}>
         <DialogContent className="max-w-md">
