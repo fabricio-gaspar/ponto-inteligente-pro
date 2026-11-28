@@ -9,11 +9,13 @@ import {
 import {
   aej,
   afd,
+  afdFilename,
   type ClosedEmployee,
   type FiscalHeader,
   fiscalTime,
   reconcilePunchCounts,
 } from "./formats.ts";
+import type { JourneyDay } from "../_shared/journey-days.ts";
 import { payrollBatch } from "./payroll.ts";
 
 function metadata(key: string) {
@@ -66,6 +68,7 @@ Deno.serve(async (req) => {
     let identity = { document: company.cnpj, name: company.nome };
     let zone: string;
     let snapshotHash = "";
+    let notice: string | undefined;
     let fiscalConfig = company.rep_config || {};
     if (b.format === "afd") {
       const org = await db.from("organizations").select("timezone").eq(
@@ -86,17 +89,51 @@ Deno.serve(async (req) => {
       if (closure.error) throw closure.error;
       const snap = closure.data?.snapshot;
       if (
-        !snap || snap.version !== 2 || snap.company?.id !== b.companyId ||
+        !snap || ![2, 3].includes(snap.version) ||
+        snap.company?.id !== b.companyId ||
         snap.organization?.id !== b.organizationId ||
         snap.period?.startsOn !== start || snap.period?.endsOn !== end ||
         !snap.employees?.length
       ) {
         throw new HttpError(
           409,
-          "É necessário um fechamento mensal com o cadastro e os horários preservados na versão 2.",
+          "É necessário um fechamento mensal com o cadastro e os horários preservados no fechamento.",
         );
       }
-      employees = snap.employees;
+      if (snap.version === 3 && !Array.isArray(snap.journeyDays)) {
+        throw new HttpError(
+          409,
+          "Fechamento sem lançamentos de jornada preservados.",
+        );
+      }
+      if (snap.version === 2) {
+        notice =
+          "Fechamento anterior ao registro diário de DSR e banco. A exportação usa os dados históricos disponíveis.";
+      }
+      const daysByEmployee = new Map<string, JourneyDay[]>();
+      for (
+        const day
+          of (snap.version === 3 ? snap.journeyDays : []) as JourneyDay[]
+      ) {
+        if (!daysByEmployee.has(day.employeeId)) {
+          daysByEmployee.set(day.employeeId, []);
+        }
+        daysByEmployee.get(day.employeeId)!.push(day);
+      }
+      employees = (snap.employees as ClosedEmployee[]).map((employee) => ({
+        ...employee,
+        journeyDays: daysByEmployee.get(employee.employeeId) || [],
+      }));
+      if (
+        [...daysByEmployee.keys()].some((id) =>
+          !employees.some((employee) => employee.employeeId === id)
+        )
+      ) {
+        throw new HttpError(
+          409,
+          "Lançamento de jornada sem vínculo no fechamento.",
+        );
+      }
       try {
         for (const e of employees) {
           reconcilePunchCounts(e, snap.organization.timezone);
@@ -171,9 +208,11 @@ Deno.serve(async (req) => {
             throw Error("Não foi possível ler as evidências de marcação.");
           }
           bytes = afd(header, records.data);
-        } else bytes = aej(header, employees, zone);
-        file = "PREVIA-" + b.format.toUpperCase() + "-" + b.companyId + "-" +
-          b.month + ".txt";
+          file = afdFilename(header);
+        } else {
+          bytes = aej(header, employees, zone);
+          file = "PREVIA-AEJ-" + b.companyId + "-" + b.month + ".txt";
+        }
       }
     } catch (e) {
       throw new HttpError(
@@ -181,7 +220,7 @@ Deno.serve(async (req) => {
         e instanceof Error ? e.message : "Evidência incompleta.",
       );
     }
-    return json(req, { filename: file, base64: bytes64(bytes) });
+    return json(req, { filename: file, base64: bytes64(bytes), notice });
   } catch (e) {
     return errorResponse(req, e);
   }

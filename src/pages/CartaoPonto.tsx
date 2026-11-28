@@ -17,6 +17,8 @@ import { Employee, TimecardEdits, Schedule } from '@/types';
 import { calculateSummary } from '@/services/calculationEngine';
 import { exportEspelhoCSV } from '@/services/exportService';
 import { generateTimecard, type TimecardResult } from '@/services/timecardService';
+import { useOrganization } from '@/contexts/OrganizationContext';
+import { JourneyDayPanel } from '@/components/ponto/JourneyDayPanel';
 import { FuncionarioInfoCard } from '@/components/ponto/FuncionarioInfoCard';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -128,6 +130,7 @@ export default function CartaoPonto() {
   const [periodoObs, setPeriodoObs] = useState('');
   const { toast } = useToast();
   const { user } = useAuth();
+  const { canManage, activeOrganizationId } = useOrganization();
   const { config: systemConfig } = useSystemConfig();
 
   const currentYear = currentDate.getFullYear();
@@ -566,6 +569,15 @@ export default function CartaoPonto() {
           </div>
           <div className="flex items-center gap-1 flex-wrap"><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToPreviousEmployee} aria-label="Funcionário anterior"><ChevronLeft className="w-4 h-4" /></Button><Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={goToNextEmployee} aria-label="Próximo funcionário"><ChevronRight className="w-4 h-4" /></Button></div>
         </div>
+        {canManage && activeOrganizationId && selectedEmployee && canonicalTimecard?.employee.id === selectedEmployee.id
+          && canonicalTimecard.year === currentYear && canonicalTimecard.month === currentMonthNumber && (
+          <JourneyDayPanel key={[activeOrganizationId, selectedEmployee.id, currentYear, currentMonthNumber].join('/')}
+            closed={Boolean(assinaturaExistente) || closingPeriod}
+            rows={canonicalTimecard.rows.filter(r => (!selectedEmployee.data_admissao || r.dateObj >= selectedEmployee.data_admissao)
+              && (!selectedEmployee.data_demissao || r.dateObj <= selectedEmployee.data_demissao))}
+            scope={{ organizationId: activeOrganizationId, companyId: selectedEmployee.empresa_id, employeeId: selectedEmployee.id,
+              startsOn: format(monthStart, 'yyyy-MM-dd'), endsOn: format(monthEnd, 'yyyy-MM-dd') }} />
+        )}
         {/* Print-only header with logo */}
         <div className="hidden print:block px-4 py-3 border-b-2 border-black">
           <div className="flex items-start justify-between">

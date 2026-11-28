@@ -1,3 +1,8 @@
+import {
+  indexJourneyDays,
+  type JourneyDay,
+  minutes,
+} from "../_shared/journey-days.ts";
 // MTE layouts of 31 July 2026. All positions refer to Latin-1 bytes.
 export function latin1(text: string) {
   const bytes = new Uint8Array(text.length);
@@ -98,6 +103,11 @@ function finish(lines: string[]) {
   return latin1([...lines, signature, ""].join("\r\n"));
 }
 
+export function afdFilename(h: FiscalHeader) {
+  const { inpi, company } = validated(h);
+  return "AFD" + inpi + company[1] + "REP_P.txt";
+}
+
 export function afd(h: FiscalHeader, records: (string | null)[]) {
   const { inpi, company, developer } = validated(h);
   if (h.cno && h.caepf) {
@@ -126,6 +136,7 @@ export function afd(h: FiscalHeader, records: (string | null)[]) {
       7: 137,
     };
     if (
+      (type === 6 && !["02", "07", "08"].includes(record.slice(34))) ||
       record.length !== widths[type] || !/^\d{9}/.test(record) ||
       (type === 7 && !/^[a-f0-9]{64}$/i.test(record.slice(73))) ||
       /[\r\n]/.test(record)
@@ -173,6 +184,7 @@ type RawPunch = {
 export type ClosedEmployee = {
   employeeId: string;
   registration: string;
+  journeyDays?: JourneyDay[];
   payrollCode?: string;
   admittedOn?: string;
   departedOn?: string;
@@ -189,15 +201,6 @@ export type ClosedEmployee = {
   >;
   summary: Record<string, string>;
 };
-export function minutes(v: string) {
-  if (v === "") return 0;
-  if (typeof v !== "string" || !/^\d{1,6}:[0-5]\d$/.test(v)) {
-    throw Error("Duração inválida no cartão fechado.");
-  }
-  const [hours, min] = v.split(":").map(Number);
-  return hours * 60 + min;
-}
-
 function workday(dh: string) {
   const date = new Date(dh.slice(0, 10) + "T00:00:00Z");
   if (Number(dh.slice(11, 13)) < 6) date.setUTCDate(date.getUTCDate() - 1);
@@ -275,6 +278,7 @@ export function aej(
   const cpfs = new Set<string>();
   for (const [index, emp] of employees.entries()) {
     const link = index + 1;
+    const dayEvents = indexJourneyDays(emp.journeyDays || [], emp.rows);
     const cpf = emp.cpf?.replace(/[.-]/g, "");
     if (!cpf || !/^\d{11}$/.test(cpf)) {
       throw Error(
@@ -390,10 +394,25 @@ export function aej(
           reason,
         );
       }
+      const day = dayEvents.get(row.dateObj);
+      if (day) {
+        if (day.rest !== "none") {
+          add(7, link, day.rest === "dsr" ? 1 : 4, row.dateObj, "", "");
+        }
+        const credit = day.credit50 + day.credit70 + day.credit100;
+        if (credit) add(7, link, 3, row.dateObj, credit, 1);
+        if (day.used) add(7, link, 3, row.dateObj, day.used, 2);
+      }
+      const missing = minutes(row.faltas);
       if (
-        !row.folga && !clocks.some(Boolean) && minutes(row.faltas) > 0 &&
-        minutes(row.faltas) === row.cargaDiaria
-      ) add(7, link, 2, row.dateObj, "", "");
+        (!day || day.rest === "none") && !row.folga && !clocks.some(Boolean) &&
+        missing > 0 && missing === row.cargaDiaria
+      ) {
+        const used = day?.used || 0;
+        if (used < missing) {
+          add(7, link, 2, row.dateObj, used ? missing - used : "", "");
+        }
+      }
     }
     if (byDay.size) {
       throw Error("Fechamento sem linha diária para marcação original.");

@@ -173,4 +173,6 @@ await database.exec(await readFile(resolve('scripts/test-punch-rules.sql'), 'utf
 console.log('biometric proof consumption, idempotency and operation windows validated');
 await database.exec(await readFile(resolve('scripts/test-fiscal-evidence.sql'), 'utf8'));
 console.log('fiscal evidence, hash chain and scope validated');
+await database.exec(await readFile(resolve('scripts/test-journey-days.sql'), 'utf8'));
+console.log('journey revisions, tenant scope, AFD invariance, close and reopen validated');
 await database.close();

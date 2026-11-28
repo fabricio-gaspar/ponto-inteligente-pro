@@ -79,7 +79,8 @@ export async function closeCompanyPeriod(
     },
   });
   if (error || !data?.closure) {
-    throw new Error(error?.message || 'O servidor não concluiu o fechamento.');
+    const detail = await error?.context?.json?.().catch(() => null);
+    throw new Error(detail?.error || error?.message || 'O servidor não concluiu o fechamento.');
   }
   return data;
 }

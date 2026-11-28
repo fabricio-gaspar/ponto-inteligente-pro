@@ -33,7 +33,7 @@ export function PeriodExports({ companyId }: {companyId: string}) {
       link.download = data.filename;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setMessage('Arquivo gerado.');
+      setMessage(data.notice || 'Arquivo gerado.');
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Falha na exportação.');
     } finally { setBusy(false); }
