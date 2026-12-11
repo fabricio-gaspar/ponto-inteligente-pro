@@ -8,6 +8,7 @@ import { BarChart3, Download, Users, Building2, Printer, Check, ChevronsUpDown }
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { getEmployees, getCompanies, getDepartamentos } from '@/services/databaseService';
+import { csvRow } from '@/services/exportService';
 import { generateTimecard, TimecardResult } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
 import { Employee, Company } from '@/types';
@@ -116,9 +117,9 @@ export default function Resumo() {
 
   const handleExport = () => {
     const rows = [
-      ['Funcionário', 'Matrícula', 'Departamento', 'Situação', 'Normais', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total Extras', 'Faltas'].join(';'),
-      ...summaries.map(s => [s.nome, s.matricula, s.departamento, s.situacao || 'Normal', s.normais, s.ex50, s.ex70, s.ex100, s.totalExtras, s.faltas].join(';')),
-      ['TOTAIS', '', '', '', totals.normais, totals.ex50, totals.ex70, totals.ex100, totals.totalExtras, totals.faltas].join(';'),
+      csvRow(['Funcionário', 'Matrícula', 'Departamento', 'Situação', 'Normais', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total Extras', 'Faltas'], ';'),
+      ...summaries.map(s => csvRow([s.nome, s.matricula, s.departamento, s.situacao || 'Normal', s.normais, s.ex50, s.ex70, s.ex100, s.totalExtras, s.faltas], ';')),
+      csvRow(['TOTAIS', '', '', '', totals.normais, totals.ex50, totals.ex70, totals.ex100, totals.totalExtras, totals.faltas], ';'),
     ];
     const csv = rows.join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });

@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Download, Printer } from 'lucide-react';
 import { getEmployees, getCompanies } from '@/services/databaseService';
+import { csvRow } from '@/services/exportService';
 import { generateTimecard } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
 import { Employee, Company } from '@/types';
@@ -143,9 +144,9 @@ export default function ResumoEscritorio() {
     groups.forEach(g => {
       rows.push(`Empresa: ${g.empresa.nome} - CNPJ: ${g.empresa.cnpj}${g.empresa.cei ? ` / CEI: ${g.empresa.cei}` : ''}`);
       rows.push(`Referência: ${MESES[selectedMonth - 1]} / ${selectedYear}`);
-      rows.push(['Cod', 'Nome', 'H.E.100%', 'H.E.70%', 'H.E.50%', 'Adicional Noturno', 'Faltas Dias', 'Vale Transporte'].join(';'));
+      rows.push(csvRow(['Cod', 'Nome', 'H.E.100%', 'H.E.70%', 'H.E.50%', 'Adicional Noturno', 'Faltas Dias', 'Vale Transporte'], ';'));
       g.funcionarios.forEach(f => {
-        rows.push([f.cod, f.nome, f.ex100, f.ex70, f.ex50, f.adicionalNoturno, f.faltasDias || '', f.valeTransporte].join(';'));
+        rows.push(csvRow([f.cod, f.nome, f.ex100, f.ex70, f.ex50, f.adicionalNoturno, f.faltasDias || '', f.valeTransporte], ';'));
       });
       rows.push('');
     });

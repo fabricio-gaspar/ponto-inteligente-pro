@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Clock, Download, User, Calendar, TrendingUp, AlertCircle } from 'lucide-react';
 import { getEmployees } from '@/services/databaseService';
+import { csvRow } from '@/services/exportService';
 import { generateTimecard, getExtrasBreakdown, getTotalsByDayType, TimecardResult } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
 import { Employee } from '@/types';
@@ -61,9 +62,9 @@ export default function Extras() {
 
   const handleExport = () => {
     const rows = [
-      ['Funcionário', 'Matrícula', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total'].join(';'),
-      ...extrasData.map(e => [e.nome, e.matricula, e.breakdown.ex50, e.breakdown.ex70, e.breakdown.ex100, e.breakdown.total].join(';')),
-      ['TOTAIS', '', totals.ex50, totals.ex70, totals.ex100, totals.total].join(';'),
+      csvRow(['Funcionário', 'Matrícula', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total'], ';'),
+      ...extrasData.map(e => csvRow([e.nome, e.matricula, e.breakdown.ex50, e.breakdown.ex70, e.breakdown.ex100, e.breakdown.total], ';')),
+      csvRow(['TOTAIS', '', totals.ex50, totals.ex70, totals.ex100, totals.total], ';'),
     ];
     const csv = rows.join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
