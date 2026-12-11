@@ -1,3 +1,4 @@
+import { shouldClearPortalSession } from '../../supabase/functions/_shared/employee-confirmation';
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 export interface PortalEmployee {
   id: string;
@@ -24,6 +25,7 @@ interface PortalContextType {
     data?: Record<string, unknown>,
   ) => Promise<T>;
   markPasswordChanged: () => void;
+  downloadDocument: (id: string, filename: string) => Promise<void>;
 }
 
 const PortalContext = createContext<PortalContextType | null>(null);
@@ -79,9 +81,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ action, ...data }),
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: 'Erro de rede' }));
+      const err = await res.json().catch(() => ({ error: 'Erro de rede', code: '' }));
+      if (shouldClearPortalSession(res.status, err.code, action)) { setPortalSession(null); sessionStorage.removeItem(PORTAL_KEY); }
       throw new Error(err.error || 'Erro ao comunicar com o servidor');
     }
+    if (action !== "login" && sessionStorage.getItem(PORTAL_KEY) === null) throw new Error("Sessão encerrada.");
     return res.json() as Promise<T>;
   }, [portalSession?.token]);
 
@@ -118,6 +122,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   }, [portalFetch]);
 
   const logout = useCallback(async () => {
+    setPortalSession(null);
+    sessionStorage.removeItem(PORTAL_KEY);
     try {
       if (portalSession?.token) await portalFetch('logout');
     } finally {
@@ -125,6 +131,29 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     }
     sessionStorage.removeItem(PORTAL_KEY);
   }, [portalFetch, portalSession?.token]);
+
+  const downloadDocument = useCallback(async (id: string, filename: string) => {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/employee-portal`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-portal-token': portalSession?.token || '' },
+      body: JSON.stringify({ action: 'baixar-documento', doc_id: id }),
+    });
+    if (!res.ok) { if ([401,403].includes(res.status)) { setPortalSession(null); sessionStorage.removeItem(PORTAL_KEY); } throw new Error((await res.json()).error || 'Arquivo não disponível.'); }
+    if (!sessionStorage.getItem(PORTAL_KEY)) throw new Error('Sessão encerrada.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }, [portalSession?.token]);
+
+  useEffect(() => {
+    if (!portalSession) return;
+    const verify = () => { void portalFetch('me').catch(() => {}); };
+    const expires = setTimeout(() => { setPortalSession(null); sessionStorage.removeItem(PORTAL_KEY); }, Math.max(0, Date.parse(portalSession.expiresAt) - Date.now()));
+    window.addEventListener('focus', verify);
+    const timer = setInterval(verify, 15000);
+    verify();
+    return () => { clearTimeout(expires); clearInterval(timer); window.removeEventListener('focus', verify); };
+  }, [portalSession, portalFetch]);
 
   const markPasswordChanged = useCallback(() => {
     setPortalSession((current) => current
@@ -143,6 +172,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       logout,
       portalFetch,
       markPasswordChanged,
+      downloadDocument,
     }}>
       {children}
     </PortalContext.Provider>

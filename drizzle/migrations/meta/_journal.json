@@ -8,6 +8,20 @@
       "when": 1796999897165,
       "tag": "0000_harden_privileged_paths",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797000183569,
+      "tag": "0001_employee_confirmation_and_paid_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797000362251,
+      "tag": "0002_guard_employee_consent_and_request_author",
+      "breakpoints": true
     }
   ]
 }

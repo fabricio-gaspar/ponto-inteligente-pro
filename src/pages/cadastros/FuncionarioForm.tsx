@@ -1034,19 +1034,11 @@ export default function FuncionarioForm() {
 
             <div className="space-y-4 py-2 text-sm text-foreground">
               <div className="bg-muted/40 rounded-lg p-4 space-y-2 text-xs leading-relaxed border">
-                <p className="font-semibold text-foreground">TERMO DE CONSENTIMENTO PARA TRATAMENTO DE DADOS BIOMÉTRICOS</p>
-                <p>
-                  Nos termos da <strong>Lei Geral de Proteção de Dados (Lei 13.709/2018 — LGPD)</strong>, especificamente do <strong>Art. 11</strong>, que classifica dados biométricos como dados pessoais sensíveis, confirmo que:
-                </p>
-                <ul className="list-disc list-inside space-y-1">
-                  <li>O funcionário <strong>{/* nome inserido abaixo */}</strong> foi informado sobre o tratamento de sua imagem biométrica;</li>
-                  <li>O funcionário <strong>consentiu expressamente</strong> com o uso de reconhecimento facial para registro de ponto;</li>
-                  <li>Os dados serão usados <strong>exclusivamente</strong> para controle de jornada (base legal: execução de contrato de trabalho);</li>
-                  <li>O armazenamento é seguro, criptografado e com acesso restrito;</li>
-                  <li>O funcionário tem direito de revogar este consentimento a qualquer momento.</li>
-                </ul>
+                <p className="font-semibold text-foreground">CONSENTIMENTO PESSOAL NECESSÁRIO</p>
+                <p>A gestão não pode declarar aceite pelo funcionário. Solicite que ele acesse Consentimento biométrico no portal, leia o termo e confirme sua própria senha.</p>
+                <p>A biometria só pode ser ativada após o aceite pessoal e com assinatura Enterprise ativa. A recusa ou revogação exige que a empresa ofereça alternativa de registro.</p>
                 <p className="text-muted-foreground">
-                  Ao confirmar, o administrador declara que o consentimento foi obtido e este registro será gravado permanentemente no log de auditoria com data, hora e usuário responsável.
+                  O próprio funcionário deve ler e aceitar o termo no portal, confirmando sua senha. Este painel não registra aceite em nome dele.
                 </p>
               </div>
             </div>
@@ -1061,57 +1053,11 @@ export default function FuncionarioForm() {
               >
                 Cancelar
               </Button>
-              <Button
-              onClick={async () => {
-                  const agora = new Date().toISOString();
-
-                  // Hash do texto do termo (SHA-256 via Web Crypto)
-                  const textoTermo = 'TERMO_CONSENTIMENTO_BIOMETRICO_v1.0_LGPD_Art11_Lei13709_2018';
-                  const encoder = new TextEncoder();
-                  const hashBuffer = await crypto.subtle.digest('SHA-256', encoder.encode(textoTermo));
-                  const hashTermo = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
-
-                  // 1. Registrar na tabela biometric_consents (LGPD Art. 11)
-                  if (id) {
-                    await supabase.from('biometric_consents').insert({
-                      employee_id: id,
-                      versao_termo: '1.0',
-                      data_aceite: agora,
-                      ip: null, // IP obtido via API externa é opcional aqui
-                      hash_termo: hashTermo,
-                      admin_id: user?.id ?? null,
-                      admin_email: user?.email ?? null,
-                    } as any);
-                  }
-
-                  // 2. Registrar no audit_log para rastreabilidade completa
-                  await supabase.from('audit_logs').insert({
-                    action: 'LGPD_CONSENT_FACIAL',
-                    entity_type: 'employee',
-                    entity_id: id || 'novo_cadastro',
-                    user_id: user?.id ?? null,
-                    details: {
-                      funcionario_nome: formData.nome,
-                      consentido_em: agora,
-                      admin_email: user?.email ?? 'desconhecido',
-                      base_legal: 'Art. 11 LGPD — Lei 13.709/2018',
-                      finalidade: 'Controle de jornada via reconhecimento facial',
-                      versao_termo: '1.0',
-                      hash_termo: hashTermo,
-                    },
-                  } as any);
-
-                  setLgpdConsentRegistered(true);
-                  setFormData(prev => ({ ...prev, facial_enabled: true }));
-                  setLgpdConsentDialogOpen(false);
-                  toast({
-                    title: 'Consentimento LGPD registrado',
-                    description: 'Termo gravado na tabela de consentimentos biométricos e no log de auditoria.',
-                  });
-                }}
-              >
-                Confirmar Consentimento
-              </Button>
+              <Button type="button" onClick={() => {
+                setFormData(prev => ({ ...prev, facial_enabled: false }));
+                setLgpdConsentDialogOpen(false);
+                toast({ title: 'Consentimento pessoal necessário', description: 'O próprio funcionário deve autorizar a biometria no portal. A gestão não pode assinar em seu nome.' });
+              }}>Entendi</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

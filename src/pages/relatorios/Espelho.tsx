@@ -1,3 +1,6 @@
+import { toast as exportToast } from 'sonner';
+const reportExportError = (cause: unknown) => exportToast.error(cause instanceof Error ? cause.message : 'Exportação não realizada.');
+import { requireCommercialFeature } from '@/services/commercialAccessService';
 import React, { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -78,7 +81,9 @@ export default function Espelho() {
     return `${day} - ${weekdayCapitalized}`;
   };
   
-  const handleExportCSV = () => {
+  const handleExportCSV = async () => {
+    try {
+      await requireCommercialFeature('exportacao');
     if (!timecard) return;
     const rows = timecard.rows.map(row => ({
       day: row.day, weekday: row.weekday,
@@ -92,7 +97,8 @@ export default function Espelho() {
       normais: row.normais, faltas: row.faltas,
       ex50: row.ex50, ex70: row.ex70, ex100: row.ex100,
     }));
-    exportEspelhoCSV(selectedEmployee, selectedMonth, selectedYear, rows);
+    await exportEspelhoCSV(selectedEmployee, selectedMonth, selectedYear, rows);
+    } catch (cause) { reportExportError(cause); }
   };
   
   if (loading || employees.length === 0) {
@@ -123,7 +129,7 @@ export default function Espelho() {
             ) : (
               <Badge variant="outline"><LockKeyhole className="w-3 h-3 mr-1" />Prévia não fechada</Badge>
             )}
-            <Button variant="outline" onClick={() => window.print()}><Printer className="w-4 h-4 mr-2" />Imprimir</Button>
+            <Button variant="outline" onClick={() => void requireCommercialFeature('exportacao').then(() => window.print()).catch(reportExportError)}><Printer className="w-4 h-4 mr-2" />Imprimir</Button>
             <Button onClick={handleExportCSV} disabled={!timecard}><Download className="w-4 h-4 mr-2" />Exportar CSV</Button>
           </div>
         </div>

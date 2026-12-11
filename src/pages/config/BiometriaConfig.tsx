@@ -1,3 +1,4 @@
+import { loadCommercialState } from '@/services/commercialAccessService';
 import React, { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -132,9 +133,9 @@ export default function BiometriaConfig() {
 
   useEffect(() => {
     const load = async () => {
+      setCommercialState(await loadCommercialState().catch(() => getCommercialPlanState()));
       if (activeCompany?.rep_config) {
         const rc = activeCompany.rep_config;
-        setCommercialState(getCommercialPlanState({ repConfig: rc }));
         if (typeof rc.biometriaAtiva === 'boolean') setBiometriaAtiva(rc.biometriaAtiva);
         setState((previous) => ({ ...previous, ...parseBiometricConfig(rc) }));
       }

@@ -80,22 +80,20 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
       .eq('employee_id', employeeId)
       .order('created_at', { ascending: false });
     const documents = ((data as Doc[]) || []);
-    const withDownloads = await Promise.all(documents.map(async (document) => {
-      if (!document.file_url) return document;
-      if (/^https?:\/\//.test(document.file_url)) {
-        return { ...document, download_url: document.file_url };
-      }
-      const { data: signed } = await supabase.storage
-        .from('employee-documents')
-        .createSignedUrl(document.file_url, 300);
-      return { ...document, download_url: signed?.signedUrl || null };
-    }));
-    setDocs(withDownloads);
+    setDocs(documents);
   }, [activeOrganizationId, employeeId]);
 
   useEffect(() => {
     void loadDocs();
   }, [loadDocs]);
+
+  const handleDownload = async (doc: Doc) => {
+    try {
+      const { data, error } = await supabase.functions.invoke<Blob>('access-admin', { body: { action: 'document-download', organizationId: activeOrganizationId, documentId: doc.id } });
+      if (error || !(data instanceof Blob)) throw new Error('Sessão encerrada ou arquivo indisponível.');
+      const url = URL.createObjectURL(data); const a = document.createElement('a'); a.href = url; a.download = doc.file_name || 'documento'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (cause) { toast({ title: 'Download não realizado', description: cause instanceof Error ? cause.message : 'Falha no arquivo', variant: 'destructive' }); }
+  };
 
   const handleUpload = async () => {
     if (!employeeId || !form.tipo || !form.titulo) {
@@ -221,11 +219,9 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-1">
-                    {doc.download_url && (
-                      <Button variant="ghost" size="icon" className="h-7 w-7" asChild>
-                        <a href={doc.download_url} target="_blank" rel="noopener noreferrer">
-                          <Download className="h-3.5 w-3.5" />
-                        </a>
+                    {doc.file_url && (
+                      <Button variant="ghost" size="icon" className="h-7 w-7" type="button" aria-label={`Baixar ${doc.titulo}`} onClick={() => void handleDownload(doc)}>
+                        <Download className="h-3.5 w-3.5" />
                       </Button>
                     )}
                     <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" type="button" onClick={() => handleDelete(doc)}>

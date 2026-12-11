@@ -1,3 +1,4 @@
+import { CommercialGate } from "@/components/auth/CommercialGate";
 import React, { lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -18,6 +19,7 @@ const PortalDashboard = lazy(() => import("./pages/portal/PortalDashboard"));
 const PortalDados = lazy(() => import("./pages/portal/PortalDados"));
 const PortalCartaoPonto = lazy(() => import("./pages/portal/PortalCartaoPonto"));
 const PortalDocumentos = lazy(() => import("./pages/portal/PortalDocumentos"));
+const PortalConsentimento = lazy(() => import("./pages/portal/PortalConsentimento"));
 const PortalFerias = lazy(() => import("./pages/portal/PortalFerias"));
 const PortalAfastamentos = lazy(() => import("./pages/portal/PortalAfastamentos"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -94,7 +96,7 @@ const App = () => (
           <Routes>
             <Route path="/auth" element={<Auth />} />
             <Route path="/auth/reset-password" element={<ResetPassword />} />
-            <Route path="/kiosk" element={<Operator><Kiosk /></Operator>} />
+            <Route path="/kiosk" element={<Operator><CommercialGate feature="kiosk"><Kiosk /></CommercialGate></Operator>} />
             <Route path="/" element={<P><Dashboard /></P>} />
             <Route path="/dashboard" element={<P><Dashboard /></P>} />
             <Route path="/cadastros/empresas" element={<Manager><Empresas /></Manager>} />
@@ -140,6 +142,7 @@ const App = () => (
               <Route path="cartao-ponto" element={<PortalCartaoPonto />} />
               <Route path="documentos" element={<PortalDocumentos />} />
               <Route path="ferias" element={<PortalFerias />} />
+              <Route path="consentimento" element={<PortalConsentimento />} />
               <Route path="afastamentos" element={<PortalAfastamentos />} />
             </Route>
 

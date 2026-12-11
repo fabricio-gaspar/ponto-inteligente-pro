@@ -1804,6 +1804,62 @@ export type Database = {
           },
         ]
       }
+      occurrence_acknowledgments: {
+        Row: {
+          acknowledged_at: string
+          employee_id: string
+          id: string
+          ip: string | null
+          occurrence_id: string
+          organization_id: string
+          payload: NonNullable<Json>
+          payload_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          acknowledged_at?: string
+          employee_id: string
+          id?: string
+          ip?: string | null
+          occurrence_id: string
+          organization_id: string
+          payload: NonNullable<Json>
+          payload_hash: string
+        }
+        Update: {
+          acknowledged_at?: string
+          employee_id?: string
+          id?: string
+          ip?: string | null
+          occurrence_id?: string
+          organization_id?: string
+          payload?: NonNullable<Json>
+          payload_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "occurrence_acknowledgments_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "occurrence_acknowledgments_occurrence_id_fkey"
+            columns: ["occurrence_id"]
+            isOneToOne: false
+            referencedRelation: "attendance_occurrences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "occurrence_acknowledgments_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_memberships: {
         Row: {
           ativo: boolean
@@ -2659,6 +2715,7 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: boolean
       }
+      can_view_user_role: { Args: { p_user_id: string }; Returns: boolean }
       close_period_secure: {
         Args: {
           p_actor: string
@@ -2691,6 +2748,10 @@ export type Database = {
           p_responsible_name: string
         }
         Returns: string
+      }
+      is_active_auth_session: {
+        Args: { p_session_id: string }
+        Returns: boolean
       }
       is_organization_member: {
         Args: { p_organization_id: string }

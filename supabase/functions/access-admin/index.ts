@@ -1,3 +1,7 @@
+import { z } from 'npm:zod@3';
+import { invitationIsConfirmed } from '../_shared/employee-confirmation.ts';
+import { requireLiveUserSession, fileResponse } from "../_shared/document-access.ts";
+import { requirePaidFeature } from "../_shared/paid-access.ts";
 import {
   authorizeUser,
   type OrganizationRole,
@@ -16,6 +20,7 @@ type ManageableRole = Exclude<OrganizationRole, "auditor"> | "auditor";
 
 interface AccessRequest {
   action:
+    | "document-download"
     | "list"
     | "invite"
     | "change-role"
@@ -29,6 +34,7 @@ interface AccessRequest {
   organizationId: string;
   userId?: string;
   email?: string;
+  confirmed?: boolean;
   name?: string;
   role?: ManageableRole;
   employeeId?: string;
@@ -36,6 +42,7 @@ interface AccessRequest {
   companyId?: string;
   deviceId?: string;
   deviceName?: string;
+  documentId?: string;
 }
 
 const allowedRoles: ManageableRole[] = [
@@ -99,7 +106,15 @@ Deno.serve(async (req) => {
 
   try {
     requirePost(req);
-    const body = await req.json() as AccessRequest;
+    const parsed = z.object({
+      action: z.enum(['document-download','list','invite','change-role','deactivate','portal-status','portal-set-password','portal-disconnect','device-list','device-create','device-revoke']),
+      organizationId: z.string().uuid(), userId: z.string().uuid().optional(), employeeId: z.string().uuid().optional(),
+      companyId: z.string().uuid().optional(), deviceId: z.string().uuid().optional(), documentId: z.string().uuid().optional(),
+      email: z.string().email().max(255).optional(), name: z.string().max(255).optional(), deviceName: z.string().max(255).optional(),
+      password: z.string().max(1024).optional(), role: z.enum(['owner','admin','manager','operator','auditor']).optional(), confirmed: z.boolean().optional(),
+    }).safeParse(await req.json());
+    if (!parsed.success) throw new HttpError(400, 'Dados inválidos.');
+    const body = parsed.data as AccessRequest;
     if (!body.organizationId || !body.action) {
       throw new HttpError(400, "Organização e ação são obrigatórias.");
     }
@@ -110,6 +125,18 @@ Deno.serve(async (req) => {
       "manager",
     ]);
     const supabase = serviceClient();
+
+    if (body.action === 'document-download') {
+      await requireLiveUserSession(req);
+      if (!body.documentId || !/^[0-9a-f-]{36}$/i.test(body.documentId)) throw new HttpError(400, 'Documento obrigatório.');
+      const { data: document } = await supabase.from('employee_documents').select('file_url,file_name,employee_id').eq('id', body.documentId).eq('organization_id', body.organizationId).maybeSingle();
+      if (!document?.file_url || !document.file_url.startsWith(`${body.organizationId}/${document.employee_id}/`)) throw new HttpError(404, 'Arquivo privado não disponível. Envie novamente o documento.');
+      const { data: file, error } = await supabase.storage.from('employee-documents').download(document.file_url);
+      if (error || !file) throw new HttpError(404, 'Arquivo não encontrado.');
+      await requireLiveUserSession(req);
+      await authorizeUser(req, body.organizationId, ['owner','admin','manager']);
+      return fileResponse(req, file, document.file_name || 'documento');
+    }
 
     if (body.action.startsWith("portal-")) {
       if (!body.employeeId) {
@@ -226,6 +253,7 @@ Deno.serve(async (req) => {
         return json(req, data || []);
       }
       if (body.action === "device-create") {
+        await requirePaidFeature(body.organizationId, "kiosk");
         if (!body.companyId || !body.deviceName?.trim()) {
           throw new HttpError(
             400,
@@ -322,9 +350,10 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === "invite") {
+      if (!invitationIsConfirmed(body.confirmed)) throw new HttpError(400, "Confirme explicitamente o convite.");
       const email = body.email?.trim().toLowerCase();
-      const role = body.role || "operator";
-      if (!email || !email.includes("@") || !allowedRoles.includes(role)) {
+      const role = body.role;
+      if (!email || !email.includes("@") || !role || !allowedRoles.includes(role)) {
         throw new HttpError(400, "E-mail ou perfil inválido.");
       }
       if (

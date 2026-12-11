@@ -1,3 +1,4 @@
+import { requirePaidFeature } from "../_shared/paid-access.ts";
 import {
   authorizeDevice,
   authorizeUser,
@@ -147,6 +148,8 @@ Deno.serve(async (req) => {
       ]);
     }
 
+    if (deviceId || body.source === "kiosk" || body.source === "offline") await requirePaidFeature(body.organizationId, "kiosk");
+    if (body.biometricSessionId) await requirePaidFeature(body.organizationId, "biometria");
     const supabase = serviceClient();
     const { data: employee, error: employeeError } = await supabase
       .from("employees")

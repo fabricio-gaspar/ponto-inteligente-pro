@@ -1,3 +1,4 @@
+import { requirePaidFeature } from "../_shared/paid-access.ts";
 import {
   CompareFacesCommand,
   CreateFaceLivenessSessionCommand,
@@ -90,6 +91,7 @@ Deno.serve(async (req) => {
       ]);
     }
 
+    await requirePaidFeature(body.organizationId, "biometria");
     const supabase = serviceClient();
     const config = awsConfig();
     const rekognition = new RekognitionClient(config);
@@ -130,6 +132,7 @@ Deno.serve(async (req) => {
         .select("id")
         .eq("organization_id", body.organizationId)
         .eq("employee_id", body.employeeId)
+        .eq("versao_termo", "2.0")
         .order("data_aceite", { ascending: false })
         .limit(1)
         .maybeSingle();

@@ -1,3 +1,4 @@
+import { loadCommercialState } from '@/services/commercialAccessService';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Camera, Clock, KeyRound, MapPin, MonitorSmartphone, Save, ShieldOff,
@@ -115,7 +116,7 @@ export default function RepConfig() {
 
   useEffect(() => {
     const raw = (activeCompany?.rep_config || {}) as Record<string, unknown>;
-    setCommercialState(getCommercialPlanState({ repConfig: raw }));
+    void loadCommercialState().then(setCommercialState).catch(() => setCommercialState(getCommercialPlanState()));
     setConfig(normalizedConfig(raw));
   }, [activeCompany]);
 

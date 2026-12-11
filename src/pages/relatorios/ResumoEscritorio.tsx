@@ -1,3 +1,6 @@
+import { toast as exportToast } from 'sonner';
+const reportExportError = (cause: unknown) => exportToast.error(cause instanceof Error ? cause.message : 'Exportação não realizada.');
+import { requireCommercialFeature } from '@/services/commercialAccessService';
 import React, { useState, useEffect, useCallback } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -139,7 +142,9 @@ export default function ResumoEscritorio() {
     void load();
   }, [load]);
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    try {
+      await requireCommercialFeature('exportacao');
     const rows: string[] = [];
     groups.forEach(g => {
       rows.push(`Empresa: ${g.empresa.nome} - CNPJ: ${g.empresa.cnpj}${g.empresa.cei ? ` / CEI: ${g.empresa.cei}` : ''}`);
@@ -159,9 +164,10 @@ export default function ResumoEscritorio() {
     a.click();
     URL.revokeObjectURL(url);
     toast({ title: 'CSV exportado com sucesso' });
+    } catch (cause) { reportExportError(cause); }
   };
 
-  const handlePrint = () => window.print();
+  const handlePrint = () => void requireCommercialFeature('exportacao').then(() => window.print()).catch(reportExportError);
 
   return (
     <AppLayout>

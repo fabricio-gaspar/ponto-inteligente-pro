@@ -1,3 +1,4 @@
+import { requireCommercialFeature } from './commercialAccessService';
 /**
  * Export Service.
  * Os layouts AFDT/ACJEF abaixo são legados e não são apresentados como AEJ
@@ -49,10 +50,7 @@ export const generateAFDT = async (
   startDate: string,
   endDate: string
 ): Promise<string> => {
-  const planState = getCommercialPlanState();
-  if (!isFeatureEnabled(planState, 'exportacao')) {
-    throw new Error(getFeatureAccessMessage('exportacao'));
-  }
+  await requireCommercialFeature('exportacao');
 
   const company = await getCompanyById(companyId);
   if (!company) throw new Error('Empresa não encontrada');
@@ -164,10 +162,7 @@ export const generateACJEF = async (
   month: number,
   year: number
 ): Promise<string> => {
-  const planState = getCommercialPlanState();
-  if (!isFeatureEnabled(planState, 'exportacao')) {
-    throw new Error(getFeatureAccessMessage('exportacao'));
-  }
+  await requireCommercialFeature('exportacao');
 
   const company = await getCompanyById(companyId);
   if (!company) throw new Error('Empresa não encontrada');
@@ -345,6 +340,7 @@ export const exportEspelhoCSV = async (
     e3: string; s3: string; normais: string; faltas: string; ex50: string; ex70: string; ex100: string;
   }>
 ): Promise<void> => {
+  await requireCommercialFeature('exportacao');
   const employee = await getEmployeeById(employeeId);
   const lines = [
     csvCell(`Espelho de Ponto - ${employee?.nome || 'Funcionário'}`),

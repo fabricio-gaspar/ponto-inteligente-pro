@@ -1,3 +1,6 @@
+import { toast as exportToast } from 'sonner';
+const reportExportError = (cause: unknown) => exportToast.error(cause instanceof Error ? cause.message : 'Exportação não realizada.');
+import { requireCommercialFeature } from '@/services/commercialAccessService';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -281,10 +284,13 @@ export default function CartaoPonto() {
     toast({ title: 'Salvo com sucesso', description: 'As alterações do cartão ponto foram persistidas e propagarão para os relatórios.' });
   };
 
-  const handleExportCSV = () => {
+  const handleExportCSV = async () => {
+    try {
+      await requireCommercialFeature('exportacao');
     if (!selectedEmployeeId) return;
-    exportEspelhoCSV(selectedEmployeeId, currentDate.getMonth() + 1, currentDate.getFullYear(), gridRows);
+    await exportEspelhoCSV(selectedEmployeeId, currentDate.getMonth() + 1, currentDate.getFullYear(), gridRows);
     toast({ title: 'Exportado', description: 'Espelho exportado com sucesso.' });
+    } catch (cause) { reportExportError(cause); }
   };
 
   const handleClosePeriod = async () => {

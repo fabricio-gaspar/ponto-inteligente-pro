@@ -31,6 +31,7 @@ export default function PortalCartaoPonto() {
   const [rows, setRows] = useState<SnapshotRow[]>([]);
   const [loadingPunches, setLoadingPunches] = useState(false);
   const [signaturePassword, setSignaturePassword] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
   const [signing, setSigning] = useState(false);
   const [signatureError, setSignatureError] = useState('');
 
@@ -50,6 +51,7 @@ export default function PortalCartaoPonto() {
   useEffect(() => {
     if (!selectedPeriod || !employee) return;
     const [ano, mes] = selectedPeriod.split('-').map(Number);
+    setConfirmed(false); setSignaturePassword(''); setRows([]);
     setLoadingPunches(true);
     portalFetch<{ timecard?: { rows?: SnapshotRow[] } }>('cartao-ponto', { employee_id: employee.id, ano, mes })
       .then((data) => setRows(data?.timecard?.rows || []))
@@ -81,6 +83,7 @@ export default function PortalCartaoPonto() {
       }>('assinar', {
         closureId: selectedClosure.closureId,
         senha: signaturePassword,
+        confirmed,
       });
       setAssinaturas((current) => current.map((period) =>
         period.closureId === selectedClosure.closureId
@@ -136,8 +139,10 @@ export default function PortalCartaoPonto() {
                 <ShieldCheck className="h-5 w-5 text-[hsl(200,98%,55%)]" />
                 <p className="text-sm font-semibold">Assinar espelho fechado</p>
               </div>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Li o espelho e confirmo minha assinatura</label>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
+                  aria-label="Senha para assinar espelho"
                   type="password"
                   value={signaturePassword}
                   onChange={(event) => setSignaturePassword(event.target.value)}
@@ -146,7 +151,7 @@ export default function PortalCartaoPonto() {
                 />
                 <Button
                   onClick={handleSign}
-                  disabled={signing || !signaturePassword}
+                  disabled={signing || !signaturePassword || !confirmed || loadingPunches || rows.length === 0}
                 >
                   {signing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Assinar'}
                 </Button>

@@ -1,3 +1,6 @@
+import { toast as exportToast } from 'sonner';
+const reportExportError = (cause: unknown) => exportToast.error(cause instanceof Error ? cause.message : 'Exportação não realizada.');
+import { requireCommercialFeature } from '@/services/commercialAccessService';
 import React, { useState, useMemo, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -115,7 +118,9 @@ export default function Resumo() {
     return { normais: toHHMM(normais), ex50: toHHMM(ex50), ex70: toHHMM(ex70), ex100: toHHMM(ex100), totalExtras: toHHMM(ex50 + ex70 + ex100), faltas: toHHMM(faltas) };
   }, [summaries]);
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    try {
+      await requireCommercialFeature('exportacao');
     const rows = [
       csvRow(['Funcionário', 'Matrícula', 'Departamento', 'Situação', 'Normais', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total Extras', 'Faltas'], ';'),
       ...summaries.map(s => csvRow([s.nome, s.matricula, s.departamento, s.situacao || 'Normal', s.normais, s.ex50, s.ex70, s.ex100, s.totalExtras, s.faltas], ';')),
@@ -126,6 +131,7 @@ export default function Resumo() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = `resumo_${meses[selectedMonth - 1]}_${selectedYear}.csv`; a.click(); URL.revokeObjectURL(url);
     toast({ title: 'Exportação concluída', description: `Resumo de ${summaries.length} funcionários exportado com sucesso.` });
+    } catch (cause) { reportExportError(cause); }
   };
 
   const getSituacaoBadge = (situacao: string) => {
@@ -169,7 +175,7 @@ export default function Resumo() {
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={handleExport}><Download className="w-4 h-4 mr-2" />Exportar Excel</Button>
-            <Button variant="outline" onClick={() => window.print()}><Printer className="w-4 h-4 mr-2" />Imprimir</Button>
+            <Button variant="outline" onClick={() => void requireCommercialFeature('exportacao').then(() => window.print()).catch(reportExportError)}><Printer className="w-4 h-4 mr-2" />Imprimir</Button>
           </div>
         </div>
         

@@ -20,6 +20,7 @@ const navItems = [
   { to: '/portal/dados', icon: User, label: 'Meus Dados' },
   { to: '/portal/cartao-ponto', icon: CalendarDays, label: 'Cartão Ponto' },
   { to: '/portal/documentos', icon: FileText, label: 'Documentos' },
+  { to: '/portal/consentimento', icon: User, label: 'Consentimento biométrico' },
   { to: '/portal/ferias', icon: Palmtree, label: 'Férias' },
   { to: '/portal/afastamentos', icon: Briefcase, label: 'Afastamentos' },
 ];
@@ -34,7 +35,7 @@ export default function Portal() {
   }
 
   const handleLogout = () => {
-    logout();
+    void logout().catch(() => {});
     navigate('/portal');
   };
 
