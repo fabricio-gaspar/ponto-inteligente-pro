@@ -1,4 +1,4 @@
-import { z } from 'npm:zod@3';
+import { z } from 'npm:zod@4.6.6';
 import { requirePaidFeature } from '../_shared/paid-access.ts';
 import { BIOMETRIC_TERM, BIOMETRIC_TERM_VERSION, employeeMayConfirm, portalLevelAllowed } from '../_shared/employee-confirmation.ts';
 import { corsHeaders } from '../_shared/http.ts';
@@ -164,7 +164,7 @@ Deno.serve(async (req) => {
       action: z.enum(['login','logout','me','dados','assinaturas','cartao-ponto','documentos','confirmar-recebimento','afastamentos','ferias','assinar','alterar-senha','consentimento','consentir-biometria','revogar-biometria','ocorrencias','confirmar-ocorrencia','baixar-documento']),
       organizationSlug: z.string().max(255).optional(), identificador: z.string().max(255).optional(), senha: z.string().max(1024).optional(),
       ano: z.number().int().min(1900).max(2200).optional(), mes: z.number().int().min(1).max(12).optional(),
-      doc_id: z.string().uuid().optional(), closureId: z.string().uuid().optional(), occurrenceId: z.string().uuid().optional(),
+      doc_id: z.guid().optional(), closureId: z.guid().optional(), occurrenceId: z.guid().optional(),
       novaSenha: z.string().max(1024).optional(), confirmed: z.boolean().optional(),
     }).safeParse(await req.json());
     if (!parsed.success) throw new HttpError(400, 'Dados inválidos.');
@@ -551,6 +551,11 @@ Deno.serve(async (req) => {
       }
       const { error: updateError } = await supabase.from('employees').update({ facial_enabled: !revoke }).eq('id', portal.employeeId).eq('organization_id', portal.organizationId);
       if (updateError) throw updateError;
+      if (revoke) {
+        const { error: sessionError } = await supabase.from('biometric_sessions').update({ status: 'failed' })
+          .eq('organization_id', portal.organizationId).eq('employee_id', portal.employeeId).in('status', ['created', 'passed']);
+        if (sessionError) throw sessionError;
+      }
       const { error: auditError } = await supabase.from('audit_logs').insert({ organization_id: portal.organizationId, action: revoke ? 'EMPLOYEE_BIOMETRIC_CONSENT_REVOKED' : 'EMPLOYEE_BIOMETRIC_CONSENT_SIGNED', entity_type: 'employee', entity_id: portal.employeeId, details: { employeeId: portal.employeeId, sessionId: portal.sessionId, version: BIOMETRIC_TERM_VERSION, ip: sourceIp(req), termHash: await sha256(BIOMETRIC_TERM) } });
       if (auditError) throw auditError;
       return json(req, { success: true });

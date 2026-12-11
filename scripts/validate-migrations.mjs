@@ -78,6 +78,13 @@ await database.exec(`DO $$ DECLARE policy_record record; BEGIN
  AND concat(qual,' ',with_check) ~ '(can_manage_organization|is_organization_member|is_platform_administrator|shares_organization_with|get_user_role|has_role)\\('
  LOOP EXECUTE format('ALTER POLICY %I ON public.%I TO authenticated',policy_record.policyname,policy_record.tablename); END LOOP;
 END $$;`);
+// Reproduce live policy names before replaying migrations that amend them.
+await database.exec(`DO $$ BEGIN
+ IF NOT EXISTS(SELECT FROM pg_policies WHERE schemaname='public' AND tablename='employees' AND policyname='employees_select') THEN
+  DROP POLICY IF EXISTS employees_tenant_select ON public.employees;
+  CREATE POLICY employees_select ON public.employees FOR SELECT TO authenticated USING(public.is_organization_member(organization_id));
+ END IF;
+END $$;`);
 const drizzleDirectory = resolve('drizzle/migrations');
 for (const file of (await readdir(drizzleDirectory)).filter(file => file.endsWith('.sql')).sort()) {
   await database.exec(await readFile(resolve(drizzleDirectory, file), 'utf8'));
@@ -219,4 +226,37 @@ await database.exec(`SELECT set_config('request.jwt.claim.sub','${userA}',false)
 const managementRole = await database.sql`SELECT public.get_user_role(${operatorId}::uuid) AS role`;
 assert.equal(managementRole.rows[0].role, 'operador', 'Management must see role in own organization');
 console.log('personal signatures, paid-plan writes, private role lookup, file access and independent approval validated');
+await database.exec(`INSERT INTO public.organization_subscriptions(organization_id,plan,status,employee_limit)
+ VALUES('${orgA}','trial','trialing',50),('${orgB}','trial','trialing',50) ON CONFLICT(organization_id) DO NOTHING;`);
+await database.exec(await readFile(resolve('scripts/test-punch-rules.sql'), 'utf8'));
+console.log('atomic biometric consumption, idempotency and operation windows validated');
+// All fixture writes below target the disposable database only.
+await database.exec(`UPDATE public.organization_subscriptions SET employee_limit=1 WHERE organization_id='${orgA}'`);
+await assert.rejects(database.exec(`INSERT INTO public.employees(nome,cpf,matricula,empresa_id,horario_id,organization_id)
+ SELECT 'Over quota','00000000001','OVER',empresa_id,id,organization_id FROM public.schedules WHERE numero='QA'`), /Limite de funcionários/);
+await database.exec(`UPDATE public.organization_subscriptions SET employee_limit=50 WHERE organization_id='${orgA}';
+ GRANT SELECT ON public.employees TO authenticated; SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${operatorId}',false);`);
+const operatorEmployees = await database.sql`SELECT id FROM public.employees`;
+assert.equal(operatorEmployees.rows.length, 0, 'Operator can read full employee records');
+await database.exec(`SELECT set_config('request.jwt.claim.sub','${userA}',false)`);
+const managerEmployees = await database.sql`SELECT id FROM public.employees`;
+assert.ok(managerEmployees.rows.length > 0, 'Management lost own organization employee access');
+await database.exec('RESET ROLE');
+console.log('employee capacity and minimal employee access validated');
+await database.exec(`UPDATE public.employees SET email='tenant-a@example.test' WHERE matricula='QA-1';
+ SELECT set_config('request.jwt.claim.sub','${userA}',false);`);
+for (const table of ['timecard_edits','employee_leaves','abonos']) {
+ const employeeColumn = table === 'abonos' ? 'funcionario_id' : 'employee_id';
+ await database.exec(`CREATE TEMP TABLE qa_${table}(employee_id uuid,funcionario_id uuid,organization_id uuid);
+ CREATE TRIGGER qa_${table} BEFORE INSERT OR UPDATE OR DELETE ON qa_${table}
+ FOR EACH ROW EXECUTE FUNCTION public.guard_independent_time_adjustment();`);
+ await assert.rejects(database.exec(`INSERT INTO qa_${table}(${employeeColumn},organization_id)
+ SELECT id,organization_id FROM public.employees WHERE matricula='QA-1'`), /Outro gestor/);
+ await database.exec(`SELECT set_config('request.jwt.claim.sub','${userB}',false);
+ INSERT INTO qa_${table}(${employeeColumn},organization_id)
+ SELECT id,organization_id FROM public.employees WHERE matricula='QA-1';
+ SELECT set_config('request.jwt.claim.sub','${userA}',false);`);
+}
+console.log('independent timecard, leave and absence-credit editing validated');
+
 await database.close();

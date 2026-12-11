@@ -3,6 +3,7 @@ import { defaultExtraConfig } from './calculationEngine';
 import { supabase } from '@/integrations/supabase/client';
 import { requireActiveOrganizationId } from './organizationScope';
 import { recordSecurePunch } from './securePunchService';
+import { readAllPages } from './paginatedRead';
 
 // ============= AUDIT LOGS =============
 
@@ -335,12 +336,14 @@ export const getTodayPunches = async (): Promise<Punch[]> => {
 export const getPunchesByEmployee = async (employeeId: string, startDate?: string, endDate?: string): Promise<Punch[]> => {
   let query = supabase.from('punches').select('*')
     .eq('organization_id', requireActiveOrganizationId())
-    .eq('employee_id', employeeId).eq('status', 'ATIVO').order('timestamp');
+    .eq('employee_id', employeeId).eq('status', 'ATIVO').order('timestamp').order('id');
   if (startDate) query = query.gte('timestamp', startDate);
-  if (endDate) query = query.lte('timestamp', endDate + 'T23:59:59');
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data || []) as any[];
+  if (endDate) {
+    const endExclusive = new Date(`${endDate}T00:00:00Z`);
+    endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+    query = query.lt('timestamp', endExclusive.toISOString());
+  }
+  return await readAllPages((from, to) => query.range(from, to)) as unknown as Punch[];
 };
 
 export const getTodayPunchesByEmployee = async (employeeId: string): Promise<Punch[]> => {

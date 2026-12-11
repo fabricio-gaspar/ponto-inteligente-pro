@@ -1,4 +1,5 @@
 import { loadCommercialState } from '@/services/commercialAccessService';
+import { biometricThresholds, requiresBiometrics } from "../../../supabase/functions/_shared/biometric-policy";
 import React, { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -25,9 +26,8 @@ interface BiometriaState {
   salvarFotoQuiosque: boolean;
   provaVidaCadastro: boolean;
   provaVidaCadastroConfianca: number;
-  provaVidaReconhecimento: boolean;
-  provaVidaReconhecimentoConfianca: number;
-  confiancaMinReconhecimento: number;
+  livenessMinConfidence: number;
+  faceMatchThreshold: number;
 
   // Performance
   biometryCaptureResolution: number;
@@ -46,9 +46,8 @@ const defaultState: BiometriaState = {
   salvarFotoQuiosque: true,
   provaVidaCadastro: false,
   provaVidaCadastroConfianca: 50,
-  provaVidaReconhecimento: true,
-  provaVidaReconhecimentoConfianca: 30,
-  confiancaMinReconhecimento: 60,
+  livenessMinConfidence: 90,
+  faceMatchThreshold: 90,
   biometryCaptureResolution: 480,
   biometryBlurDetection: true,
   biometryBlurThreshold: 200,
@@ -134,11 +133,9 @@ export default function BiometriaConfig() {
   useEffect(() => {
     const load = async () => {
       setCommercialState(await loadCommercialState().catch(() => getCommercialPlanState()));
-      if (activeCompany?.rep_config) {
-        const rc = activeCompany.rep_config;
-        if (typeof rc.biometriaAtiva === 'boolean') setBiometriaAtiva(rc.biometriaAtiva);
-        setState((previous) => ({ ...previous, ...parseBiometricConfig(rc) }));
-      }
+      const rc = activeCompany?.rep_config || {};
+      setBiometriaAtiva(requiresBiometrics(rc));
+      setState({ ...defaultState, ...parseBiometricConfig(rc), ...biometricThresholds(rc) });
       setLoading(false);
     };
     void load();
@@ -150,6 +147,10 @@ export default function BiometriaConfig() {
       return;
     }
 
+    if (![state.faceMatchThreshold, state.livenessMinConfidence].every(value => Number.isFinite(value) && value > 0 && value <= 100)) {
+      toast({ title: 'Informe limites maiores que zero e até 100.', variant: 'destructive' });
+      return;
+    }
     setSaving(true);
     try {
       if (!activeCompany || !activeOrganizationId) {
@@ -330,39 +331,28 @@ export default function BiometriaConfig() {
             <Separator />
 
             <ConfigRow
-              label="Realizar prova de vida durante o reconhecimento"
-              description="Verifica que há uma pessoa real antes de cada batida de ponto"
+              label="Confiança mínima da prova de vida"
+              description="A prova de vida é obrigatória em toda marcação biométrica."
             >
-              <Switch checked={state.provaVidaReconhecimento} onCheckedChange={v => set('provaVidaReconhecimento', v)} />
+              <Input aria-label="Confiança mínima da prova de vida" type="number" min={1} max={100}
+                value={state.livenessMinConfidence}
+                onChange={e => set('livenessMinConfidence', Number(e.target.value))}
+                className="w-20 h-8 text-center" />
             </ConfigRow>
-
-            {state.provaVidaReconhecimento && (
-              <div className="flex items-center gap-3 pl-4 py-1">
-                <Label className="text-sm text-muted-foreground whitespace-nowrap">Nível mínimo de confiança (0–100):</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={state.provaVidaReconhecimentoConfianca}
-                  onChange={e => set('provaVidaReconhecimentoConfianca', Number(e.target.value))}
-                  className="w-20 h-8 text-center"
-                />
-              </div>
-            )}
 
             <Separator />
 
             <div className="flex items-center gap-4 py-3">
               <div className="flex-1">
                 <p className="text-sm font-medium text-foreground">Nível mínimo de confiança no reconhecimento</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Score mínimo para aceitar uma identificação facial (0–100)</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Escore mínimo para aceitar uma comparação facial (1–100)</p>
               </div>
               <Input
                 type="number"
-                min={0}
+                min={1}
                 max={100}
-                value={state.confiancaMinReconhecimento}
-                onChange={e => set('confiancaMinReconhecimento', Number(e.target.value))}
+                value={state.faceMatchThreshold}
+                onChange={e => set('faceMatchThreshold', Number(e.target.value))}
                 className="w-20 h-8 text-center shrink-0"
               />
             </div>

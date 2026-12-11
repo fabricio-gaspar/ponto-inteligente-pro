@@ -5,3 +5,10 @@
 - Deliver private files through session-checked handlers, not storage signed URLs, because logout must prevent new downloads.
 - Keep server policy helpers under supabase/functions/_shared; test their pure rules in Vitest and database grants/triggers with db:test.
 - The database regression fixture explicitly restores pre-Drizzle live-baseline functions and policy roles before replay; it validates this deployment, not clean installation from the archived legacy files alone.
+- Keep deterministic timecard, schedule, workday and duration rules under functions/_shared with frontend re-exports, so the close handler calculates only from tenant-scoped server evidence and never from submitted totals.
+- Record biometric proof consumption and a punch atomically through record_verified_punch; operational window violations annotate the actual instant rather than rejecting it.
+- Use the Bun lockfile for CI and tsgo for application checks; cap Vitest at two workers to bound memory.
+- Keep fiscal preview formatters as pure, unexposed functions until independent layouts, real developer evidence and certificates pass homologation.
+- Use the shared delayed-cleanup download helper; paginated tenant exports are explicitly partial administrative extracts, not restorable managed backups.
+- Validate PostgreSQL identifiers with z.guid(), not RFC-version-restricted UUID validators, because legacy stored IDs intentionally use versionless GUIDs.
+- Full employee rows are management-only; kiosks use the paid, device/company-scoped kiosk-directory handler without CPF, contacts, credentials or reference photos.

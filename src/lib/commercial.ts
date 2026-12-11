@@ -16,6 +16,7 @@ export interface CommercialContextInput {
   status?: string;
   current_period_ends_at?: string | null;
   employeesCount?: number | null;
+  employee_limit?: number | null;
   repConfig?: Record<string, unknown> | null;
 }
 
@@ -25,7 +26,9 @@ export function getCommercialPlanState(input: CommercialContextInput = {}): Comm
   const featureMap: Record<CommercialPlan, CommercialFeature[]> = {
     trial: [], pro: ['portal', 'exportacao'], enterprise: ['biometria', 'kiosk', 'portal', 'exportacao'],
   };
-  const employeesLimit = resolvedPlan === 'enterprise' ? 1000 : resolvedPlan === 'pro' ? 250 : 50;
+  const defaultLimit = resolvedPlan === 'enterprise' ? 1000 : resolvedPlan === 'pro' ? 250 : 50;
+  const employeesLimit = Number.isSafeInteger(input.employee_limit) && input.employee_limit > 0
+    ? input.employee_limit : defaultLimit;
   const enabledFeatures = (featureMap[resolvedPlan] || []).filter(feature => paidFeatureAllowed({ plan, status: input.status, current_period_ends_at: input.current_period_ends_at }, feature));
 
   return {

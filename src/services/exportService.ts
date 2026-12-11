@@ -1,4 +1,6 @@
 import { requireCommercialFeature } from './commercialAccessService';
+import { monthBounds } from './periodBounds';
+import { downloadBlob } from './downloadBlob';
 /**
  * Export Service.
  * Os layouts AFDT/ACJEF abaixo são legados e não são apresentados como AEJ
@@ -183,8 +185,7 @@ export const generateACJEF = async (
   });
   lines.push(header);
 
-  const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-  const endDate = `${year}-${String(month).padStart(2, '0')}-31`;
+  const { startsOn: startDate, endsOn: endDate } = monthBounds(year, month);
 
   for (const emp of employees) {
     // ACJEF com dados reais via timecardService (Portaria 671/2021)
@@ -296,15 +297,7 @@ export const csvRow = (values: unknown[], delimiter = ','): string =>
   values.map((value) => csvCell(value, delimiter)).join(delimiter);
 
 export const downloadTextFile = (content: string, filename: string): void => {
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([content], { type: filename.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8' }), filename);
 };
 
 export const exportAFDT = async (
@@ -325,8 +318,7 @@ export const exportACJEF = async (
 ): Promise<void> => {
   const content = await generateACJEF(companyId, month, year);
   const filename = `ACJEF_${year}${String(month).padStart(2, '0')}.txt`;
-  const periodoInicio = `${year}-${String(month).padStart(2, '0')}-01`;
-  const periodoFim = `${year}-${String(month).padStart(2, '0')}-31`;
+  const { startsOn: periodoInicio, endsOn: periodoFim } = monthBounds(year, month);
   await registrarExportLog('ACJEF', companyId, periodoInicio, periodoFim, content);
   downloadTextFile(content, filename);
 };
@@ -361,8 +353,7 @@ export const exportEspelhoCSV = async (
 
   const content = lines.join('\n');
   const filename = `Espelho_${employee?.matricula || employeeId}_${year}${String(month).padStart(2, '0')}.csv`;
-  const periodoInicio = `${year}-${String(month).padStart(2, '0')}-01`;
-  const periodoFim = `${year}-${String(month).padStart(2, '0')}-31`;
+  const { startsOn: periodoInicio, endsOn: periodoFim } = monthBounds(year, month);
   await registrarExportLog('ESPELHO_CSV', employee?.empresa_id || null, periodoInicio, periodoFim, content);
   downloadTextFile(content, filename);
 };

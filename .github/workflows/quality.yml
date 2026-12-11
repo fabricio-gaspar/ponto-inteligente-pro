@@ -17,11 +17,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run validate
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint --max-warnings=0
+      - run: bun run test --maxWorkers=2
+      - run: bun run db:test
+      - run: bun run build
       - name: Dependency audit
-        run: npm audit --audit-level=critical
+        run: bun audit --audit-level=high
 
   edge-functions:
     runs-on: ubuntu-latest

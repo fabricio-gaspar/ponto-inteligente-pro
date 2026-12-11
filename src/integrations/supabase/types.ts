@@ -2350,6 +2350,7 @@ export type Database = {
           motivo_cancelamento: string | null
           nsr: number
           organization_id: string
+          outside_operation_window: boolean
           received_at: string
           source: string
           status: string
@@ -2378,6 +2379,7 @@ export type Database = {
           motivo_cancelamento?: string | null
           nsr?: number
           organization_id: string
+          outside_operation_window?: boolean
           received_at?: string
           source?: string
           status?: string
@@ -2405,6 +2407,7 @@ export type Database = {
           motivo_cancelamento?: string | null
           nsr?: number
           organization_id?: string
+          outside_operation_window?: boolean
           received_at?: string
           source?: string
           status?: string
@@ -2757,6 +2760,10 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: boolean
       }
+      is_own_employee_record: {
+        Args: { p_employee_id: string; p_organization_id: string }
+        Returns: boolean
+      }
       is_platform_administrator: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -2770,6 +2777,36 @@ export type Database = {
           p_organization_id: string
         }
         Returns: string
+      }
+      record_punch_secure: {
+        Args: {
+          p_biometric_proof?: Json
+          p_device_id: string
+          p_employee_id: string
+          p_idempotency_key: string
+          p_lat: number
+          p_lng: number
+          p_organization_id: string
+          p_source: string
+          p_timestamp: string
+          p_type: string
+        }
+        Returns: Json
+      }
+      record_verified_punch: {
+        Args: {
+          p_biometric_session_id?: string
+          p_device_id: string
+          p_employee_id: string
+          p_idempotency_key: string
+          p_lat: number
+          p_lng: number
+          p_organization_id: string
+          p_source: string
+          p_timestamp: string
+          p_type: string
+        }
+        Returns: Json
       }
       reopen_period_secure: {
         Args: {

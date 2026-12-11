@@ -22,6 +22,27 @@
       "when": 1797000362251,
       "tag": "0002_guard_employee_consent_and_request_author",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797001443640,
+      "tag": "0003_atomic_verified_punch_and_operation_window",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797001994023,
+      "tag": "0004_minimize_employee_read_and_enforce_plan_capacity",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797002088080,
+      "tag": "0005_independent_employee_time_adjustments",
+      "breakpoints": true
     }
   ]
 }

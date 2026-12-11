@@ -1,4 +1,5 @@
 import { loadCommercialState } from '@/services/commercialAccessService';
+import { biometricThresholds, requiresBiometrics } from "../../../supabase/functions/_shared/biometric-policy";
 import { useCallback, useEffect, useState } from 'react';
 import {
   Camera, Clock, KeyRound, MapPin, MonitorSmartphone, Save, ShieldOff,
@@ -76,19 +77,11 @@ const defaultConfig: JourneyConfig = {
 };
 
 function normalizedConfig(raw: Record<string, unknown>): JourneyConfig {
-  const legacyThreshold = Number(raw.facialThreshold);
   return {
     ...defaultConfig,
     ...raw,
-    biometriaObrigatoria:
-      raw.biometriaObrigatoria === true
-      || raw.validacaoBiometrica === true
-      || raw.biometriaAtiva === true,
-    livenessMinConfidence: Number(raw.livenessMinConfidence || 90),
-    faceMatchThreshold: Number(
-      raw.faceMatchThreshold
-      || (legacyThreshold > 0 && legacyThreshold <= 1 ? legacyThreshold * 100 : 90),
-    ),
+    biometriaObrigatoria: requiresBiometrics(raw),
+    ...biometricThresholds(raw),
     geofenceLatitude: raw.geofenceLatitude == null
       ? null
       : Number(raw.geofenceLatitude),
@@ -230,7 +223,7 @@ export default function RepConfig() {
     }
     const { error } = await supabase
       .from('companies')
-      .update({ rep_config: config as unknown as Json })
+      .update({ rep_config: { ...config, biometriaAtiva: config.biometriaObrigatoria, validacaoBiometrica: config.biometriaObrigatoria } as unknown as Json })
       .eq('organization_id', activeOrganizationId)
       .eq('id', activeCompanyId);
     if (error) {
@@ -474,7 +467,7 @@ export default function RepConfig() {
               <Clock className="h-5 w-5" /> Janela operacional
             </CardTitle>
             <CardDescription>
-              Horário interpretado no fuso da organização
+              Marcações fora desta janela são registradas e sinalizadas em Batidas. Os horários seguem o fuso da organização.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-3">
@@ -548,8 +541,8 @@ function ConfidenceSlider({
       <Slider
         value={[value]}
         onValueChange={([next]) => onChange(next)}
-        min={70}
-        max={99}
+        min={1}
+        max={100}
         step={1}
       />
     </div>

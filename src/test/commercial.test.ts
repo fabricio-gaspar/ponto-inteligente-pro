@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled } from '@/lib/commercial';
 
 describe('commercial feature gating', () => {
+  it('exibe o limite vigente informado pelo servidor, não um limite fixo por plano', () => {
+    expect(getCommercialPlanState({ plan: 'enterprise', status: 'active', employee_limit: 75 }).employeesLimit).toBe(75);
+  });
   it('bloqueia recursos avançados no plano trial', () => {
     const state = getCommercialPlanState({ plan: 'trial' });
 

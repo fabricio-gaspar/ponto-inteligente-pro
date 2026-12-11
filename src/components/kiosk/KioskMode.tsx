@@ -1,3 +1,5 @@
+import { loadKioskDirectory } from '@/services/kioskDirectoryService';
+import { requiresBiometrics } from "../../../supabase/functions/_shared/biometric-policy";
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -39,6 +41,7 @@ import { KioskHistory } from './KioskHistory';
 type KioskView = 'identify' | 'processing' | 'liveness' | 'success' | 'error';
 
 interface CompanyPunchConfig {
+  validacaoBiometrica?: boolean;
   biometriaAtiva?: boolean;
   biometriaObrigatoria?: boolean;
   permitir_geolocalizacao?: boolean;
@@ -78,7 +81,7 @@ export function KioskMode() {
   const [view, setView] = useState<KioskView>('identify');
   const [registration, setRegistration] = useState('');
   const [employee, setEmployee] = useState<Employee | null>(null);
-  const [requiresBiometrics, setRequiresBiometrics] = useState(false);
+  const [biometricsRequired, setRequiresBiometrics] = useState(false);
   const [lastPunch, setLastPunch] = useState<Punch | null>(null);
   const [receipt, setReceipt] = useState<SecurePunchResult['receipt'] | null>(null);
   const [matchScore, setMatchScore] = useState<number | null>(null);
@@ -133,16 +136,9 @@ export function KioskMode() {
   const employeeByRegistration = async (value: string): Promise<Employee | null> => {
     if (!activeOrganizationId) return null;
     if (!navigator.onLine) return getOfflineEmployee(value);
-    const { data, error } = await supabase
-      .from('employees')
-      .select('*')
-      .eq('organization_id', activeOrganizationId)
-      .eq('matricula', value)
-      .eq('ativo', true)
-      .maybeSingle();
-    if (error) throw error;
+    const data = (await loadKioskDirectory(value))[0];
     if (data) await cacheEmployee(data);
-    return data as Employee | null;
+    return data || null;
   };
 
   const companyConfig = async (companyId: string): Promise<CompanyPunchConfig> => {
@@ -200,7 +196,7 @@ export function KioskMode() {
         setLastPunch(result.punch);
         setReceipt(result.receipt);
       } else {
-        if (requiresBiometrics) {
+        if (biometricsRequired) {
           throw new Error(
             'A biometria desta empresa exige conexão ou terminal facial autorizado.',
           );
@@ -234,14 +230,12 @@ export function KioskMode() {
       const selectedEmployee = await employeeByRegistration(registration.trim());
       if (!selectedEmployee) throw new Error('Funcionário não encontrado ou inativo.');
       const config = await companyConfig(selectedEmployee.empresa_id);
-      const biometricRequired =
-        config.biometriaObrigatoria === true || config.biometriaAtiva === true;
+      const biometricRequired = requiresBiometrics(config);
       setEmployee(selectedEmployee);
       setRequiresBiometrics(biometricRequired);
       if (biometricRequired) {
         if (
           !selectedEmployee.facial_enabled
-          || !selectedEmployee.foto_base64
         ) {
           throw new Error(
             'A empresa exige biometria, mas o cadastro facial está incompleto.',

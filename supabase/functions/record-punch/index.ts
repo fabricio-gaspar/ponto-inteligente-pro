@@ -1,3 +1,4 @@
+import { z } from 'npm:zod@4.6.6';
 import { requirePaidFeature } from "../_shared/paid-access.ts";
 import {
   authorizeDevice,
@@ -67,40 +68,25 @@ function distanceMeters(
   return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function localMinutes(timestamp: Date, timezone: string): number {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone,
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(timestamp)
-      .filter((part) => part.type !== "literal")
-      .map((part) => [part.type, part.value]),
-  );
-  return Number(parts.hour) * 60 + Number(parts.minute);
-}
-
-function parseClock(value: unknown, fallback: number): number {
-  if (typeof value !== "string" || !/^\d{2}:\d{2}$/.test(value)) {
-    return fallback;
-  }
-  const [hour, minute] = value.split(":").map(Number);
-  return hour * 60 + minute;
-}
-
-function isInsideWindow(value: number, start: number, end: number): boolean {
-  if (start <= end) return value >= start && value <= end;
-  return value >= start || value <= end;
-}
-
 Deno.serve(async (req) => {
   const preflight = handlePreflight(req);
   if (preflight) return preflight;
 
   try {
     requirePost(req);
-    const body = await req.json() as PunchRequest | CancelPunchRequest;
+    const recordSchema = z.object({
+      action: z.literal('record').optional(), organizationId: z.guid(), employeeId: z.guid(),
+      type: z.enum(['ENTRADA', 'SAIDA', 'INICIO_INTERVALO', 'FIM_INTERVALO']),
+      capturedAt: z.string().max(64).optional(), source: z.enum(['web', 'kiosk', 'offline']).optional(),
+      latitude: z.number().min(-90).max(90).optional(), longitude: z.number().min(-180).max(180).optional(),
+      idempotencyKey: z.string().min(16).max(128), biometricSessionId: z.guid().optional(),
+    });
+    const parsed = z.union([recordSchema, z.object({
+      action: z.literal('cancel'), organizationId: z.guid(), punchId: z.guid(),
+      reason: z.string().trim().min(1).max(2000),
+    })]).safeParse(await req.json());
+    if (!parsed.success) throw new HttpError(400, 'Confira os dados da marcação.', 'VALIDATION_ERROR');
+    const body = parsed.data as PunchRequest | CancelPunchRequest;
     if (body.action === "cancel") {
       if (!body.organizationId || !body.punchId || !body.reason) {
         throw new HttpError(400, "Batida e justificativa são obrigatórias.");
@@ -169,58 +155,21 @@ Deno.serve(async (req) => {
       );
     }
 
-    const [{ data: company }, { data: organization }] = await Promise.all([
-      supabase
-        .from("companies")
-        .select("rep_config")
-        .eq("id", employee.empresa_id)
-        .eq("organization_id", body.organizationId)
-        .maybeSingle(),
-      supabase
-        .from("organizations")
-        .select("timezone")
-        .eq("id", body.organizationId)
-        .maybeSingle(),
-    ]);
-    const repConfig = (company?.rep_config || {}) as Record<string, unknown>;
-    const biometricsRequired = repConfig.biometriaObrigatoria === true ||
-      repConfig.validacaoBiometrica === true;
-
-    let biometricProof: Record<string, unknown> | null = null;
-    if (body.biometricSessionId) {
-      const { data: session, error: sessionError } = await supabase
-        .from("biometric_sessions")
-        .select(
-          "id, provider, provider_session_id, status, confidence, liveness_score, proof_hash, expires_at, device_id",
-        )
-        .eq("id", body.biometricSessionId)
-        .eq("organization_id", body.organizationId)
-        .eq("employee_id", body.employeeId)
-        .maybeSingle();
-      if (
-        sessionError || !session || session.status !== "passed" ||
-        new Date(session.expires_at).getTime() <= Date.now() ||
-        (deviceId && session.device_id && session.device_id !== deviceId)
-      ) {
-        throw new HttpError(
-          403,
-          "Comprovação biométrica inválida ou expirada.",
-          "INVALID_BIOMETRIC_PROOF",
-        );
-      }
-      biometricProof = {
-        sessionId: session.id,
-        provider: session.provider,
-        providerSessionId: session.provider_session_id,
-        confidence: session.confidence,
-        livenessScore: session.liveness_score,
-        proofHash: session.proof_hash,
-      };
-    } else if (biometricsRequired) {
+    const { data: company, error: configError } = await supabase.from(
+      "companies",
+    )
+      .select("rep_config").eq("id", employee.empresa_id)
+      .eq("organization_id", body.organizationId).single();
+    if (configError || !company) {
+      throw new HttpError(503, "Configuração da empresa indisponível.");
+    }
+    const repConfig = (company.rep_config || {}) as Record<string, unknown>;
+    const signingSecret = Deno.env.get("RECEIPT_SIGNING_SECRET");
+    if (!signingSecret || signingSecret.length < 32) {
       throw new HttpError(
-        403,
-        "A empresa exige validação biométrica.",
-        "BIOMETRICS_REQUIRED",
+        500,
+        "Assinatura de comprovante não configurada.",
+        "SERVER_CONFIG",
       );
     }
 
@@ -239,23 +188,6 @@ Deno.serve(async (req) => {
         "Horário fora da janela permitida para sincronização.",
       );
     }
-    const timezone = organization?.timezone || "America/Sao_Paulo";
-    const startMinutes = parseClock(repConfig.horarioInicio, 0);
-    const endMinutes = parseClock(repConfig.horarioFim, 23 * 60 + 59);
-    if (
-      !isInsideWindow(
-        localMinutes(capturedAt, timezone),
-        startMinutes,
-        endMinutes,
-      )
-    ) {
-      throw new HttpError(
-        422,
-        "Marcação fora da janela operacional configurada.",
-        "OUTSIDE_OPERATION_WINDOW",
-      );
-    }
-
     const hasCoordinates = Number.isFinite(body.latitude) &&
       Number.isFinite(body.longitude);
     if (repConfig.exigirLocalizacao === true && !hasCoordinates) {
@@ -295,7 +227,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: punch, error: punchError } = await supabase.rpc(
-      "record_punch_secure",
+      "record_verified_punch",
       {
         p_organization_id: body.organizationId,
         p_employee_id: body.employeeId,
@@ -306,9 +238,15 @@ Deno.serve(async (req) => {
         p_lat: body.latitude ?? null,
         p_lng: body.longitude ?? null,
         p_idempotency_key: body.idempotencyKey,
-        p_biometric_proof: biometricProof,
+        p_biometric_session_id: body.biometricSessionId ?? null,
       },
     );
+    if (punchError?.code === "PB401") {
+      throw new HttpError(403, punchError.message, "BIOMETRICS_REQUIRED");
+    }
+    if (punchError?.code === "PB403") {
+      throw new HttpError(403, punchError.message, "INVALID_BIOMETRIC_PROOF");
+    }
     if (punchError || !punch) {
       throw new HttpError(
         409,
@@ -316,22 +254,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    if (body.biometricSessionId) {
-      await supabase
-        .from("biometric_sessions")
-        .update({ status: "consumed", consumed_at: new Date().toISOString() })
-        .eq("id", body.biometricSessionId)
-        .eq("status", "passed");
-    }
-
-    const signingSecret = Deno.env.get("RECEIPT_SIGNING_SECRET");
-    if (!signingSecret || signingSecret.length < 32) {
-      throw new HttpError(
-        500,
-        "Assinatura de comprovante não configurada.",
-        "SERVER_CONFIG",
-      );
-    }
     const receiptPayload = {
       punchId: punch.id,
       organizationId: punch.organization_id,

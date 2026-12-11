@@ -1,4 +1,4 @@
-import { z } from 'npm:zod@3';
+import { z } from 'npm:zod@4.6.6';
 import { invitationIsConfirmed } from '../_shared/employee-confirmation.ts';
 import { requireLiveUserSession, fileResponse } from "../_shared/document-access.ts";
 import { requirePaidFeature } from "../_shared/paid-access.ts";
@@ -108,8 +108,8 @@ Deno.serve(async (req) => {
     requirePost(req);
     const parsed = z.object({
       action: z.enum(['document-download','list','invite','change-role','deactivate','portal-status','portal-set-password','portal-disconnect','device-list','device-create','device-revoke']),
-      organizationId: z.string().uuid(), userId: z.string().uuid().optional(), employeeId: z.string().uuid().optional(),
-      companyId: z.string().uuid().optional(), deviceId: z.string().uuid().optional(), documentId: z.string().uuid().optional(),
+      organizationId: z.guid(), userId: z.guid().optional(), employeeId: z.guid().optional(),
+      companyId: z.guid().optional(), deviceId: z.guid().optional(), documentId: z.guid().optional(),
       email: z.string().email().max(255).optional(), name: z.string().max(255).optional(), deviceName: z.string().max(255).optional(),
       password: z.string().max(1024).optional(), role: z.enum(['owner','admin','manager','operator','auditor']).optional(), confirmed: z.boolean().optional(),
     }).safeParse(await req.json());

@@ -1,3 +1,4 @@
+import { downloadBlob } from '@/services/downloadBlob';
 import { toast as exportToast } from 'sonner';
 const reportExportError = (cause: unknown) => exportToast.error(cause instanceof Error ? cause.message : 'Exportação não realizada.');
 import { requireCommercialFeature } from '@/services/commercialAccessService';
@@ -73,8 +74,7 @@ export default function Extras() {
     ];
     const csv = rows.join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `horas_extras_${meses[selectedMonth - 1]}_${selectedYear}.csv`; a.click(); URL.revokeObjectURL(url);
+    downloadBlob(blob, `horas_extras_${meses[selectedMonth - 1]}_${selectedYear}.csv`);
     toast({ title: 'Exportação concluída', description: `Horas extras de ${extrasData.length} funcionários exportadas com sucesso.` });
     } catch (cause) { reportExportError(cause); }
   };
