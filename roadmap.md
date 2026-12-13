@@ -25,3 +25,4 @@
 - [ ] Complete independent labor-rule acceptance (tiered overtime, tolerances, DSR partial weeks and collective agreements): waits on explicit expected payroll fixtures and applicable agreements.
 - [ ] Organization-wide branding and exhaustive mobile/tablet forms/print review: not covered by the desktop read-only navigation checks; current branding remains browser-local.
 - [ ] Confirm this delivery on GitHub and its Actions: main has not advanced to the correction commit; the sandbox remote is platform-managed.
+- [ ] Synchronize current code and database migration definitions to GitHub main without replacing existing work: waits on GitHub authorization; the connection card was declined. Never include live personal data or secrets in the repository.
