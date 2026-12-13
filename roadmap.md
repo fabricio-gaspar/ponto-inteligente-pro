@@ -24,5 +24,6 @@
 - [ ] Complete paid export delivery from server-derived datasets: current browser-report data remains copyable; requires an agreed reporting delivery change, not a false guarantee from a button check.
 - [ ] Complete independent labor-rule acceptance (tiered overtime, tolerances, DSR partial weeks and collective agreements): waits on explicit expected payroll fixtures and applicable agreements.
 - [ ] Organization-wide branding and exhaustive mobile/tablet forms/print review: not covered by the desktop read-only navigation checks; current branding remains browser-local.
-- [ ] Confirm this delivery on GitHub and its Actions: main has not advanced to the correction commit; the sandbox remote is platform-managed.
-- [ ] Synchronize current code and database migration definitions to GitHub main without replacing existing work: waits on GitHub authorization; the connection card was declined. Never include live personal data or secrets in the repository.
+- [x] Confirm code and migration delivery on GitHub: main and local HEAD match at 3939d51d0ac0ee190c5c32c8c7d9b5da13f64393, including correction/report history and identical tree 9b2916054b4d43a3dcd92c6be97bb84cc8889083.
+- [x] Authorize Fabricio's GitHub API for this conversation; verify main without merging, replacing files or exporting live data/secrets.
+- [ ] GitHub Quality validation remains separate from successful synchronization: run 49119821502 failed because the CSV unit test initializes the live client without environment configuration and the Edge Function format check fails. No application or database changes were requested or made during synchronization verification.
