@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! test -n "${DATABASE_URL:-}"; then
+  printf 'Defina DATABASE_URL com a conexão de um banco PostgreSQL vazio.\n' >&2
+  exit 1
+fi
+
+if ! command -v psql >/dev/null 2>&1; then
+  printf 'O cliente psql é obrigatório.\n' >&2
+  exit 1
+fi
+
+existing_tables="$(psql "$DATABASE_URL" -X -q -t -A -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');")"
+if [ "$existing_tables" != "0" ]; then
+  printf 'Instalação recusada: o banco já contém %s tabelas no schema public. Use um banco vazio.\n' "$existing_tables" >&2
+  exit 1
+fi
+
+script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+psql "$DATABASE_URL" \
+  -X -q -v ON_ERROR_STOP=1 --single-transaction \
+  -f "$script_dir/001-compatibility.sql" \
+  -f "$script_dir/002-tables.sql" \
+  -f "$script_dir/003-functions.sql" \
+  -f "$script_dir/004-security.sql"
+
+printf 'Estrutura instalada. Execute verify.sql para validar a instalação.\n'

@@ -1,0 +1,126 @@
+\set ON_ERROR_STOP on
+
+DO $structure$
+DECLARE
+  actual integer;
+BEGIN
+  SELECT count(*) INTO actual
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');
+  IF actual <> 47 THEN
+    RAISE EXCEPTION 'Esperadas 47 tabelas públicas; encontradas %', actual;
+  END IF;
+
+  SELECT count(*) INTO actual
+  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public';
+  IF actual <> 44 THEN
+    RAISE EXCEPTION 'Esperadas 44 funções públicas; encontradas %', actual;
+  END IF;
+
+  SELECT count(*) INTO actual
+  FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public';
+  IF actual <> 141 THEN
+    RAISE EXCEPTION 'Esperados 141 índices públicos; encontrados %', actual;
+  END IF;
+
+  SELECT count(*) INTO actual
+  FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND NOT t.tgisinternal;
+  IF actual <> 47 THEN
+    RAISE EXCEPTION 'Esperados 47 triggers públicos; encontrados %', actual;
+  END IF;
+
+  SELECT count(*) INTO actual
+  FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public';
+  IF actual <> 83 THEN
+    RAISE EXCEPTION 'Esperadas 83 políticas públicas; encontradas %', actual;
+  END IF;
+
+  SELECT count(*) INTO actual
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+    AND NOT c.relrowsecurity;
+  IF actual <> 0 THEN
+    RAISE EXCEPTION '% tabelas públicas estão sem RLS', actual;
+  END IF;
+
+  IF has_table_privilege('authenticated', 'public.assinaturas', 'INSERT')
+    OR has_table_privilege('authenticated', 'public.biometric_consents', 'INSERT')
+    OR has_table_privilege('authenticated', 'public.organization_subscriptions', 'UPDATE') THEN
+    RAISE EXCEPTION 'Permissão administrativa indevida concedida a authenticated';
+  END IF;
+
+  IF has_function_privilege(
+    'anon',
+    'public.close_period_secure(uuid,uuid,date,date,jsonb,text,jsonb,uuid)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Fechamento de período acessível a anon';
+  END IF;
+END
+$structure$;
+
+BEGIN;
+INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+  ('10000000-0000-4000-8000-000000000001', 'tenant-a@example.test', '{"nome":"Teste A"}'),
+  ('10000000-0000-4000-8000-000000000002', 'tenant-b@example.test', '{"nome":"Teste B"}');
+INSERT INTO public.organizations (id, nome, slug) VALUES
+  ('20000000-0000-4000-8000-000000000001', 'Tenant A', 'tenant-a'),
+  ('20000000-0000-4000-8000-000000000002', 'Tenant B', 'tenant-b');
+INSERT INTO public.organization_memberships (organization_id, user_id, role) VALUES
+  ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'owner'),
+  ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 'owner');
+INSERT INTO public.companies (
+  nome, tipo_documento, cnpj, responsavel_nome, responsavel_cargo, organization_id
+) VALUES
+  ('Empresa A', 'CNPJ', '00000000000001', 'Responsável A', 'Direção', '20000000-0000-4000-8000-000000000001'),
+  ('Empresa B', 'CNPJ', '00000000000002', 'Responsável B', 'Direção', '20000000-0000-4000-8000-000000000002');
+INSERT INTO public.organization_subscriptions (organization_id, plan, status, employee_limit) VALUES
+  ('20000000-0000-4000-8000-000000000001', 'trial', 'trialing', 50),
+  ('20000000-0000-4000-8000-000000000002', 'trial', 'trialing', 50);
+
+SET ROLE authenticated;
+SELECT set_config(
+  'request.jwt.claim.sub',
+  '10000000-0000-4000-8000-000000000001',
+  false
+);
+
+DO $tenant_isolation$
+DECLARE
+  visible_companies integer;
+BEGIN
+  SELECT count(*) INTO visible_companies FROM public.companies;
+  IF visible_companies <> 1 THEN
+    RAISE EXCEPTION 'Isolamento de leitura falhou: % empresas visíveis', visible_companies;
+  END IF;
+
+  BEGIN
+    INSERT INTO public.companies (
+      nome, tipo_documento, cnpj, responsavel_nome, responsavel_cargo, organization_id
+    ) VALUES (
+      'Empresa invasora', 'CNPJ', '00000000000003', 'Responsável', 'Direção',
+      '20000000-0000-4000-8000-000000000002'
+    );
+    RAISE EXCEPTION 'Isolamento de escrita falhou';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+  END;
+END
+$tenant_isolation$;
+
+RESET ROLE;
+
+-- Exercise real punch integrity, idempotency, biometric consumption and
+-- operation-window rules using only this disposable transaction.
+\ir ../../scripts/test-punch-rules.sql
+
+ROLLBACK;
+
+SELECT 'Estrutura, permissões, isolamento e marcações validados; dados de teste descartados.' AS resultado;
