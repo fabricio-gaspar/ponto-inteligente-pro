@@ -2331,6 +2331,7 @@ export type Database = {
       }
       punches: {
         Row: {
+          biometric_proof: Json | null
           cancelado_em: string | null
           cancelado_por: string | null
           created_at: string
@@ -2360,6 +2361,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          biometric_proof?: Json | null
           cancelado_em?: string | null
           cancelado_por?: string | null
           created_at?: string
@@ -2388,6 +2390,7 @@ export type Database = {
           type: string
         }
         Update: {
+          biometric_proof?: Json | null
           cancelado_em?: string | null
           cancelado_por?: string | null
           created_at?: string

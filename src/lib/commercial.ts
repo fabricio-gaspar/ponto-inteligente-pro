@@ -1,5 +1,3 @@
-import { paidFeatureAllowed } from '../../supabase/functions/_shared/commercial-policy';
-
 export type CommercialPlan = 'trial' | 'pro' | 'enterprise';
 export type CommercialFeature = 'biometria' | 'kiosk' | 'portal' | 'exportacao';
 
@@ -23,13 +21,10 @@ export interface CommercialContextInput {
 export function getCommercialPlanState(input: CommercialContextInput = {}): CommercialPlanState {
   const plan = (input.plan || 'trial') as CommercialPlan;
   const resolvedPlan = plan;
-  const featureMap: Record<CommercialPlan, CommercialFeature[]> = {
-    trial: [], pro: ['portal', 'exportacao'], enterprise: ['biometria', 'kiosk', 'portal', 'exportacao'],
-  };
   const defaultLimit = resolvedPlan === 'enterprise' ? 1000 : resolvedPlan === 'pro' ? 250 : 50;
   const employeesLimit = Number.isSafeInteger(input.employee_limit) && input.employee_limit > 0
     ? input.employee_limit : defaultLimit;
-  const enabledFeatures = (featureMap[resolvedPlan] || []).filter(feature => paidFeatureAllowed({ plan, status: input.status, current_period_ends_at: input.current_period_ends_at }, feature));
+  const enabledFeatures: CommercialFeature[] = ['biometria', 'kiosk', 'portal', 'exportacao'];
 
   return {
     plan: resolvedPlan,

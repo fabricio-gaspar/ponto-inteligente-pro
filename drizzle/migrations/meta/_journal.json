@@ -43,6 +43,20 @@
       "when": 1797002088080,
       "tag": "0005_independent_employee_time_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797371659236,
+      "tag": "0006_enable_biometrics_and_store_proof",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797371748524,
+      "tag": "0007_allow_secure_punch_sources",
+      "breakpoints": true
     }
   ]
 }

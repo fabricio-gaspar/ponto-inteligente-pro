@@ -1,6 +1,6 @@
 # Project architecture rules
 - Preserve HashRouter URLs; auth and portal use distinct session providers because employees do not use app-owned administrative accounts.
-- Paid entitlements come from organization_subscriptions and the shared paid policy; company configuration never overrides billing.
+- Feature availability currently uses the shared all-access policy for every plan; keep frontend and backend aligned, while employee limits still come from organization_subscriptions.
 - Personal signatures, consent and occurrence acknowledgment are written only by employee-portal using the validated employee session; management approval remains separate.
 - Deliver private files through session-checked handlers, not storage signed URLs, because logout must prevent new downloads.
 - Keep server policy helpers under supabase/functions/_shared; test their pure rules in Vitest and database grants/triggers with db:test.
@@ -11,4 +11,5 @@
 - Keep fiscal preview formatters as pure, unexposed functions until independent layouts, real developer evidence and certificates pass homologation.
 - Use the shared delayed-cleanup download helper; paginated tenant exports are explicitly partial administrative extracts, not restorable managed backups.
 - Validate PostgreSQL identifiers with z.guid(), not RFC-version-restricted UUID validators, because legacy stored IDs intentionally use versionless GUIDs.
-- Full employee rows are management-only; kiosks use the paid, device/company-scoped kiosk-directory handler without CPF, contacts, credentials or reference photos.
+- Full employee rows are management-only; kiosks use the device/company-scoped kiosk-directory handler without CPF, contacts, credentials or reference photos.
+- Keep the clean PostgreSQL 17 installer under database/postgresql free of live rows and secrets; run its disposable-server verification after schema changes.

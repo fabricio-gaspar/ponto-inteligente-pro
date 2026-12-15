@@ -1,5 +1,7 @@
 # Current tasks
-- [x] Preserve employee-only signatures, paid-only features, immediate download revocation and scoped role lookups.
+- [ ] Synchronize the clean PostgreSQL 17 installer on GitHub: clean installation, schema fingerprints, tenant isolation, punch rules and occupied-database refusal validated; commit and sync confirmation pending.
+- [x] Restore the kiosk facial screen and enable every commercial feature on every plan; kiosk and synthetic facial navigation verified without real punches.
+- [x] Preserve employee-only signatures, immediate download revocation and scoped role lookups; the owner later enabled all features on every plan.
 - [x] Read the complete master brief and compare main and PRs #3/#4 without merging or discarding completed work.
 - [x] Integrate compatible PR #3 biometric/window fixes; validate atomic consumption, idempotency and operation-window annotations.
 - [x] Correct night-hour conversion, month boundaries and synchronization reconciliation with regression tests.
@@ -7,7 +9,7 @@
 - [x] Verify TypeScript, lint, tests, disposable database, Edge Functions and browser login/recovery; record each result.
 - [x] Review PR #4 fiscal proposals and document evidence and external blockers without enabling unvalidated official artifacts.
 - [x] Produce the technical report and preserve executable corrections; GitHub main and PRs checked, remote push not confirmed.
-- [ ] Actual paid employee signing: waits on a legitimately active subscription and consenting employee.
+- [ ] Actual employee signing: waits on a consenting employee and real portal acceptance; a paid plan is no longer required.
 - [ ] Legacy external documents: waits on private source files from the owner.
 - [ ] AWS device acceptance: waits on a real authorized camera terminal and configured AWS credentials/role.
 - [ ] Fiscal and legal homologation: waits on valid certificate, real developer/INPI evidence, independent official-layout checks and legal consent review.

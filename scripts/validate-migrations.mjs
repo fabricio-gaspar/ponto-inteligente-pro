@@ -85,6 +85,14 @@ await database.exec(`DO $$ BEGIN
   CREATE POLICY employees_select ON public.employees FOR SELECT TO authenticated USING(public.is_organization_member(organization_id));
  END IF;
 END $$;`);
+// The live pre-Drizzle table retained legacy uppercase punch sources. Recreate
+// that baseline before the migration that adds the current lowercase sources.
+await database.exec(`DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.punches'::regclass AND conname='punches_source_check') THEN
+  ALTER TABLE public.punches ADD CONSTRAINT punches_source_check
+  CHECK (source = ANY (ARRAY['KIOSK','WEB','MOBILE','OFFLINE_SYNC','API']));
+ END IF;
+END $$;`);
 const drizzleDirectory = resolve('drizzle/migrations');
 for (const file of (await readdir(drizzleDirectory)).filter(file => file.endsWith('.sql')).sort()) {
   await database.exec(await readFile(resolve(drizzleDirectory, file), 'utf8'));

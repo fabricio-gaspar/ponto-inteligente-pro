@@ -184,6 +184,7 @@ BEGIN
     OR OLD.nsr IS DISTINCT FROM NEW.nsr
     OR OLD.hash IS DISTINCT FROM NEW.hash
     OR OLD.hash_anterior IS DISTINCT FROM NEW.hash_anterior
+    OR OLD.biometric_proof IS DISTINCT FROM NEW.biometric_proof
     OR OLD.lat IS DISTINCT FROM NEW.lat
     OR OLD.lng IS DISTINCT FROM NEW.lng
     OR OLD.foto_base64 IS DISTINCT FROM NEW.foto_base64
@@ -414,9 +415,6 @@ BEGIN
   SELECT max(data_aceite) INTO accepted_at FROM public.biometric_consents WHERE organization_id=NEW.organization_id AND employee_id=NEW.id AND versao_termo='2.0';
   IF accepted_at IS NULL OR EXISTS(SELECT 1 FROM public.audit_logs WHERE organization_id=NEW.organization_id AND entity_id=NEW.id::text AND action='EMPLOYEE_BIOMETRIC_CONSENT_REVOKED' AND timestamp>=accepted_at) THEN
    RAISE EXCEPTION 'O funcionário deve autorizar pessoalmente a biometria no portal' USING ERRCODE='42501';
-  END IF;
-  IF NOT EXISTS(SELECT 1 FROM public.organization_subscriptions WHERE organization_id=NEW.organization_id AND plan='enterprise' AND status='active' AND (current_period_ends_at IS NULL OR current_period_ends_at>now())) THEN
-   RAISE EXCEPTION 'Biometria exige assinatura Enterprise ativa' USING ERRCODE='42501';
   END IF;
  END IF;
  RETURN NEW;

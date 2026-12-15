@@ -508,7 +508,8 @@ CREATE TABLE public.punches (id uuid DEFAULT gen_random_uuid() NOT NULL,
   source text DEFAULT 'KIOSK'::text NOT NULL,
   idempotency_key text,
   integrity_version smallint DEFAULT 2 NOT NULL,
-  outside_operation_window boolean DEFAULT false NOT NULL);
+  outside_operation_window boolean DEFAULT false NOT NULL,
+  biometric_proof jsonb);
 
 CREATE TABLE public.schedule_versions (id uuid DEFAULT gen_random_uuid() NOT NULL,
   organization_id uuid NOT NULL,
@@ -664,7 +665,7 @@ ALTER TABLE public.punch_cancellations ADD CONSTRAINT punch_cancellations_punch_
 ALTER TABLE public.punch_receipts ADD CONSTRAINT punch_receipts_pkey PRIMARY KEY (id);
 ALTER TABLE public.punch_receipts ADD CONSTRAINT punch_receipts_punch_id_key UNIQUE (punch_id);
 ALTER TABLE public.punch_receipts ADD CONSTRAINT punch_receipts_receipt_number_key UNIQUE (receipt_number);
-ALTER TABLE public.punches ADD CONSTRAINT punches_source_check CHECK (source = ANY (ARRAY['KIOSK'::text, 'WEB'::text, 'MOBILE'::text, 'OFFLINE_SYNC'::text, 'API'::text]));
+ALTER TABLE public.punches ADD CONSTRAINT punches_source_check CHECK (source = ANY (ARRAY['KIOSK'::text, 'WEB'::text, 'MOBILE'::text, 'OFFLINE_SYNC'::text, 'API'::text, 'kiosk'::text, 'web'::text, 'offline'::text]));
 ALTER TABLE public.punches ADD CONSTRAINT punches_status_check CHECK (status = ANY (ARRAY['ATIVO'::text, 'CANCELADO'::text]));
 ALTER TABLE public.punches ADD CONSTRAINT punches_type_check CHECK (type = ANY (ARRAY['ENTRADA'::text, 'SAIDA'::text, 'INICIO_INTERVALO'::text, 'FIM_INTERVALO'::text]));
 ALTER TABLE public.punches ADD CONSTRAINT punches_pkey PRIMARY KEY (id);
