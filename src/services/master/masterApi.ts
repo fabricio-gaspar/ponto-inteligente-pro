@@ -48,16 +48,67 @@ export interface MasterProfitability { organization_id: string; organization_nam
 export interface MasterLead { id: string; name: string; contact_email: string | null; stage: string; expected_employees: number | null; estimated_cents: number | null; notes: string; updated_at: string }
 export interface MasterTicket { id: string; subject: string; description: string; priority: string; status: string; organization_name: string; visible_to_customer: boolean; updated_at: string }
 export interface MasterTicketThread { id:string; subject:string; description:string; status:string; visible_to_customer:boolean; messages:{id:string;content:string;visibility:'public'|'internal';created_at:string;author_id:string}[] }
-export interface MasterGatewayEvent { event_id: string; event_type: string; processing_status: string; received_at: string }
+export interface MasterGatewayEvent { event_id: string; event_type: string; environment:string; processing_status: string; attempts:number; last_error:string|null; received_at: string }
 export interface MasterClientRequest { id: string; kind: string; description: string; status: string; organization_name: string; created_at: string }
 export interface MasterContract { id: string; title: string; organization_id: string; organization_name: string; created_at: string; version_id: string; version: number; status: string; content_hash: string; accepted_at: string | null }
 export interface MasterContractDetail { id: string; contract_id: string; title: string; organization_name: string; version: number; content: string; content_hash: string; status: string; accepted_at: string | null }
+export interface MasterCapacity { organization_id: string; employee_limit: number | null; active_count: number; enforced: boolean; plan_limit: number | null; available: number | null; excess: number | null }
+export interface MasterGatewayCustomer { organization_id:string; organization_name:string; environment:'sandbox'|'production'; external_customer_id:string; linked_at:string }
+export interface MasterGatewayCharge { id:string; environment:'sandbox'|'production'; external_payment_id:string|null; state:string; provider_status:string|null; invoice_url:string|null; created_at:string }
+export interface MasterCoupon { id:string;code:string;name:string;kind:'percent'|'fixed';value:number;status:string;starts_on:string;ends_on:string|null;max_uses:number|null;max_per_organization:number;minimum_cents:number;uses:number }
+export interface MasterPartner { id:string;name:string;referral_code:string;contact_email:string|null;status:string;clients:number }
+export interface MasterPartnerContract { id:string;partner_name:string;organization_name:string;kind:'percent'|'fixed';value:number;recurrence:string;starts_on:string;ends_on:string|null;status:string }
+export interface MasterCommission { id:string;partner_name:string;organization_name:string;amount_cents:number;adjusted_cents:number;net_cents:number;status:string;created_at:string }
+export interface MasterBillingSchedule { organization_id:string;organization_name:string;enabled:boolean;next_due:string;billing_day:number;lead_days:number;attempts:number;retry_after:string;last_error:string|null;updated_at:string;subscription_status:string;monthly_cents:number|null }
+export interface MasterAutomationRun { id:string;kind:string;started_at:string;finished_at:string|null;processed:number;failed:number;status:string }
+export interface MasterOperationalAlert { id:string;organization_name:string;kind:string;threshold:number|null;status:string;opened_at:string;last_seen_at:string }
+export interface MasterAlertSettings { capacity_thresholds:number[];trial_warning_days:number }
+export type MasterResource='employees'|'companies'|'members'|'kiosks'|'sites';
+export interface MasterPlanResource {resource:MasterResource;limit:number|null;configured:boolean}
+export interface MasterCustomerResource {resource:MasterResource;used:number;resource_limit:number|null;configured:boolean;enforced:boolean;plan_configured:boolean;plan_limit:number|null}
+export interface MasterCustomerResources {items:MasterCustomerResource[];version_id:string|null;applied_version_id:string|null}
 export interface MasterPage<T> { items: T[]; total: number; limit: number; offset: number }
 
 /** The database checks the authenticated actor and permission on every action. */
 export async function masterApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
   const { data, error } = await supabase.rpc('master_saas', { p_action: action, p_payload: payload });
   if (error) throw new Error(error.message || 'Não foi possível concluir a operação.');
+  return data as T;
+}
+
+export async function capacityApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc('master_capacity', { p_action: action, p_payload: payload });
+  if (error) throw new Error(error.message || 'Não foi possível consultar os limites.');
+  return data as T;
+}
+
+export async function gatewayApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc('master_gateway', { p_action: action, p_payload: payload });
+  if (error) throw new Error(error.message || 'Não foi possível concluir a operação de cobrança.');
+  return data as T;
+}
+
+export async function commercialApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc('master_commercial', { p_action: action, p_payload: payload });
+  if (error) throw new Error(error.message || 'Não foi possível concluir a operação comercial.');
+  return data as T;
+}
+
+export async function automationApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc('master_automation', { p_action: action, p_payload: payload });
+  if (error) throw new Error(error.message || 'Não foi possível concluir a automação.');
+  return data as T;
+}
+
+export async function alertsApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc('master_alerts', { p_action: action, p_payload: payload });
+  if (error) throw new Error(error.message || 'Não foi possível consultar os alertas.');
+  return data as T;
+}
+
+export async function resourcesApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc('master_resources', { p_action: action, p_payload: payload });
+  if (error) throw new Error(error.message || 'Não foi possível concluir a configuração dos limites.');
   return data as T;
 }
 

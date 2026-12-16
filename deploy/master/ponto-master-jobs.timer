@@ -1,0 +1,11 @@
+[Unit]
+Description=Agenda das tarefas comerciais WF Digital
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+Unit=ponto-master-jobs.service
+
+[Install]
+WantedBy=timers.target

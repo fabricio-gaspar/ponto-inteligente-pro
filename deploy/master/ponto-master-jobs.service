@@ -1,0 +1,14 @@
+[Unit]
+Description=WF Digital Ponto - tarefas comerciais
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pontoworker
+EnvironmentFile=/etc/wfdigital/ponto-master-jobs.env
+ExecStart=/usr/bin/node /opt/wfdigital/ponto/scripts/run-master-workers.mjs
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

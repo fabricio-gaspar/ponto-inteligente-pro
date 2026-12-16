@@ -26,3 +26,12 @@ verify_jwt = false
 
 [functions.asaas-webhook]
 verify_jwt = false
+
+[functions.master-gateway]
+verify_jwt = false
+
+[functions.asaas-worker]
+verify_jwt = false
+
+[functions.master-jobs]
+verify_jwt = false

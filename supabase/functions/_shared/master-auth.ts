@@ -1,8 +1,8 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { HttpError } from './http.ts';
 
 /** Validate both the access token and the independent platform permission. */
-export async function authorizeMaster(req: Request, permission: string): Promise<void> {
+export async function authorizeMaster(req: Request, permission: string): Promise<{userId:string;client:SupabaseClient}> {
   const token = req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
   const url = Deno.env.get('SUPABASE_URL');
   const anon = Deno.env.get('SUPABASE_ANON_KEY');
@@ -19,4 +19,5 @@ export async function authorizeMaster(req: Request, permission: string): Promise
   if (error || (!permissions.includes('*') && !permissions.includes(permission))) {
     throw new HttpError(403, 'Sem permissão para esta operação.');
   }
+  return {userId:auth.user.id,client};
 }

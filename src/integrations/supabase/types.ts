@@ -2581,6 +2581,34 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      client_capacity: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
+      master_capacity: {
+        Args: { p_action: string; p_payload?: Json }
+        Returns: Json
+      }
+      master_gateway: {
+        Args: { p_action: string; p_payload?: Json }
+        Returns: Json
+      }
+      master_commercial: {
+        Args: { p_action: string; p_payload?: Json }
+        Returns: Json
+      }
+      master_automation: {
+        Args: { p_action: string; p_payload?: Json }
+        Returns: Json
+      }
+      master_alerts: {
+        Args: { p_action: string; p_payload?: Json }
+        Returns: Json
+      }
+      master_resources: {
+        Args: { p_action: string; p_payload?: Json }
+        Returns: Json
+      }
       client_subscription: {
         Args: { p_action: string; p_organization_id: string; p_payload?: Json }
         Returns: Json
