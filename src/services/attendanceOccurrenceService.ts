@@ -2,37 +2,8 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
 import { requireActiveOrganizationId } from '@/services/organizationScope';
 
-export type AttendanceOccurrenceType =
-  | 'justification'
-  | 'absence_credit'
-  | 'leave'
-  | 'vacation'
-  | 'manual_adjustment'
-  | 'punch_correction';
-
-export type AttendanceOccurrenceStatus =
-  | 'pending'
-  | 'approved'
-  | 'rejected'
-  | 'cancelled';
-
-export interface AttendanceOccurrence {
-  id: string;
-  organization_id: string;
-  employee_id: string;
-  occurrence_type: AttendanceOccurrenceType;
-  starts_on: string;
-  ends_on: string;
-  minutes_credit: number;
-  reason: string;
-  status: AttendanceOccurrenceStatus;
-  evidence: Json;
-  requested_by: string | null;
-  decided_by: string | null;
-  decided_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
+import type { AttendanceOccurrence, AttendanceOccurrenceType, AttendanceOccurrenceStatus } from '../../supabase/functions/_shared/domain-types.ts';
+export type { AttendanceOccurrence, AttendanceOccurrenceType, AttendanceOccurrenceStatus } from '../../supabase/functions/_shared/domain-types.ts';
 
 export interface SaveAttendanceOccurrence {
   employeeId: string;

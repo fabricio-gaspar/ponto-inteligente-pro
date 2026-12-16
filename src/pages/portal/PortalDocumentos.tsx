@@ -19,7 +19,7 @@ interface Doc {
 }
 
 export default function PortalDocumentos() {
-  const { employee, portalFetch } = usePortal();
+  const { employee, portalFetch, downloadDocument } = usePortal();
   const { toast } = useToast();
   const [docs, setDocs] = useState<Doc[]>([]);
   const [loading, setLoading] = useState(true);
@@ -119,15 +119,9 @@ export default function PortalDocumentos() {
 
               <div className="flex items-center gap-2 shrink-0">
                 {doc.file_url && (
-                  <a
-                    href={doc.file_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-[hsl(200,98%,55%)] hover:underline"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    Baixar
-                  </a>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void downloadDocument(doc.id, doc.file_name || 'documento').catch(err => toast({ title: 'Download não realizado', description: err.message, variant: 'destructive' }))}>
+                    <Download className="w-3.5 h-3.5" /> Baixar
+                  </Button>
                 )}
 
                 {doc.recebimento_confirmado ? (

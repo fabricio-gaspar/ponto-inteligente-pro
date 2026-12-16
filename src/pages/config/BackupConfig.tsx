@@ -11,6 +11,9 @@ import { useOrganization } from '@/contexts/OrganizationContext';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { getSyncStatus } from '@/services/offlineStorage';
+import { readAllPages } from '@/services/paginatedRead';
+import { downloadBlob } from '@/services/downloadBlob';
+import { requireCommercialFeature } from '@/services/commercialAccessService';
 
 interface DbStats {
   employees: number;
@@ -68,44 +71,33 @@ export default function BackupConfig() {
     if (!activeOrganizationId) return;
     setExporting(true);
     try {
+      await requireCommercialFeature('exportacao');
       const [employees, companies, punches, schedules, holidays] = await Promise.all([
-        supabase.from('employees')
+        readAllPages((from, to) => supabase.from('employees')
           .select('id, empresa_id, horario_id, matricula, nome, cpf, ativo, data_admissao, data_demissao, departamento, funcao, email, telefone, celular, created_at')
-          .eq('organization_id', activeOrganizationId),
-        supabase.from('companies').select('*').eq('organization_id', activeOrganizationId),
-        supabase.from('punches')
+          .eq('organization_id', activeOrganizationId).order('id').range(from, to)),
+        readAllPages((from, to) => supabase.from('companies').select('*').eq('organization_id', activeOrganizationId).order('id').range(from, to)),
+        readAllPages((from, to) => supabase.from('punches')
           .select('id, employee_id, timestamp, type, hash, lat, lng, nsr, locked, device_id, created_at')
-          .eq('organization_id', activeOrganizationId),
-        supabase.from('schedules').select('*').eq('organization_id', activeOrganizationId),
-        supabase.from('holidays').select('*').eq('organization_id', activeOrganizationId),
+          .eq('organization_id', activeOrganizationId).order('id').range(from, to)),
+        readAllPages((from, to) => supabase.from('schedules').select('*').eq('organization_id', activeOrganizationId).order('id').range(from, to)),
+        readAllPages((from, to) => supabase.from('holidays').select('*').eq('organization_id', activeOrganizationId).order('id').range(from, to)),
       ]);
-      const queryError = [
-        employees.error, companies.error, punches.error, schedules.error, holidays.error,
-      ].find(Boolean);
-      if (queryError) throw queryError;
 
       const exportData = {
         format: 'ponto-inteligente-pro-tenant-export',
         version: 1,
         organizationId: activeOrganizationId,
         exportedAt: new Date().toISOString(),
+        scope: 'partial-administrative-export-not-restorable-backup',
         data: {
-          employees: employees.data || [],
-          companies: companies.data || [],
-          punches: punches.data || [],
-          schedules: schedules.data || [],
-          holidays: holidays.data || [],
+          employees, companies, punches, schedules, holidays,
         },
       };
       const blob = new Blob([JSON.stringify(exportData, null, 2)], {
         type: 'application/json',
       });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `ponto_export_${new Date().toISOString().slice(0, 10)}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `ponto_export_${new Date().toISOString().slice(0, 10)}.json`);
       toast({
         title: 'Exportação concluída',
         description: 'Guarde o arquivo em local protegido: ele contém dados pessoais.',
@@ -194,6 +186,8 @@ export default function BackupConfig() {
               </Button>
               <p className="text-xs text-muted-foreground">
                 O arquivo contém dados pessoais e deve ser armazenado com controle de acesso.
+                É uma exportação parcial de cinco cadastros, não um backup restaurável.
+                Não inclui documentos, auditoria, consentimentos ou fechamentos.
               </p>
             </CardContent>
           </Card>
@@ -210,7 +204,7 @@ export default function BackupConfig() {
             <CardContent>
               <p className="text-sm text-muted-foreground">
                 Para evitar sobrescrita entre clientes e quebra da trilha de auditoria, a
-                restauração deve ser feita pelo backup gerenciado do Supabase, em ambiente
+                restauração deve ser feita pelo backup gerenciado do Lovable Cloud, em ambiente
                 controlado e com validação prévia.
               </p>
             </CardContent>

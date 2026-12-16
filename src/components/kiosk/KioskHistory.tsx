@@ -1,3 +1,4 @@
+import { loadKioskDirectory } from '@/services/kioskDirectoryService';
 import React, { useState, useEffect } from 'react';
 import { Clock, X, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -51,11 +52,7 @@ export function KioskHistory({ open, onClose }: KioskHistoryProps) {
             if (data && data.length > 0) {
               punchData = data;
               const employeeIds = [...new Set(data.map(p => p.employee_id))];
-              const { data: employees } = await supabase
-                .from('employees')
-                .select('id, nome')
-                .eq('organization_id', organizationId)
-                .in('id', employeeIds);
+              const employees = (await loadKioskDirectory()).filter(employee => employeeIds.includes(employee.id));
               (employees || []).forEach(e => { nameMap[e.id] = e.nome; });
             }
           } catch {

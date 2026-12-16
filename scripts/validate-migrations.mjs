@@ -16,6 +16,7 @@ await database.exec(`
     email text,
     raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb
   );
+  CREATE TABLE auth.sessions (id uuid PRIMARY KEY, not_after timestamptz);
   CREATE FUNCTION auth.uid()
   RETURNS uuid
   LANGUAGE sql
@@ -59,6 +60,54 @@ for (const file of files) {
     throw cause;
   }
 }
+
+// Live baseline functions/policies not represented by legacy archive files.
+await database.exec(`
+CREATE FUNCTION public.initialize_organization(text,text,text,text) RETURNS uuid LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Not exercised by this test fixture'; END $$;
+CREATE FUNCTION public.shares_organization_with(p_user_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
+ SELECT auth.uid()=p_user_id OR public.is_platform_administrator() OR EXISTS(SELECT 1 FROM public.organization_memberships mine JOIN public.organization_memberships theirs ON theirs.organization_id=mine.organization_id WHERE mine.user_id=auth.uid() AND mine.ativo AND theirs.user_id=p_user_id AND theirs.ativo) $$;
+DROP POLICY "Anyone can view roles" ON public.user_roles;
+DROP POLICY "Admins can manage roles" ON public.user_roles;
+CREATE POLICY user_roles_select_self ON public.user_roles FOR SELECT TO authenticated USING(user_id=auth.uid() OR public.is_platform_administrator());
+`);
+// Reproduce the existing live baseline: older manual policy repairs preceded
+// the first Drizzle migration. This fixture is not a new application migration.
+await database.exec(`DO $$ DECLARE policy_record record; BEGIN
+ FOR policy_record IN SELECT tablename,policyname FROM pg_policies
+ WHERE schemaname='public' AND roles && array['public','anon']::name[]
+ AND concat(qual,' ',with_check) ~ '(can_manage_organization|is_organization_member|is_platform_administrator|shares_organization_with|get_user_role|has_role)\\('
+ LOOP EXECUTE format('ALTER POLICY %I ON public.%I TO authenticated',policy_record.policyname,policy_record.tablename); END LOOP;
+END $$;`);
+// Reproduce live policy names before replaying migrations that amend them.
+await database.exec(`DO $$ BEGIN
+ IF NOT EXISTS(SELECT FROM pg_policies WHERE schemaname='public' AND tablename='employees' AND policyname='employees_select') THEN
+  DROP POLICY IF EXISTS employees_tenant_select ON public.employees;
+  CREATE POLICY employees_select ON public.employees FOR SELECT TO authenticated USING(public.is_organization_member(organization_id));
+ END IF;
+END $$;`);
+// The live pre-Drizzle table retained legacy uppercase punch sources. Recreate
+// that baseline before the migration that adds the current lowercase sources.
+await database.exec(`DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.punches'::regclass AND conname='punches_source_check') THEN
+  ALTER TABLE public.punches ADD CONSTRAINT punches_source_check
+  CHECK (source = ANY (ARRAY['KIOSK','WEB','MOBILE','OFFLINE_SYNC','API']));
+ END IF;
+END $$;`);
+const drizzleDirectory = resolve('drizzle/migrations');
+for (const file of (await readdir(drizzleDirectory)).filter(file => file.endsWith('.sql')).sort()) {
+  // The atomic-punch migration is already represented by the newer Supabase
+  // implementation replayed above. Replaying the older Drizzle copy would
+  // overwrite it and add a column that already exists in this combined fixture.
+  if (file === '0003_atomic_verified_punch_and_operation_window.sql') {
+    console.log(`covered by newer Supabase migration: ${file}`);
+    continue;
+  }
+  await database.exec(await readFile(resolve(drizzleDirectory, file), 'utf8'));
+  console.log(`ok drizzle ${file}`);
+}
+
+// Drizzle 0006 predates the merged fiscal policy; restore the newer guard.
+await database.exec(await readFile(resolve('supabase/migrations/20261217103000_reconcile_period_reopening.sql'), 'utf8'));
 
 const result = await database.sql`
   SELECT count(*)::int AS count
@@ -169,12 +218,67 @@ assert.equal(
 );
 console.log('tenant RLS read/write isolation validated');
 console.log('critical evidence RLS and immutability validated');
+const grants = await database.sql`SELECT
+  has_table_privilege('authenticated', 'public.assinaturas', 'INSERT') AS sign,
+  has_table_privilege('authenticated', 'public.biometric_consents', 'INSERT') AS consent,
+  has_table_privilege('authenticated', 'public.organization_subscriptions', 'UPDATE') AS plan`;
+assert.deepEqual(grants.rows[0], { sign: false, consent: false, plan: false });
+const roleLeak = await database.sql`SELECT public.get_user_role(${userB}::uuid) AS role`;
+assert.equal(roleLeak.rows[0].role, null, 'Other-organization role leaked');
+const storage = await database.sql`SELECT count(*)::int AS count FROM pg_policies WHERE schemaname='storage' AND tablename='objects' AND cmd='SELECT'`;
+assert.equal(storage.rows[0].count, 0, 'Reusable signed URLs remain available');
+await database.exec(`CREATE TEMP TABLE approval_test (LIKE public.attendance_occurrences INCLUDING DEFAULTS);
+CREATE TRIGGER approval_test BEFORE INSERT OR UPDATE ON approval_test FOR EACH ROW EXECUTE FUNCTION public.prevent_self_occurrence_approval();`);
+const employeeId = '30000000-0000-4000-8000-000000000001';
+await assert.rejects(database.exec(`INSERT INTO approval_test (organization_id,employee_id,occurrence_type,starts_on,ends_on,reason,status,requested_by) VALUES ('${orgA}','${employeeId}','justification','2026-12-01','2026-12-01','Request','approved','${userA}')`), /Outro gestor/);
+await database.exec(`INSERT INTO approval_test (organization_id,employee_id,occurrence_type,starts_on,ends_on,reason,status,requested_by) VALUES ('${orgA}','${employeeId}','justification','2026-12-01','2026-12-01','Request','approved','${userB}')`);
+const approved = await database.sql`SELECT decided_by FROM approval_test`;
+assert.equal(approved.rows[0].decided_by, userA);
+const operatorId = '10000000-0000-4000-8000-000000000003';
+await database.exec(`INSERT INTO auth.users(id,email) VALUES('${operatorId}','operator@example.test'); INSERT INTO public.organization_memberships(organization_id,user_id,role) VALUES('${orgA}','${operatorId}','operator'); SELECT set_config('request.jwt.claim.sub','${operatorId}',false);`);
+const hiddenRole = await database.sql`SELECT public.get_user_role(${userA}::uuid) AS role`;
+assert.equal(hiddenRole.rows[0].role, null, 'Operator can look up manager role');
+const selfRole = await database.sql`SELECT public.get_user_role(${operatorId}::uuid) AS role`;
+assert.equal(selfRole.rows[0].role, 'operador', 'Own role must remain visible');
+await database.exec(`SELECT set_config('request.jwt.claim.sub','${userA}',false)`);
+const managementRole = await database.sql`SELECT public.get_user_role(${operatorId}::uuid) AS role`;
+assert.equal(managementRole.rows[0].role, 'operador', 'Management must see role in own organization');
+console.log('personal signatures, paid-plan writes, private role lookup, file access and independent approval validated');
+await database.exec(`INSERT INTO public.organization_subscriptions(organization_id,plan,status,employee_limit)
+ VALUES('${orgA}','trial','trialing',50),('${orgB}','trial','trialing',50) ON CONFLICT(organization_id) DO NOTHING;`);
 await database.exec(await readFile(resolve('scripts/test-punch-rules.sql'), 'utf8'));
-console.log('biometric proof consumption, idempotency and operation windows validated');
+console.log('atomic biometric consumption, idempotency and operation windows validated');
+// All fixture writes below target the disposable database only.
+await database.exec(`UPDATE public.organization_subscriptions SET employee_limit=1 WHERE organization_id='${orgA}'`);
+await assert.rejects(database.exec(`INSERT INTO public.employees(nome,cpf,matricula,empresa_id,horario_id,organization_id)
+ SELECT 'Over quota','00000000001','OVER',empresa_id,id,organization_id FROM public.schedules WHERE numero='QA'`), /Limite de funcionários/);
+await database.exec(`UPDATE public.organization_subscriptions SET employee_limit=50 WHERE organization_id='${orgA}';
+ GRANT SELECT ON public.employees TO authenticated; SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${operatorId}',false);`);
+const operatorEmployees = await database.sql`SELECT id FROM public.employees`;
+assert.equal(operatorEmployees.rows.length, 0, 'Operator can read full employee records');
+await database.exec(`SELECT set_config('request.jwt.claim.sub','${userA}',false)`);
+const managerEmployees = await database.sql`SELECT id FROM public.employees`;
+assert.ok(managerEmployees.rows.length > 0, 'Management lost own organization employee access');
+await database.exec('RESET ROLE');
+console.log('employee capacity and minimal employee access validated');
+await database.exec(`UPDATE public.employees SET email='tenant-a@example.test' WHERE matricula='QA-1';
+ SELECT set_config('request.jwt.claim.sub','${userA}',false);`);
+for (const table of ['timecard_edits','employee_leaves','abonos']) {
+ const employeeColumn = table === 'abonos' ? 'funcionario_id' : 'employee_id';
+ await database.exec(`CREATE TEMP TABLE qa_${table}(employee_id uuid,funcionario_id uuid,organization_id uuid);
+ CREATE TRIGGER qa_${table} BEFORE INSERT OR UPDATE OR DELETE ON qa_${table}
+ FOR EACH ROW EXECUTE FUNCTION public.guard_independent_time_adjustment();`);
+ await assert.rejects(database.exec(`INSERT INTO qa_${table}(${employeeColumn},organization_id)
+ SELECT id,organization_id FROM public.employees WHERE matricula='QA-1'`), /Outro gestor/);
+ await database.exec(`SELECT set_config('request.jwt.claim.sub','${userB}',false);
+ INSERT INTO qa_${table}(${employeeColumn},organization_id)
+ SELECT id,organization_id FROM public.employees WHERE matricula='QA-1';
+ SELECT set_config('request.jwt.claim.sub','${userA}',false);`);
+}
+console.log('independent timecard, leave and absence-credit editing validated');
+
 await database.exec(await readFile(resolve('scripts/test-uniface-references.sql'), 'utf8'));
-console.log('protected biometric references and confirmed-punch learning validated');
 await database.exec(await readFile(resolve('scripts/test-fiscal-evidence.sql'), 'utf8'));
-console.log('fiscal evidence, hash chain and scope validated');
 await database.exec(await readFile(resolve('scripts/test-journey-days.sql'), 'utf8'));
-console.log('journey revisions, tenant scope, AFD invariance, close and reopen validated');
+console.log('biometric references, fiscal evidence and journey revisions validated');
 await database.close();

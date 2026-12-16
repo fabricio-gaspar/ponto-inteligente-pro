@@ -16,6 +16,14 @@ Implementados na cópia isolada: catálogo inicial Essencial, Profissional e Emp
 
 A `origin/main` diverge da branch Master com conflitos em quiosque, consentimento biométrico, cálculo de ponto, fechamento de período e outros arquivos. Não escolher automaticamente um lado: integrar comportamento, tipos e segurança, testar as migrations contra uma cópia descartável equivalente ao destino e confirmar recuperação e rollback antes de publicar. Depois criar os planos na base real, conferir a identidade da organização e vincular o plano sem modificar as condições de avaliação, usuários, recursos ou limites. Não acionar faturamento externo. Atribuir o acesso Master à conta existente apenas após conferir a configuração no destino.
 
+## Continuidade: integração da main e verificação do destino (16/12/2026)
+
+A branch de integração `codex/integracao-master-main` combina o trabalho de `codex/master-cinza-planos` com `origin/main` (`f054bd0`). Mantém UniFace e os acessos comerciais vigentes; o cálculo do fechamento ocorre no servidor e inclui as revisões de jornada e a evidência fiscal. A reabertura formal voltou a funcionar sem permitir desbloqueio direto. Correções de senha do portal existentes no servidor foram preservadas no repositório. Foram adicionadas edição e duplicação de cupons e parceiros; as cópias não carregam histórico.
+
+Em banco descartável com cópia somente da estrutura do destino, as migrations Master e fiscal passaram; uma organização fictícia permaneceu em avaliação e foi vinculada ao Profissional sem preço, e uma marcação biométrica sintética com prova foi registrada e revertida. Os testes de integração local, permissões, banco, tipos, lint e build passaram. A migração Drizzle antiga de batidas não deve ser reaplicada sobre a implementação mais recente, pois substituiria sua lógica e duplicaria uma coluna. A migração de compatibilidade da reabertura deve ser aplicada após as funções fiscais.
+
+Até este checkpoint não houve publicação nem alteração do banco real. Antes de publicar: confirmar recuperação, aplicar as migrations em transação ao destino correto, criar os três rascunhos e vincular somente a organização identificada, preservar a assinatura operacional e os recursos, configurar o proprietário Master com a conta existente, promover o frontend e as funções compatíveis, e verificar saúde e fluxos reais sem criar marcação ou cobrança. Não informar conclusão sem teste do ambiente publicado.
+
 ## Entregas e pendências
 
 | Área | Situação e evidências | Falta para a especificação completa |

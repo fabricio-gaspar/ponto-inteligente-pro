@@ -1,10 +1,15 @@
+import { allowApplicationWorker } from './serviceWorkerPolicy';
 const APP_CACHE_PREFIX = "pontowebpro-";
 const RELOAD_GUARD_KEY = "pontowebpro-sw-reloaded";
 
 export async function clearApplicationRuntimeCache(): Promise<void> {
   if ("serviceWorker" in navigator) {
     const registrations = await navigator.serviceWorker.getRegistrations();
-    await Promise.all(registrations.map((registration) => registration.unregister()));
+    await Promise.all(registrations.filter((registration) =>
+      [registration.active, registration.waiting, registration.installing].some((worker) =>
+        worker && new URL(worker.scriptURL).pathname === '/sw.js',
+      ),
+    ).map((registration) => registration.unregister()));
   }
 
   if ("caches" in window) {
@@ -47,7 +52,7 @@ async function registerProductionServiceWorker(): Promise<void> {
 export function initializeServiceWorker(): void {
   if (!("serviceWorker" in navigator)) return;
 
-  if (import.meta.env.PROD) {
+  if (import.meta.env.PROD && allowApplicationWorker(window.location.hostname, window.location.search, window.self !== window.top)) {
     window.addEventListener(
       "load",
       () => {

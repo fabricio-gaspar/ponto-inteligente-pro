@@ -1,3 +1,7 @@
+import { downloadBlob } from '@/services/downloadBlob';
+import { toast as exportToast } from 'sonner';
+const reportExportError = (cause: unknown) => exportToast.error(cause instanceof Error ? cause.message : 'Exportação não realizada.');
+import { requireCommercialFeature } from '@/services/commercialAccessService';
 import React, { useState, useEffect, useCallback } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -5,6 +9,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Download, Printer } from 'lucide-react';
 import { getEmployees, getCompanies } from '@/services/databaseService';
+import { csvRow } from '@/services/exportService';
 import { generateTimecard } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
 import { Employee, Company } from '@/types';
@@ -138,29 +143,27 @@ export default function ResumoEscritorio() {
     void load();
   }, [load]);
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    try {
+      await requireCommercialFeature('exportacao');
     const rows: string[] = [];
     groups.forEach(g => {
       rows.push(`Empresa: ${g.empresa.nome} - CNPJ: ${g.empresa.cnpj}${g.empresa.cei ? ` / CEI: ${g.empresa.cei}` : ''}`);
       rows.push(`Referência: ${MESES[selectedMonth - 1]} / ${selectedYear}`);
-      rows.push(['Cod', 'Nome', 'H.E.100%', 'H.E.70%', 'H.E.50%', 'Adicional Noturno', 'Faltas Dias', 'Vale Transporte'].join(';'));
+      rows.push(csvRow(['Cod', 'Nome', 'H.E.100%', 'H.E.70%', 'H.E.50%', 'Adicional Noturno', 'Faltas Dias', 'Vale Transporte'], ';'));
       g.funcionarios.forEach(f => {
-        rows.push([f.cod, f.nome, f.ex100, f.ex70, f.ex50, f.adicionalNoturno, f.faltasDias || '', f.valeTransporte].join(';'));
+        rows.push(csvRow([f.cod, f.nome, f.ex100, f.ex70, f.ex50, f.adicionalNoturno, f.faltasDias || '', f.valeTransporte], ';'));
       });
       rows.push('');
     });
     const csv = rows.join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `resumo_escritorio_${MESES[selectedMonth - 1]}_${selectedYear}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, `resumo_escritorio_${MESES[selectedMonth - 1]}_${selectedYear}.csv`);
     toast({ title: 'CSV exportado com sucesso' });
+    } catch (cause) { reportExportError(cause); }
   };
 
-  const handlePrint = () => window.print();
+  const handlePrint = () => void requireCommercialFeature('exportacao').then(() => window.print()).catch(reportExportError);
 
   return (
     <AppLayout>

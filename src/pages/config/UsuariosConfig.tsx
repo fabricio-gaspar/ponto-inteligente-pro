@@ -42,6 +42,7 @@ export default function UsuariosConfig() {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [inviteRole, setInviteRole] = useState<MembershipRole>('operator');
+  const [inviteConfirmed, setInviteConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
@@ -101,18 +102,21 @@ export default function UsuariosConfig() {
       toast({ title: 'Informe um e-mail válido', variant: 'destructive' });
       return;
     }
+    if (!inviteConfirmed) { toast({ title: 'Confirme o convite antes de enviar', variant: 'destructive' }); return; }
     setSaving(true);
     try {
       const result = await invoke<{ invitationSent: boolean }>('invite', {
         email: inviteEmail,
         name: inviteName,
         role: inviteRole,
+        confirmed: inviteConfirmed,
       });
       toast({
         title: result.invitationSent ? 'Convite enviado' : 'Usuário vinculado',
         description: `${inviteEmail} foi adicionado à organização ativa.`,
       });
       setShowInvite(false);
+      setInviteConfirmed(false);
       setInviteEmail('');
       setInviteName('');
       setInviteRole('operator');
@@ -267,13 +271,13 @@ export default function UsuariosConfig() {
               <Input
                 type="email"
                 value={inviteEmail}
-                onChange={(event) => setInviteEmail(event.target.value)}
+                onChange={(event) => { setInviteEmail(event.target.value); setInviteConfirmed(false); }}
                 placeholder="usuario@empresa.com"
               />
             </div>
             <div className="space-y-2">
               <Label>Perfil na organização</Label>
-              <Select value={inviteRole} onValueChange={(value) => setInviteRole(value as MembershipRole)}>
+              <Select value={inviteRole} onValueChange={(value) => { setInviteRole(value as MembershipRole); setInviteConfirmed(false); }}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {Object.entries(roleLabels).map(([role, label]) => (
@@ -289,9 +293,10 @@ export default function UsuariosConfig() {
               </Select>
             </div>
           </div>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={inviteConfirmed} onChange={e => setInviteConfirmed(e.target.checked)} />Confirmo convidar {inviteEmail || 'este e-mail'} para {activeOrganization?.nome} como {roleLabels[inviteRole]}.</label>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowInvite(false)}>Cancelar</Button>
-            <Button onClick={() => void handleInvite()} disabled={saving}>
+            <Button onClick={() => void handleInvite()} disabled={saving || !inviteConfirmed}>
               {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Enviar convite
             </Button>

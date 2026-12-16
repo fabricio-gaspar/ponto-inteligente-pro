@@ -1,3 +1,5 @@
+import { z } from "npm:zod@4.6.6";
+import { requirePaidFeature } from "../_shared/paid-access.ts";
 import {
   authorizeDevice,
   authorizeUser,
@@ -72,7 +74,35 @@ Deno.serve(async (req) => {
 
   try {
     requirePost(req);
-    const body = await req.json() as PunchRequest | CancelPunchRequest;
+    const recordSchema = z.object({
+      action: z.literal("record").optional(),
+      organizationId: z.guid(),
+      employeeId: z.guid(),
+      type: z.enum(["ENTRADA", "SAIDA", "INICIO_INTERVALO", "FIM_INTERVALO"]),
+      capturedAt: z.string().max(64).optional(),
+      source: z.enum(["web", "kiosk", "offline"]).optional(),
+      latitude: z.number().min(-90).max(90).optional(),
+      longitude: z.number().min(-180).max(180).optional(),
+      idempotencyKey: z.string().min(16).max(128),
+      biometricSessionId: z.guid().optional(),
+    });
+    const parsed = z.union([
+      recordSchema,
+      z.object({
+        action: z.literal("cancel"),
+        organizationId: z.guid(),
+        punchId: z.guid(),
+        reason: z.string().trim().min(1).max(2000),
+      }),
+    ]).safeParse(await req.json());
+    if (!parsed.success) {
+      throw new HttpError(
+        400,
+        "Confira os dados da marcação.",
+        "VALIDATION_ERROR",
+      );
+    }
+    const body = parsed.data as PunchRequest | CancelPunchRequest;
     if (body.action === "cancel") {
       if (!body.organizationId || !body.punchId || !body.reason) {
         throw new HttpError(400, "Batida e justificativa são obrigatórias.");
@@ -120,6 +150,12 @@ Deno.serve(async (req) => {
       ]);
     }
 
+    if (deviceId || body.source === "kiosk" || body.source === "offline") {
+      await requirePaidFeature(body.organizationId, "kiosk");
+    }
+    if (body.biometricSessionId) {
+      await requirePaidFeature(body.organizationId, "biometria");
+    }
     const supabase = serviceClient();
     const { data: employee, error: employeeError } = await supabase
       .from("employees")

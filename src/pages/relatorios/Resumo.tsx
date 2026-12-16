@@ -1,3 +1,7 @@
+import { downloadBlob } from '@/services/downloadBlob';
+import { toast as exportToast } from 'sonner';
+const reportExportError = (cause: unknown) => exportToast.error(cause instanceof Error ? cause.message : 'Exportação não realizada.');
+import { requireCommercialFeature } from '@/services/commercialAccessService';
 import React, { useState, useMemo, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -8,6 +12,7 @@ import { BarChart3, Download, Users, Building2, Printer, Check, ChevronsUpDown }
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { getEmployees, getCompanies, getDepartamentos } from '@/services/databaseService';
+import { csvRow } from '@/services/exportService';
 import { generateTimecard, TimecardResult } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
 import { Employee, Company } from '@/types';
@@ -114,17 +119,19 @@ export default function Resumo() {
     return { normais: toHHMM(normais), ex50: toHHMM(ex50), ex70: toHHMM(ex70), ex100: toHHMM(ex100), totalExtras: toHHMM(ex50 + ex70 + ex100), faltas: toHHMM(faltas) };
   }, [summaries]);
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    try {
+      await requireCommercialFeature('exportacao');
     const rows = [
-      ['Funcionário', 'Matrícula', 'Departamento', 'Situação', 'Normais', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total Extras', 'Faltas'].join(';'),
-      ...summaries.map(s => [s.nome, s.matricula, s.departamento, s.situacao || 'Normal', s.normais, s.ex50, s.ex70, s.ex100, s.totalExtras, s.faltas].join(';')),
-      ['TOTAIS', '', '', '', totals.normais, totals.ex50, totals.ex70, totals.ex100, totals.totalExtras, totals.faltas].join(';'),
+      csvRow(['Funcionário', 'Matrícula', 'Departamento', 'Situação', 'Normais', 'Ex.50%', 'Ex.70%', 'Ex.100%', 'Total Extras', 'Faltas'], ';'),
+      ...summaries.map(s => csvRow([s.nome, s.matricula, s.departamento, s.situacao || 'Normal', s.normais, s.ex50, s.ex70, s.ex100, s.totalExtras, s.faltas], ';')),
+      csvRow(['TOTAIS', '', '', '', totals.normais, totals.ex50, totals.ex70, totals.ex100, totals.totalExtras, totals.faltas], ';'),
     ];
     const csv = rows.join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `resumo_${meses[selectedMonth - 1]}_${selectedYear}.csv`; a.click(); URL.revokeObjectURL(url);
+    downloadBlob(blob, `resumo_${meses[selectedMonth - 1]}_${selectedYear}.csv`);
     toast({ title: 'Exportação concluída', description: `Resumo de ${summaries.length} funcionários exportado com sucesso.` });
+    } catch (cause) { reportExportError(cause); }
   };
 
   const getSituacaoBadge = (situacao: string) => {
@@ -168,7 +175,7 @@ export default function Resumo() {
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={handleExport}><Download className="w-4 h-4 mr-2" />Exportar Excel</Button>
-            <Button variant="outline" onClick={() => window.print()}><Printer className="w-4 h-4 mr-2" />Imprimir</Button>
+            <Button variant="outline" onClick={() => void requireCommercialFeature('exportacao').then(() => window.print()).catch(reportExportError)}><Printer className="w-4 h-4 mr-2" />Imprimir</Button>
           </div>
         </div>
         

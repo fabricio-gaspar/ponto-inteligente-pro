@@ -1,3 +1,5 @@
+import { z } from "npm:zod@4.6.6";
+import { requirePaidFeature } from "../_shared/paid-access.ts";
 import {
   authorizeDevice,
   authorizeUser,
@@ -20,16 +22,6 @@ import {
 } from "../_shared/uniface-templates.ts";
 
 type ChallengeDirection = "nose_left" | "nose_right";
-
-interface BiometricRequest {
-  action: "create" | "result" | "identify" | "enroll" | "learn";
-  organizationId: string;
-  employeeId?: string;
-  companyId?: string;
-  frame?: unknown;
-  sessionId?: string;
-  frames?: unknown;
-}
 
 interface UnifaceResult {
   session_id: string;
@@ -330,7 +322,23 @@ Deno.serve(async (req) => {
 
   try {
     requirePost(req);
-    const body = await req.json() as BiometricRequest;
+    const parsed = z.object({
+      action: z.enum(["create", "result", "identify", "enroll", "learn"]),
+      organizationId: z.guid(),
+      employeeId: z.guid().optional(),
+      sessionId: z.guid().optional(),
+      companyId: z.guid().optional(),
+      frame: z.unknown().optional(),
+      frames: z.unknown().optional(),
+    }).safeParse(await req.json());
+    if (!parsed.success) {
+      throw new HttpError(
+        400,
+        "Confira os dados da sessão biométrica.",
+        "VALIDATION_ERROR",
+      );
+    }
+    const body = parsed.data;
     if (!body.organizationId || !body.action) {
       throw new HttpError(400, "Organização e ação são obrigatórias.");
     }
@@ -356,6 +364,7 @@ Deno.serve(async (req) => {
       if (body.action === "enroll") adminUserId = access.userId;
     }
 
+    await requirePaidFeature(body.organizationId, "biometria");
     const supabase = serviceClient();
 
     if (body.action === "enroll" || body.action === "learn") {
@@ -660,6 +669,7 @@ Deno.serve(async (req) => {
         .select("id")
         .eq("organization_id", body.organizationId)
         .eq("employee_id", body.employeeId)
+        .eq("versao_termo", "2.0")
         .order("data_aceite", { ascending: false })
         .limit(1)
         .maybeSingle();

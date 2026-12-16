@@ -1,7 +1,8 @@
+import { loadKioskDirectory } from './kioskDirectoryService';
 import { supabase } from '@/integrations/supabase/client';
 import {
   getUnsyncedPunches,
-  markPunchesSynced,
+  reconcileSyncedPunch,
   replaceCachedEmployees,
 } from './offlineStorage';
 import { requireActiveOrganizationId, organizationStorageKey } from './organizationScope';
@@ -27,7 +28,7 @@ export const syncPendingPunches = async (): Promise<number> => {
 
     for (const punch of unsynced) {
       try {
-        await recordSecurePunch({
+        const result = await recordSecurePunch({
           employeeId: punch.employee_id,
           type: punch.type,
           capturedAt: punch.timestamp,
@@ -36,6 +37,7 @@ export const syncPendingPunches = async (): Promise<number> => {
           source: 'offline',
           idempotencyKey: punch.idempotency_key || punch.id,
         });
+        await reconcileSyncedPunch(punch.id, result.punch);
         syncedIds.push(punch.id);
       } catch (err) {
         console.error(`Error syncing punch ${punch.id}:`, err);
@@ -43,7 +45,6 @@ export const syncPendingPunches = async (): Promise<number> => {
     }
 
     if (syncedIds.length > 0) {
-      await markPunchesSynced(syncedIds);
       const organizationId = requireActiveOrganizationId();
       localStorage.setItem(
         organizationStorageKey('last-sync-time', organizationId),
@@ -115,14 +116,7 @@ const handleOnlineEvent = () => {
  */
 export const cacheAllEmployees = async (): Promise<number> => {
   try {
-    const organizationId = requireActiveOrganizationId();
-    const { data, error } = await supabase
-      .from('employees')
-      .select('*')
-      .eq('organization_id', organizationId)
-      .eq('ativo', true);
-
-    if (error) throw error;
+    const data = await loadKioskDirectory();
     return replaceCachedEmployees(data || []);
   } catch (err) {
     console.error('Failed to cache employees:', err);

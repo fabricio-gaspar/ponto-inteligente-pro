@@ -52,6 +52,12 @@ BEGIN
     RAISE EXCEPTION 'Alteração em período fechado aceita';
   EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
   ASSERT (SELECT locked FROM public.punches WHERE id=last_shift);
+  BEGIN
+    UPDATE public.punches SET locked=false, locked_at=NULL WHERE id=last_shift;
+    RAISE EXCEPTION 'Desbloqueio direto aceito';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Batida fechada não pode ser reaberta' THEN RAISE; END IF;
+  END;
   ASSERT (SELECT NOT locked FROM public.punches WHERE id=next_shift);
   PERFORM public.close_period_secure(f.organization_id,f.empresa_id,end_day+1,end_day+1,
     '{"version":3,"journeyDays":[]}', 'dia-seguinte','{}',actor_id);

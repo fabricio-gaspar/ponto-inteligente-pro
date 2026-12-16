@@ -55,7 +55,7 @@ export interface MasterContractDetail { id: string; contract_id: string; title: 
 export interface MasterCapacity { organization_id: string; employee_limit: number | null; active_count: number; enforced: boolean; plan_limit: number | null; available: number | null; excess: number | null }
 export interface MasterGatewayCustomer { organization_id:string; organization_name:string; environment:'sandbox'|'production'; external_customer_id:string; linked_at:string }
 export interface MasterGatewayCharge { id:string; environment:'sandbox'|'production'; external_payment_id:string|null; state:string; provider_status:string|null; invoice_url:string|null; created_at:string }
-export interface MasterCoupon { id:string;code:string;name:string;kind:'percent'|'fixed';value:number;status:string;starts_on:string;ends_on:string|null;max_uses:number|null;max_per_organization:number;minimum_cents:number;uses:number }
+export interface MasterCoupon { id:string;code:string;name:string;kind:'percent'|'fixed';value:number;status:string;starts_on:string;ends_on:string|null;max_uses:number|null;max_per_organization:number;minimum_cents:number;eligible_plan_id:string|null;uses:number }
 export interface MasterPartner { id:string;name:string;referral_code:string;contact_email:string|null;status:string;clients:number }
 export interface MasterPartnerContract { id:string;partner_name:string;organization_name:string;kind:'percent'|'fixed';value:number;recurrence:string;starts_on:string;ends_on:string|null;status:string }
 export interface MasterCommission { id:string;partner_name:string;organization_name:string;amount_cents:number;adjusted_cents:number;net_cents:number;status:string;created_at:string }
@@ -91,6 +91,12 @@ export async function planCatalogApi<T>(action: string, payload: Record<string, 
 export async function gatewayApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
   const { data, error } = await supabase.rpc('master_gateway', { p_action: action, p_payload: payload });
   if (error) throw new Error(error.message || 'Não foi possível concluir a operação de cobrança.');
+  return data as T;
+}
+
+export async function commercialManageApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc('master_commercial_manage', { p_action: action, p_payload: payload });
+  if (error) throw new Error(error.message || 'Não foi possível atualizar o cadastro.');
   return data as T;
 }
 

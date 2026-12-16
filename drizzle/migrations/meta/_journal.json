@@ -1,0 +1,62 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796999897165,
+      "tag": "0000_harden_privileged_paths",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797000183569,
+      "tag": "0001_employee_confirmation_and_paid_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797000362251,
+      "tag": "0002_guard_employee_consent_and_request_author",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797001443640,
+      "tag": "0003_atomic_verified_punch_and_operation_window",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797001994023,
+      "tag": "0004_minimize_employee_read_and_enforce_plan_capacity",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797002088080,
+      "tag": "0005_independent_employee_time_adjustments",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797371659236,
+      "tag": "0006_enable_biometrics_and_store_proof",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797371748524,
+      "tag": "0007_allow_secure_punch_sources",
+      "breakpoints": true
+    }
+  ]
+}

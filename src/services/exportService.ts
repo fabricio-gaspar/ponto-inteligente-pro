@@ -1,3 +1,6 @@
+import { requireCommercialFeature } from './commercialAccessService';
+import { monthBounds } from './periodBounds';
+import { downloadBlob } from './downloadBlob';
 /**
  * Export Service.
  * Os layouts AFDT/ACJEF abaixo são legados e não são apresentados como AEJ
@@ -49,10 +52,7 @@ export const generateAFDT = async (
   startDate: string,
   endDate: string
 ): Promise<string> => {
-  const planState = getCommercialPlanState();
-  if (!isFeatureEnabled(planState, 'exportacao')) {
-    throw new Error(getFeatureAccessMessage('exportacao'));
-  }
+  await requireCommercialFeature('exportacao');
 
   const company = await getCompanyById(companyId);
   if (!company) throw new Error('Empresa não encontrada');
@@ -164,10 +164,7 @@ export const generateACJEF = async (
   month: number,
   year: number
 ): Promise<string> => {
-  const planState = getCommercialPlanState();
-  if (!isFeatureEnabled(planState, 'exportacao')) {
-    throw new Error(getFeatureAccessMessage('exportacao'));
-  }
+  await requireCommercialFeature('exportacao');
 
   const company = await getCompanyById(companyId);
   if (!company) throw new Error('Empresa não encontrada');
@@ -188,8 +185,7 @@ export const generateACJEF = async (
   });
   lines.push(header);
 
-  const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-  const endDate = `${year}-${String(month).padStart(2, '0')}-31`;
+  const { startsOn: startDate, endsOn: endDate } = monthBounds(year, month);
 
   for (const emp of employees) {
     // ACJEF com dados reais via timecardService (Portaria 671/2021)
@@ -282,16 +278,26 @@ const registrarExportLog = async (
 
 // ============= Export Helpers =============
 
+/**
+ * Neutraliza células de CSV: impede que um texto iniciado por fórmula
+ * (=, +, -, @, tab ou CR) seja executado pelo editor de planilhas de quem
+ * abre o arquivo, e cita a célula quando contém separador, aspas ou quebra
+ * de linha.
+ */
+export const csvCell = (value: unknown, delimiter = ','): string => {
+  let text = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (text.includes(delimiter) || text.includes('"') || text.includes('\n') || text.includes('\r')) {
+    text = `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+};
+
+export const csvRow = (values: unknown[], delimiter = ','): string =>
+  values.map((value) => csvCell(value, delimiter)).join(delimiter);
+
 export const downloadTextFile = (content: string, filename: string): void => {
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([content], { type: filename.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8' }), filename);
 };
 
 export const exportAFDT = async (
@@ -312,8 +318,7 @@ export const exportACJEF = async (
 ): Promise<void> => {
   const content = await generateACJEF(companyId, month, year);
   const filename = `ACJEF_${year}${String(month).padStart(2, '0')}.txt`;
-  const periodoInicio = `${year}-${String(month).padStart(2, '0')}-01`;
-  const periodoFim = `${year}-${String(month).padStart(2, '0')}-31`;
+  const { startsOn: periodoInicio, endsOn: periodoFim } = monthBounds(year, month);
   await registrarExportLog('ACJEF', companyId, periodoInicio, periodoFim, content);
   downloadTextFile(content, filename);
 };
@@ -327,24 +332,28 @@ export const exportEspelhoCSV = async (
     e3: string; s3: string; normais: string; faltas: string; ex50: string; ex70: string; ex100: string;
   }>
 ): Promise<void> => {
+  await requireCommercialFeature('exportacao');
   const employee = await getEmployeeById(employeeId);
   const lines = [
-    `Espelho de Ponto - ${employee?.nome || 'Funcionário'}`,
-    `Período: ${month}/${year}`,
+    csvCell(`Espelho de Ponto - ${employee?.nome || 'Funcionário'}`),
+    csvCell(`Período: ${month}/${year}`),
     '',
-    'Dia,Semana,E1,S1,E2,S2,E3,S3,Normais,Faltas,Ex50%,Ex70%,Ex100%',
+    csvRow(['Dia', 'Semana', 'E1', 'S1', 'E2', 'S2', 'E3', 'S3', 'Normais', 'Faltas', 'Ex50%', 'Ex70%', 'Ex100%']),
   ];
 
   rows.forEach(row => {
     lines.push(
-      `${row.day},${row.weekday},${row.e1 || '-'},${row.s1 || '-'},${row.e2 || '-'},${row.s2 || '-'},${row.e3 || '-'},${row.s3 || '-'},${row.normais || '-'},${row.faltas || '-'},${row.ex50 || '-'},${row.ex70 || '-'},${row.ex100 || '-'}`
+      csvRow([
+        row.day, row.weekday, row.e1 || '-', row.s1 || '-', row.e2 || '-', row.s2 || '-',
+        row.e3 || '-', row.s3 || '-', row.normais || '-', row.faltas || '-',
+        row.ex50 || '-', row.ex70 || '-', row.ex100 || '-',
+      ])
     );
   });
 
   const content = lines.join('\n');
   const filename = `Espelho_${employee?.matricula || employeeId}_${year}${String(month).padStart(2, '0')}.csv`;
-  const periodoInicio = `${year}-${String(month).padStart(2, '0')}-01`;
-  const periodoFim = `${year}-${String(month).padStart(2, '0')}-31`;
+  const { startsOn: periodoInicio, endsOn: periodoFim } = monthBounds(year, month);
   await registrarExportLog('ESPELHO_CSV', employee?.empresa_id || null, periodoInicio, periodoFim, content);
   downloadTextFile(content, filename);
 };

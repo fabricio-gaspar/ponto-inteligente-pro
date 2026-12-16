@@ -1,4 +1,20 @@
 import { indexJourneyDays, type JourneyDay } from "../_shared/journey-days.ts";
+import { z } from "npm:zod@4.6.6";
+import { calculateTimecard } from "../_shared/timecard-calculation.ts";
+import type {
+  AttendanceOccurrence,
+  Employee,
+  EmployeeScheduleAssignment,
+  EmployeeScheduleDayOverride,
+  EscalaMensal,
+  Holiday,
+  Punch,
+  Schedule,
+  TimecardEdits,
+} from "../_shared/domain-types.ts";
+import { monthBounds } from "../_shared/period-bounds.ts";
+import { workdayKey } from "../_shared/workday.ts";
+import { readAllPages } from "../_shared/paginated-read.ts";
 import { authorizeUser, serviceClient } from "../_shared/access.ts";
 import {
   errorResponse,
@@ -16,9 +32,7 @@ interface ClientTimecard {
 }
 
 interface ClosePeriodRequest {
-  action: "status" | "close" | "reopen" | "journey-list" | "journey-save";
-  employeeId?: string;
-  day?: JourneyDay;
+  action: "status" | "close" | "reopen";
   organizationId: string;
   companyId?: string;
   startsOn?: string;
@@ -61,7 +75,41 @@ Deno.serve(async (req) => {
   if (preflight) return preflight;
   try {
     requirePost(req);
-    const body = await req.json() as ClosePeriodRequest;
+    const parsed = z.object({
+      action: z.enum([
+        "status",
+        "close",
+        "reopen",
+        "journey-list",
+        "journey-save",
+      ]),
+      organizationId: z.guid(),
+      employeeId: z.guid().optional(),
+      day: z.object({
+        employeeId: z.guid(),
+        date: z.string(),
+        revision: z.number().int().nonnegative(),
+        rest: z.enum(["none", "dsr", "holiday_rest"]),
+        credit50: z.number().int().nonnegative(),
+        credit70: z.number().int().nonnegative(),
+        credit100: z.number().int().nonnegative(),
+        used: z.number().int().nonnegative(),
+        reason: z.string().max(500),
+      }).optional(),
+      companyId: z.guid().optional(),
+      closureId: z.guid().optional(),
+      startsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      reason: z.string().max(2000).optional(),
+    }).safeParse(await req.json());
+    if (!parsed.success) {
+      throw new HttpError(
+        400,
+        "Confira os dados do fechamento.",
+        "VALIDATION_ERROR",
+      );
+    }
+    const body = parsed.data;
     if (!body.organizationId || !body.action) {
       throw new HttpError(400, "Organização e ação são obrigatórias.");
     }
@@ -156,67 +204,46 @@ Deno.serve(async (req) => {
       return json(req, { revision: data });
     }
     if (body.action !== "close") throw new HttpError(400, "Ação desconhecida.");
-    const timecards = body.timecards || [];
-
-    const { data: employees, error: employeesError, count } = await supabase
-      .from("employees")
-      .select(
-        "id, nome, cpf, matricula, numero_folha, horario_id, data_admissao, data_demissao",
-        { count: "exact" },
-      )
-      .eq("organization_id", body.organizationId)
-      .eq("empresa_id", body.companyId)
-      .or(`data_admissao.is.null,data_admissao.lte.${endsOn}`)
-      .or(`data_demissao.is.null,data_demissao.gte.${startsOn}`)
-      .or(`ativo.eq.true,data_demissao.gte.${startsOn}`)
-      .order("id");
-    if (employeesError) throw employeesError;
-    if (count !== employees?.length) {
-      throw new HttpError(
-        409,
-        "Consulta de funcionários incompleta para este período.",
-      );
-    }
-    if (!employees?.length) {
-      throw new HttpError(422, "Empresa sem funcionários no período.");
-    }
-
-    const expectedIds = new Set(employees.map((employee) => employee.id));
-    const suppliedIds = new Set(
-      timecards.map((timecard) => timecard.employeeId),
-    );
+    const year = Number(startsOn.slice(0, 4));
+    const month = Number(startsOn.slice(5, 7));
+    const expectedPeriod = monthBounds(year, month);
     if (
-      timecards.length !== expectedIds.size ||
-      suppliedIds.size !== expectedIds.size ||
-      [...expectedIds].some((id) => !suppliedIds.has(id))
+      startsOn !== expectedPeriod.startsOn || endsOn !== expectedPeriod.endsOn
     ) {
       throw new HttpError(
         422,
-        "O fechamento deve conter o cartão de todos os funcionários do período.",
-        "INCOMPLETE_TIMECARDS",
+        "O fechamento deve abranger uma competência mensal completa.",
       );
     }
-    for (const timecard of timecards) {
-      if (!Array.isArray(timecard.rows) || !timecard.summary) {
-        throw new HttpError(422, "Cartão calculado inválido.");
-      }
-      if (
-        timecard.rows.some((row) =>
-          typeof row.dateObj !== "string" ||
-          row.dateObj < startsOn ||
-          row.dateObj > endsOn
+
+    const employees = await readAllPages((from, to) =>
+      supabase
+        .from("employees")
+        .select(
+          "id, nome, matricula, numero_folha, horario_id, empresa_id, cpf, ativo, facial_enabled, data_admissao, data_demissao, created_at, updated_at",
         )
-      ) {
-        throw new HttpError(422, "Cartão contém dias fora do período.");
-      }
+        .eq("organization_id", body.organizationId)
+        .eq("empresa_id", body.companyId)
+        .or(`data_admissao.is.null,data_admissao.lte.${endsOn}`)
+        .or(`data_demissao.is.null,data_demissao.gte.${startsOn}`)
+        .or(`ativo.eq.true,data_demissao.gte.${startsOn}`)
+        .order("id").range(from, to)
+    );
+    if (!employees?.length) {
+      throw new HttpError(422, "Empresa sem funcionários ativos.");
     }
 
-    const employeeIds = [...expectedIds];
+    const employeeIds = employees.map((employee) => employee.id);
     const scheduleIds = [
       ...new Set(employees.map((employee) => employee.horario_id)),
     ];
+    const startInclusive = new Date(`${startsOn}T00:00:00Z`);
+    startInclusive.setUTCDate(startInclusive.getUTCDate() - 2);
+    const endExclusive = new Date(`${endsOn}T00:00:00Z`);
+    endExclusive.setUTCDate(endExclusive.getUTCDate() + 2);
     const [
       { data: journeyDays, error: journeyError },
+      { data: fiscalPunches, error: fiscalPunchError },
       { data: punches, error: punchesError },
       { data: occurrences, error: occurrencesError },
       { data: schedules, error: schedulesError },
@@ -227,43 +254,68 @@ Deno.serve(async (req) => {
       { data: organization, error: organizationError },
     ] = await Promise.all([
       supabase.rpc("journey_days", scope),
-      supabase.rpc("closure_punch_evidence", {
-        p_org: body.organizationId,
-        p_company: body.companyId,
-        p_start: startsOn,
-        p_end: endsOn,
-      }),
-      supabase.from("attendance_occurrences")
-        .select(
-          "id, employee_id, occurrence_type, starts_on, ends_on, minutes_credit, reason, status, decided_at",
-        )
-        .eq("organization_id", body.organizationId)
-        .in("employee_id", employeeIds)
-        .lte("starts_on", endsOn)
-        .gte("ends_on", startsOn),
-      supabase.from("schedules")
-        .select("id, numero, descricao, tipo, config, horas_extras_config")
-        .eq("organization_id", body.organizationId)
-        .in("id", scheduleIds),
-      supabase.from("schedule_versions")
-        .select(
-          "schedule_id, valid_from, valid_to, timezone, workday_cutoff, rules",
-        )
-        .eq("organization_id", body.organizationId)
-        .in("schedule_id", scheduleIds)
-        .lte("valid_from", endsOn)
-        .or(`valid_to.is.null,valid_to.gte.${startsOn}`),
-      supabase.from("holidays")
-        .select("id, data, descricao, empresa_id")
-        .eq("organization_id", body.organizationId)
-        .gte("data", startsOn)
-        .lte("data", endsOn),
-      supabase.from("timecard_edits")
-        .select(
-          "employee_id, year, month, manual_edits, flag_overrides, justificativas, updated_at",
-        )
-        .eq("organization_id", body.organizationId)
-        .in("employee_id", employeeIds),
+      supabase.rpc("closure_punch_evidence", scope),
+      readAllPages((from, to) =>
+        supabase.from("punches")
+          .select(
+            "id, employee_id, timestamp, type, nsr, hash, hash_anterior, received_at, source, device_id, status, synced, created_at",
+          )
+          .eq("organization_id", body.organizationId)
+          .eq("empresa_id", body.companyId)
+          .eq("status", "ATIVO")
+          .gte("timestamp", startInclusive.toISOString())
+          .lt("timestamp", endExclusive.toISOString())
+          .order("timestamp").order("id").range(from, to)
+      ).then((data) => ({ data, error: null })),
+      readAllPages((from, to) =>
+        supabase.from("attendance_occurrences")
+          .select(
+            "id, employee_id, occurrence_type, starts_on, ends_on, minutes_credit, reason, status, decided_at",
+          )
+          .eq("organization_id", body.organizationId)
+          .in("employee_id", employeeIds)
+          .lte("starts_on", endsOn)
+          .gte("ends_on", startsOn).order("id").range(from, to)
+      ).then((data) => ({ data, error: null })),
+      readAllPages((from, to) =>
+        supabase.from("schedules")
+          .select(
+            "id, numero, descricao, tipo, config, horas_extras_config, empresa_id, desativado, created_at",
+          )
+          .eq("organization_id", body.organizationId).order("id").range(
+            from,
+            to,
+          )
+      ).then((data) => ({ data, error: null })),
+      readAllPages((from, to) =>
+        supabase.from("schedule_versions")
+          .select(
+            "schedule_id, valid_from, valid_to, timezone, workday_cutoff, rules",
+          )
+          .eq("organization_id", body.organizationId)
+          .in("schedule_id", scheduleIds)
+          .lte("valid_from", endsOn)
+          .or(`valid_to.is.null,valid_to.gte.${startsOn}`).order("id").range(
+            from,
+            to,
+          )
+      ).then((data) => ({ data, error: null })),
+      readAllPages((from, to) =>
+        supabase.from("holidays")
+          .select("id, data, descricao, empresa_id")
+          .eq("organization_id", body.organizationId)
+          .gte("data", startsOn)
+          .lte("data", endsOn).order("id").range(from, to)
+      ).then((data) => ({ data, error: null })),
+      readAllPages((from, to) =>
+        supabase.from("timecard_edits")
+          .select(
+            "employee_id, year, month, manual_edits, flag_overrides, justificativas, updated_at",
+          )
+          .eq("organization_id", body.organizationId)
+          .in("employee_id", employeeIds)
+          .eq("year", year).eq("month", month).order("id").range(from, to)
+      ).then((data) => ({ data, error: null })),
       supabase.from("companies")
         .select("id, nome, cnpj, rep_config")
         .eq("id", body.companyId)
@@ -274,8 +326,8 @@ Deno.serve(async (req) => {
         .eq("id", body.organizationId)
         .single(),
     ]);
-    const evidenceError = journeyError || punchesError || occurrencesError ||
-      schedulesError ||
+    const evidenceError = journeyError || fiscalPunchError || punchesError ||
+      occurrencesError || schedulesError ||
       scheduleVersionsError ||
       holidaysError || editsError || companyError || organizationError;
     if (evidenceError) throw evidenceError;
@@ -288,19 +340,93 @@ Deno.serve(async (req) => {
       );
     }
 
-    if (
-      (punches || []).some((p: { employee_id: string }) =>
-        !expectedIds.has(p.employee_id)
-      )
-    ) {
-      throw new HttpError(
-        409,
-        "Há marcações de vínculo ausente no fechamento. Confira a lotação e as datas do contrato.",
-      );
-    }
+    const [assignments, dayOverrides, monthlyScales] = await Promise.all([
+      readAllPages((from, to) =>
+        supabase.from("employee_schedule_assignments").select("*")
+          .eq("organization_id", body.organizationId).in(
+            "employee_id",
+            employeeIds,
+          ).eq("status", "active")
+          .lte("valid_from", endsOn).or(
+            `valid_to.is.null,valid_to.gte.${startsOn}`,
+          ).order("id").range(from, to)
+      ),
+      readAllPages((from, to) =>
+        supabase.from("employee_schedule_day_overrides").select("*")
+          .eq("organization_id", body.organizationId).in(
+            "employee_id",
+            employeeIds,
+          ).eq("status", "active")
+          .gte("work_date", startsOn).lte("work_date", endsOn).order("id")
+          .range(from, to)
+      ),
+      readAllPages((from, to) =>
+        supabase.from("escalas_mensais").select("*")
+          .eq("organization_id", body.organizationId).in(
+            "employee_id",
+            employeeIds,
+          )
+          .eq("ano", year).eq("mes", month).order("id").range(from, to)
+      ),
+    ]);
+    const timezone = organization.timezone || "America/Sao_Paulo";
+    const periodPunches = (punches || []).filter((punch) => {
+      const day = workdayKey(punch.timestamp, timezone);
+      return day >= startsOn && day <= endsOn;
+    });
     const cardsByEmployee = Object.fromEntries(
-      timecards.map((timecard) => [timecard.employeeId, timecard]),
+      await Promise.all(employees.map(async (employee) => {
+        const rawEdit = (edits || []).find((edit) =>
+          edit.employee_id === employee.id
+        );
+        const timecardEdits = rawEdit
+          ? {
+            employee_id: employee.id,
+            year,
+            month,
+            manualEdits: rawEdit.manual_edits || [],
+            flagOverrides: rawEdit.flag_overrides || [],
+            justificativas: rawEdit.justificativas || [],
+            updatedAt: rawEdit.updated_at,
+          } as TimecardEdits
+          : null;
+        const result = await calculateTimecard({
+          employee: employee as Employee,
+          schedule: (schedules || []).find((schedule) =>
+            schedule.id === employee.horario_id
+          ) as Schedule | undefined,
+          year,
+          month,
+          timezone,
+          punches: periodPunches.filter((punch) =>
+            punch.employee_id === employee.id
+          ) as Punch[],
+          holidays: (holidays || []).filter((holiday) =>
+            !holiday.empresa_id || holiday.empresa_id === body.companyId
+          ) as Holiday[],
+          occurrences: (occurrences || []).filter((occurrence) =>
+            occurrence.employee_id === employee.id &&
+            occurrence.status === "approved"
+          ) as AttendanceOccurrence[],
+          assignments: assignments.filter((item) =>
+            item.employee_id === employee.id
+          ) as EmployeeScheduleAssignment[],
+          dayOverrides: dayOverrides.filter((item) =>
+            item.employee_id === employee.id
+          ) as EmployeeScheduleDayOverride[],
+          schedules: schedules as Schedule[],
+          timecardEdits,
+          escalaMensal: monthlyScales.find((item) =>
+            item.employee_id === employee.id
+          ) as EscalaMensal || null,
+          allMonthlySchedules: (schedules || []).filter((schedule) =>
+            schedule.tipo === "MENSAL" && schedule.empresa_id === body.companyId
+          ) as Schedule[],
+        });
+        return [employee.id, result];
+      })),
     );
+
     const confirmed = journeyDays as JourneyDay[];
     const contracts = new Map(
       employees.map((employee) => [employee.id, employee]),
@@ -315,11 +441,21 @@ Deno.serve(async (req) => {
     ) {
       throw new HttpError(409, "Lançamento de jornada sem vínculo no período.");
     }
+    if (
+      (fiscalPunches as { employee_id: string }[]).some((punch) =>
+        !contracts.has(punch.employee_id)
+      )
+    ) {
+      throw new HttpError(
+        409,
+        "Há marcações de vínculo ausente no fechamento.",
+      );
+    }
     try {
-      for (const card of timecards) {
+      for (const employee of employees) {
         indexJourneyDays(
-          confirmed.filter((day) => day.employeeId === card.employeeId),
-          card.rows,
+          confirmed.filter((day) => day.employeeId === employee.id),
+          cardsByEmployee[employee.id].rows,
         );
       }
     } catch (cause) {
@@ -330,9 +466,11 @@ Deno.serve(async (req) => {
           : "Lançamento de jornada inválido.",
       );
     }
+
     const snapshot = {
       version: 3,
       journeyDays: confirmed,
+      calculationSource: "server-shared-engine-v1",
       organization: {
         id: organization.id,
         name: organization.nome,
@@ -350,13 +488,10 @@ Deno.serve(async (req) => {
         name: employee.nome,
         registration: employee.matricula,
         payrollCode: employee.numero_folha,
-        cpf: employee.cpf,
-        admittedOn: employee.data_admissao,
-        departedOn: employee.data_demissao,
         scheduleId: employee.horario_id,
         rows: cardsByEmployee[employee.id].rows,
         summary: cardsByEmployee[employee.id].summary,
-        punches: (punches || []).filter((punch: { employee_id: string }) =>
+        punches: (fiscalPunches as { employee_id: string }[]).filter((punch) =>
           punch.employee_id === employee.id
         ),
         occurrences: (occurrences || [])
@@ -369,6 +504,9 @@ Deno.serve(async (req) => {
       scheduleVersions: scheduleVersions || [],
       holidays: holidays || [],
       companyConfiguration: company.rep_config || {},
+      assignments,
+      dayOverrides,
+      monthlyScales,
     };
     const snapshotHash = await sha256(canonicalize({
       snapshot,

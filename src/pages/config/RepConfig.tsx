@@ -1,3 +1,4 @@
+import { loadCommercialState } from '@/services/commercialAccessService';
 import { biometricThresholds, requiresBiometrics } from "../../../supabase/functions/_shared/biometric-policy";
 import { useCallback, useEffect, useState } from 'react';
 import {

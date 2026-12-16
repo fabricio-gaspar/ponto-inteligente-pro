@@ -1,5 +1,6 @@
 import { requiresBiometrics } from "../../../supabase/functions/_shared/biometric-policy";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { loadKioskDirectory } from '@/services/kioskDirectoryService';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -292,16 +293,9 @@ export function KioskMode() {
   const employeeByRegistration = async (value: string): Promise<Employee | null> => {
     if (!activeOrganizationId) return null;
     if (!navigator.onLine) return getOfflineEmployee(value);
-    const { data, error } = await supabase
-      .from('employees')
-      .select('*')
-      .eq('organization_id', activeOrganizationId)
-      .eq('matricula', value)
-      .eq('ativo', true)
-      .maybeSingle();
-    if (error) throw error;
+    const data = (await loadKioskDirectory(value))[0];
     if (data) await cacheEmployee(data);
-    return data as Employee | null;
+    return data || null;
   };
 
   const companyConfig = async (companyId: string): Promise<CompanyPunchConfig> => {
@@ -411,7 +405,6 @@ export function KioskMode() {
       if (biometricRequired) {
         if (
           !selectedEmployee.facial_enabled
-          || !selectedEmployee.foto_base64
         ) {
           throw new Error(
             'A empresa exige biometria, mas o cadastro facial está incompleto.',

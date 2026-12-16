@@ -1,4 +1,14 @@
-import * as bcrypt from "https://deno.land/x/bcrypt@v0.4.1/mod.ts";
+import { z } from "npm:zod@4.6.6";
+import { requirePaidFeature } from "../_shared/paid-access.ts";
+import {
+  BIOMETRIC_TERM,
+  BIOMETRIC_TERM_VERSION,
+  employeeMayConfirm,
+  portalLevelAllowed,
+} from "../_shared/employee-confirmation.ts";
+import { portalPasswordFitsBcrypt } from "../_shared/portal-password.ts";
+import { corsHeaders } from "../_shared/http.ts";
+import bcrypt from "npm:bcryptjs@3.0.3";
 import { serviceClient } from "../_shared/access.ts";
 import {
   errorResponse,
@@ -9,6 +19,12 @@ import {
 } from "../_shared/http.ts";
 
 type PortalAction =
+  | "consentimento"
+  | "consentir-biometria"
+  | "revogar-biometria"
+  | "ocorrencias"
+  | "confirmar-ocorrencia"
+  | "baixar-documento"
   | "login"
   | "logout"
   | "me"
@@ -32,6 +48,8 @@ interface PortalRequest {
   doc_id?: string;
   closureId?: string;
   novaSenha?: string;
+  confirmed?: boolean;
+  occurrenceId?: string;
 }
 
 interface PortalSession {
@@ -90,12 +108,16 @@ async function authenticatePortal(req: Request): Promise<PortalSession> {
   }
   const { data: employee } = await supabase
     .from("employees")
-    .select("id, empresa_id, ativo")
+    .select("id, empresa_id, ativo, portal_nivel")
     .eq("id", session.employee_id)
     .eq("organization_id", session.organization_id)
     .maybeSingle();
-  if (!employee?.ativo) {
-    throw new HttpError(403, "Acesso do funcionário inativo.");
+  if (!employee?.ativo || !portalLevelAllowed(employee.portal_nivel)) {
+    throw new HttpError(
+      403,
+      "Acesso do funcionário inativo.",
+      "PORTAL_ACCESS_REVOKED",
+    );
   }
   await supabase.from("employee_portal_sessions")
     .update({ last_seen_at: new Date().toISOString() })
@@ -128,6 +150,7 @@ async function verifyPassword(
   employeeId: string,
   password: string,
 ): Promise<boolean> {
+  if (!portalPasswordFitsBcrypt(password)) return false;
   const supabase = serviceClient();
   const { data: credential } = await supabase
     .from("employee_portal_credentials")
@@ -148,7 +171,40 @@ Deno.serve(async (req) => {
 
   try {
     requirePost(req);
-    const body = await req.json() as PortalRequest;
+    const parsed = z.object({
+      action: z.enum([
+        "login",
+        "logout",
+        "me",
+        "dados",
+        "assinaturas",
+        "cartao-ponto",
+        "documentos",
+        "confirmar-recebimento",
+        "afastamentos",
+        "ferias",
+        "assinar",
+        "alterar-senha",
+        "consentimento",
+        "consentir-biometria",
+        "revogar-biometria",
+        "ocorrencias",
+        "confirmar-ocorrencia",
+        "baixar-documento",
+      ]),
+      organizationSlug: z.string().max(255).optional(),
+      identificador: z.string().max(255).optional(),
+      senha: z.string().max(1024).optional(),
+      ano: z.number().int().min(1900).max(2200).optional(),
+      mes: z.number().int().min(1).max(12).optional(),
+      doc_id: z.guid().optional(),
+      closureId: z.guid().optional(),
+      occurrenceId: z.guid().optional(),
+      novaSenha: z.string().max(1024).optional(),
+      confirmed: z.boolean().optional(),
+    }).safeParse(await req.json());
+    if (!parsed.success) throw new HttpError(400, "Dados inválidos.");
+    const body = parsed.data as PortalRequest;
     const supabase = serviceClient();
 
     if (body.action === "login") {
@@ -165,9 +221,10 @@ Deno.serve(async (req) => {
         .from("organizations")
         .select("id")
         .eq("slug", organizationSlug)
-        .eq("status", "active")
+        .in("status", ["active", "ATIVA", "ativa", "ACTIVE"])
         .maybeSingle();
       if (!organization) throw new HttpError(401, "Credenciais inválidas.");
+      await requirePaidFeature(organization.id, "portal");
 
       const identifierHash = await sha256(`${organization.id}|${identifier}`);
       const since = new Date(Date.now() - 15 * 60_000).toISOString();
@@ -196,7 +253,7 @@ Deno.serve(async (req) => {
         .maybeSingle();
       let authenticated = false;
       let mustChangePassword = false;
-      if (employee && employee.portal_nivel !== "nenhum") {
+      if (employee && portalLevelAllowed(employee.portal_nivel)) {
         const { data: credential } = await supabase
           .from("employee_portal_credentials")
           .select(
@@ -209,10 +266,11 @@ Deno.serve(async (req) => {
           (!credential.locked_until ||
             new Date(credential.locked_until).getTime() <= Date.now())
         ) {
-          authenticated = await bcrypt.compare(
-            password,
-            credential.password_hash,
-          );
+          authenticated = portalPasswordFitsBcrypt(password) &&
+            await bcrypt.compare(
+              password,
+              credential.password_hash,
+            );
           mustChangePassword = credential.must_change_password;
           if (!authenticated) {
             const failures = credential.failed_attempts + 1;
@@ -227,7 +285,6 @@ Deno.serve(async (req) => {
       }
 
       await supabase.from("portal_login_attempts").insert({
-        organization_id: organization.id,
         identifier_hash: identifierHash,
         source_ip: sourceIp(req),
         succeeded: authenticated,
@@ -280,11 +337,16 @@ Deno.serve(async (req) => {
       return json(req, { success: true });
     }
 
+    await requirePaidFeature(portal.organizationId, "portal");
+
     if (body.action === "alterar-senha") {
-      if (!body.senha || !body.novaSenha || body.novaSenha.length < 10) {
+      if (
+        !body.senha || !body.novaSenha || body.novaSenha.length < 10 ||
+        !portalPasswordFitsBcrypt(body.novaSenha)
+      ) {
         throw new HttpError(
           400,
-          "Informe a senha atual e uma nova senha com ao menos 10 caracteres.",
+          "Informe a senha atual e uma nova senha com ao menos 10 caracteres e no máximo 72 bytes.",
         );
       }
       if (!await verifyPassword(portal.employeeId, body.senha)) {
@@ -299,7 +361,7 @@ Deno.serve(async (req) => {
       const { error } = await supabase
         .from("employee_portal_credentials")
         .update({
-          password_hash: await bcrypt.hash(body.novaSenha),
+          password_hash: await bcrypt.hash(body.novaSenha, 10),
           must_change_password: false,
           password_updated_at: new Date().toISOString(),
           failed_attempts: 0,
@@ -449,24 +511,51 @@ Deno.serve(async (req) => {
           receipt.acknowledged_at,
         ]),
       );
-      const documents = await Promise.all((data || []).map(async (source) => {
-        const document = {
+      return json(
+        req,
+        (data || []).map((source) => ({
           ...source,
+          file_url: source.file_url ? "protected" : null,
           recebimento_confirmado: receiptMap.has(source.id),
           recebimento_data: receiptMap.get(source.id) || null,
-        };
-        if (!document.file_url || /^https?:\/\//.test(document.file_url)) {
-          return document;
-        }
-        const { data: signed, error: signError } = await supabase.storage
-          .from("employee-documents")
-          .createSignedUrl(document.file_url, 300);
-        if (signError) {
-          return { ...document, file_url: null };
-        }
-        return { ...document, file_url: signed.signedUrl };
-      }));
-      return json(req, documents);
+        })),
+      );
+    }
+
+    if (body.action === "baixar-documento") {
+      if (!body.doc_id) throw new HttpError(400, "Documento obrigatório.");
+      const { data: document } = await supabase.from("employee_documents")
+        .select("file_url,file_name")
+        .eq("id", body.doc_id).eq("employee_id", portal.employeeId).eq(
+          "organization_id",
+          portal.organizationId,
+        ).maybeSingle();
+      if (
+        !document?.file_url ||
+        !document.file_url.startsWith(
+          `${portal.organizationId}/${portal.employeeId}/`,
+        )
+      ) {
+        throw new HttpError(
+          404,
+          "Arquivo privado não disponível. Solicite novo envio à empresa.",
+        );
+      }
+      const { data: file, error } = await supabase.storage.from(
+        "employee-documents",
+      ).download(document.file_url);
+      if (error || !file) throw new HttpError(404, "Arquivo não encontrado.");
+      await authenticatePortal(req);
+      return new Response(file, {
+        headers: {
+          ...corsHeaders(req),
+          "Content-Type": file.type || "application/octet-stream",
+          "Content-Disposition": `attachment; filename*=UTF-8''${
+            encodeURIComponent(document.file_name || "documento")
+          }`,
+          "Cache-Control": "no-store",
+        },
+      });
     }
 
     if (body.action === "confirmar-recebimento") {
@@ -515,8 +604,143 @@ Deno.serve(async (req) => {
       return json(req, occurrences || []);
     }
 
+    if (body.action === "consentimento") {
+      const { data: consents, error } = await supabase.from(
+        "biometric_consents",
+      ).select("id,data_aceite,versao_termo").eq(
+        "employee_id",
+        portal.employeeId,
+      ).eq("organization_id", portal.organizationId).order("data_aceite", {
+        ascending: false,
+      }).limit(1);
+      if (error) throw error;
+      return json(req, {
+        term: BIOMETRIC_TERM,
+        version: BIOMETRIC_TERM_VERSION,
+        consent: consents?.[0] || null,
+      });
+    }
+    if (
+      body.action === "consentir-biometria" ||
+      body.action === "revogar-biometria"
+    ) {
+      if (
+        !employeeMayConfirm(
+          body.confirmed,
+          await verifyPassword(portal.employeeId, body.senha || ""),
+        )
+      ) throw new HttpError(401, "Confirme sua escolha e senha.");
+      const revoke = body.action === "revogar-biometria";
+      if (!revoke) {
+        await requirePaidFeature(portal.organizationId, "biometria");
+        const { error } = await supabase.from("biometric_consents").insert({
+          organization_id: portal.organizationId,
+          employee_id: portal.employeeId,
+          versao_termo: BIOMETRIC_TERM_VERSION,
+          hash_termo: await sha256(BIOMETRIC_TERM),
+          ip: sourceIp(req),
+          data_aceite: new Date().toISOString(),
+        });
+        if (error) throw error;
+      }
+      const { error: updateError } = await supabase.from("employees").update({
+        facial_enabled: !revoke,
+      }).eq("id", portal.employeeId).eq(
+        "organization_id",
+        portal.organizationId,
+      );
+      if (updateError) throw updateError;
+      if (revoke) {
+        const { error: sessionError } = await supabase.from(
+          "biometric_sessions",
+        ).update({ status: "failed" })
+          .eq("organization_id", portal.organizationId).eq(
+            "employee_id",
+            portal.employeeId,
+          ).in("status", ["created", "passed"]);
+        if (sessionError) throw sessionError;
+      }
+      const { error: auditError } = await supabase.from("audit_logs").insert({
+        organization_id: portal.organizationId,
+        action: revoke
+          ? "EMPLOYEE_BIOMETRIC_CONSENT_REVOKED"
+          : "EMPLOYEE_BIOMETRIC_CONSENT_SIGNED",
+        entity_type: "employee",
+        entity_id: portal.employeeId,
+        details: {
+          employeeId: portal.employeeId,
+          sessionId: portal.sessionId,
+          version: BIOMETRIC_TERM_VERSION,
+          ip: sourceIp(req),
+          termHash: await sha256(BIOMETRIC_TERM),
+        },
+      });
+      if (auditError) throw auditError;
+      return json(req, { success: true });
+    }
+    if (body.action === "ocorrencias") {
+      const { data, error } = await supabase.from("attendance_occurrences")
+        .select("id,occurrence_type,starts_on,ends_on,reason,status").eq(
+          "organization_id",
+          portal.organizationId,
+        ).eq("employee_id", portal.employeeId).order("starts_on", {
+          ascending: false,
+        });
+      if (error) throw error;
+      const { data: receipts, error: receiptError } = await supabase.from(
+        "occurrence_acknowledgments",
+      ).select("occurrence_id,acknowledged_at").eq(
+        "organization_id",
+        portal.organizationId,
+      ).eq("employee_id", portal.employeeId);
+      if (receiptError) throw receiptError;
+      return json(
+        req,
+        (data || []).map((item) => ({
+          ...item,
+          acknowledged_at: receipts?.find((r) =>
+            r.occurrence_id === item.id
+          )?.acknowledged_at || null,
+        })),
+      );
+    }
+    if (body.action === "confirmar-ocorrencia") {
+      if (
+        !body.occurrenceId ||
+        !employeeMayConfirm(
+          body.confirmed,
+          await verifyPassword(portal.employeeId, body.senha || ""),
+        )
+      ) throw new HttpError(401, "Confirme sua ciência e senha.");
+      const { data: occurrence } = await supabase.from("attendance_occurrences")
+        .select("id,occurrence_type,starts_on,ends_on,reason,status").eq(
+          "id",
+          body.occurrenceId,
+        ).eq("organization_id", portal.organizationId).eq(
+          "employee_id",
+          portal.employeeId,
+        ).maybeSingle();
+      if (!occurrence) throw new HttpError(404, "Ocorrência não encontrada.");
+      const payload = {
+        ...occurrence,
+        employeeId: portal.employeeId,
+        sessionId: portal.sessionId,
+      };
+      const { error } = await supabase.from("occurrence_acknowledgments")
+        .insert({
+          organization_id: portal.organizationId,
+          employee_id: portal.employeeId,
+          occurrence_id: occurrence.id,
+          payload,
+          payload_hash: await sha256(JSON.stringify(payload)),
+          ip: sourceIp(req),
+        });
+      if (error && error.code !== "23505") throw error;
+      return json(req, { success: true });
+    }
+
     if (body.action === "assinar") {
-      if (!body.closureId || !body.senha) {
+      if (!body.closureId || !body.senha || body.confirmed !== true) {
         throw new HttpError(400, "Fechamento e senha são obrigatórios.");
       }
       if (!await verifyPassword(portal.employeeId, body.senha)) {
@@ -574,13 +798,19 @@ Deno.serve(async (req) => {
       const month = start.getUTCMonth() + 1;
       const { data: existing } = await supabase
         .from("assinaturas")
-        .select("id, timestamp, hash")
+        .select("id, timestamp, hash, period_closure_id")
         .eq("organization_id", portal.organizationId)
         .eq("employee_id", portal.employeeId)
         .eq("ano", year)
         .eq("mes", month)
         .maybeSingle();
       if (existing) {
+        if (existing.period_closure_id !== closure.id) {
+          throw new HttpError(
+            409,
+            "Existe uma assinatura preservada de outro fechamento deste mês. Solicite revisão à gestão.",
+          );
+        }
         return json(req, { success: true, signature: existing });
       }
       const { data, error } = await supabase.from("assinaturas").insert({

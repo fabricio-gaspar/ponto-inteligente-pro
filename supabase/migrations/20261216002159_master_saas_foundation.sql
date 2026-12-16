@@ -413,7 +413,12 @@ BEGIN
     IF v_email IS NOT NULL AND (length(v_email) > 254 OR v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$') THEN
       RAISE EXCEPTION 'E-mail financeiro inválido.' USING ERRCODE = '22023';
     END IF;
-    INSERT INTO public.organizations (nome,slug,status,timezone) VALUES (v_name,v_code,'active','America/Sao_Paulo') RETURNING id INTO v_org;
+    -- Older live installations use Portuguese uppercase organization statuses.
+    INSERT INTO public.organizations (nome,slug,status,timezone)
+      VALUES (v_name,v_code,CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_constraint
+        WHERE conrelid='public.organizations'::regclass AND contype='c'
+        AND pg_catalog.pg_get_constraintdef(oid) LIKE '%''ATIVA''%') THEN 'ATIVA' ELSE 'active' END,
+        'America/Sao_Paulo') RETURNING id INTO v_org;
     INSERT INTO public.organization_subscriptions (organization_id,plan,status,employee_limit,trial_ends_at)
       VALUES (v_org,'trial','trialing',50,now()+interval '14 days') ON CONFLICT (organization_id) DO NOTHING;
     INSERT INTO master_private.customer_profiles (organization_id,billing_email) VALUES (v_org,v_email);

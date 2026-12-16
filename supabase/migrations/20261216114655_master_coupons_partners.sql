@@ -120,7 +120,7 @@ BEGIN
   IF p_action='coupons.list' THEN
     v_actor:=master_private.require_permission('plans.read');
     SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.created_at DESC),'[]'::jsonb) INTO v_result FROM (
-      SELECT id,code,name,kind,value,status,starts_on,ends_on,max_uses,max_per_organization,minimum_cents,uses,created_at FROM master_private.coupons ORDER BY created_at DESC LIMIT 100) r;
+      SELECT id,code,name,kind,value,status,starts_on,ends_on,max_uses,max_per_organization,minimum_cents,eligible_plan_id,uses,created_at FROM master_private.coupons ORDER BY created_at DESC LIMIT 100) r;
     RETURN jsonb_build_object('items',v_result);
   ELSIF p_action='coupons.applied' THEN
     v_actor:=master_private.require_permission('billing.read');

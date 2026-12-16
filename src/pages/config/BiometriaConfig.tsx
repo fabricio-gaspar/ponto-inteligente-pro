@@ -1,3 +1,4 @@
+import { loadCommercialState } from '@/services/commercialAccessService';
 import { biometricThresholds, requiresBiometrics } from "../../../supabase/functions/_shared/biometric-policy";
 import React, { useState, useEffect } from 'react';
 import { AppLayout } from '@/components/layout';
@@ -131,8 +132,8 @@ export default function BiometriaConfig() {
 
   useEffect(() => {
     const load = async () => {
+      setCommercialState(await loadCommercialState().catch(() => getCommercialPlanState()));
       const rc = activeCompany?.rep_config || {};
-      setCommercialState(getCommercialPlanState({ repConfig: rc }));
       setBiometriaAtiva(requiresBiometrics(rc));
       setState({ ...defaultState, ...parseBiometricConfig(rc), ...biometricThresholds(rc) });
       setLoading(false);

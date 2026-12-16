@@ -192,6 +192,27 @@ export async function markPunchesSynced(ids: string[]): Promise<void> {
   await transactionComplete(transaction);
 }
 
+/** Replace pending local identity with the server's NSR/hash in one transaction. */
+export async function reconcileSyncedPunch(localId: string, serverPunch: Punch): Promise<void> {
+  const organizationId = requireActiveOrganizationId();
+  if (serverPunch.organization_id !== organizationId || !serverPunch.synced) {
+    throw new Error('Confirmação de outra organização ou sem sincronização.');
+  }
+  const database = await initDB();
+  const transaction = database.transaction('punches', 'readwrite');
+  const store = transaction.objectStore('punches');
+  const local = await requestResult<Punch | undefined>(store.get(localId));
+  if (!local || local.organization_id !== organizationId ||
+      local.employee_id !== serverPunch.employee_id ||
+      (local.idempotency_key || local.id) !== serverPunch.idempotency_key) {
+    transaction.abort();
+    throw new Error('A confirmação não corresponde à marcação pendente.');
+  }
+  if (localId !== serverPunch.id) store.delete(localId);
+  store.put(serverPunch);
+  await transactionComplete(transaction);
+}
+
 export async function cacheEmployee(employee: Employee): Promise<void> {
   const organizationId = requireActiveOrganizationId();
   if (employee.organization_id && employee.organization_id !== organizationId) {

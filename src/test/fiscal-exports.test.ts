@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
-import {aej,afd,afdFilename,crc16,fiscalTime,latin1,reconcilePunchCounts,type ClosedEmployee,type FiscalHeader} from '../../supabase/functions/export-period/formats';
-import {payrollBatch} from '../../supabase/functions/export-period/payroll';
+import {aej,afd,afdFilename,crc16,fiscalTime,latin1,reconcilePunchCounts,type ClosedEmployee,type FiscalHeader} from '../../supabase/functions/_shared/fiscal-preview/formats';
+import {payrollBatch} from '../../supabase/functions/_shared/fiscal-preview/payroll';
 
 const h:FiscalHeader={company:{name:'Fábrica de Teste',document:'12.ABC.345/0001-98'},developer:{name:'Emissor',document:'12345678901'},
   start:'2026-11-01',end:'2026-11-30',generated:'2026-12-01T08:00:00-0300',inpi:'BR 51 2026 123456-7',email:'qa@example.test',version:'1.0'};

@@ -1,3 +1,4 @@
+import { paidFeatureAllowed } from "../_shared/commercial-policy.ts";
 import { authorizeUser, serviceClient } from "../_shared/access.ts";
 import {
   errorResponse,
@@ -38,13 +39,10 @@ Deno.serve(async (req) => {
       employeesCount: count || 0,
       limitReached: (count || 0) >= subscription.employee_limit,
       features: {
-        biometria: subscription.plan === "enterprise",
-        kiosk: subscription.plan === "enterprise",
-        portal: subscription.plan === "pro" ||
-          subscription.plan === "enterprise",
-        exportacao: subscription.plan === "pro" ||
-          subscription.plan === "enterprise",
-        ...(subscription.features || {}),
+        biometria: paidFeatureAllowed(subscription, "biometria"),
+        kiosk: paidFeatureAllowed(subscription, "kiosk"),
+        portal: paidFeatureAllowed(subscription, "portal"),
+        exportacao: paidFeatureAllowed(subscription, "exportacao"),
       },
     });
   } catch (cause) {

@@ -28,9 +28,9 @@ A configuração e os critérios de aceite dos arquivos estão no [guia de expor
 - Marcação online, repetida e offline com idempotência.
 - Jornada noturna, múltiplos intervalos, feriado, férias, afastamento e abono.
 - Em um terminal de homologação, testar o rosto cadastrado, uma tentativa com outra pessoa autorizada a participar e uma sessão expirada. Confirmar os limites de vivacidade e comparação do estabelecimento.
-- Quando houver saída de referência no S3, validar também a leitura do objeto privado pelo papel usado na comparação, com acesso limitado ao prefixo configurado.
 - Rejeição por biometria, falta de localização e perímetro quando exigidos.
 - Marcação antes e depois da janela diurna e noturna. Conferir o horário original no comprovante e o aviso na tela de batidas do RH.
+- Rejeição por biometria, falta de localização e perímetro quando exigidos; marcações fora da janela operacional são preservadas e sinalizadas, sem autorizar horas extras.
 - Fechamento, bloqueio de alterações, reabertura justificada e novo fechamento.
 - Espelho idêntico no RH e no portal; assinatura vinculada ao snapshot fechado.
 - Restauração de backup gerenciado em um projeto descartável.
@@ -48,3 +48,14 @@ A configuração e os critérios de aceite dos arquivos estão no [guia de expor
 O sistema não deve ser comercializado como REP-P certificado apenas porque o
 build foi aprovado. A certificação depende do produto implantado, de processos,
 documentação e validação externa.
+
+## Evidência desta execução (11/12/2026)
+
+- PR #3: trechos compatíveis reaproveitados; consumo atômico da prova e anotação de janela testados em PostgreSQL descartável.
+- PR #4: formatadores puros de prévia reaproveitados e testados; endpoint fiscal, certificado, migrações fiscais e conector Java não habilitados.
+- O fechamento recalcula os cartões usando o mesmo motor puro do painel, com evidência consultada pelo servidor. Totais enviados pelo navegador são ignorados.
+- Limites de funcionários e revisão independente do próprio ponto/afastamento são protegidos por gatilhos testados.
+- A exportação JSON administrativa é parcial e não constitui backup restaurável.
+- Login e 28 páginas autenticadas abertos em navegação de leitura; isso não é validação de criação/edição/fechamento em cliente real.
+- Testes reais de AWS, assinatura paga e restauração gerenciada ainda dependem de ambiente/dados autorizados.
+- Convenções coletivas, DSR parcial, tolerâncias e faixas complexas de extras precisam de homologação independente.
