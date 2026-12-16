@@ -110,6 +110,13 @@ Deno.serve(async (req) => {
         biometricsRequired,
         locationRequired: config.exigirLocalizacao === true ||
           config.validarPerimetro === true,
+        fullscreenAuto: config.fullscreenAuto !== false,
+        soundEnabled: config.somConfirmacao !== false,
+        autoReturn: config.retornoAutomatico !== false,
+        returnSeconds: typeof config.tempoRetorno === "number" &&
+            Number.isFinite(config.tempoRetorno)
+          ? Math.min(30, Math.max(1, config.tempoRetorno))
+          : 5,
       });
     }
     const { data: employee, error: employeeError } = await client.from(
