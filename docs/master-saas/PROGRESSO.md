@@ -34,7 +34,7 @@ A listagem do painel também deve mostrar o plano comercial em vez do código da
 
 O frontend `9d42402` foi publicado e o navegador autenticado exibiu os três planos, a organização solicitada no Profissional e o quiosque existente, sem marcação real. As funções Master de integração, gateway, tarefas e webhook foram instaladas sem credenciais, agendamento ou cobrança externa; o painel informa que o Asaas não está configurado. O teste facial completo ainda depende de uma pessoa diante da câmera. A política comercial vigente libera os recursos nos planos, inclusive em avaliação; os preços e limites dos planos permanecem pendentes.
 
-A edição de oportunidades preserva a etapa e registra auditoria; a duplicação cria um novo registro independente. A migration `20261217130000_master_lead_edit.sql` foi aplicada após testes no banco e no navegador com dados fictícios. Publicar o frontend correspondente após o build e verificar o resultado. Custos, chamados, contratos, dispositivos e outras áreas ainda exigem revisão das ações cabíveis e testes completos; não afirmar que todos os CRUDs ou a integração externa estão homologados.
+A edição de oportunidades preserva a etapa e registra auditoria; a duplicação cria um novo registro independente. A migration `20261217130000_master_lead_edit.sql` e o frontend `565a093` foram publicados após testes no banco e no navegador com dados fictícios. A área comercial e a listagem real da organização foram verificadas no navegador. Custos, chamados, contratos, dispositivos e outras áreas ainda exigem revisão das ações cabíveis e testes completos; não afirmar que todos os CRUDs ou a integração externa estão homologados.
 
 ## Entregas e pendências
 
