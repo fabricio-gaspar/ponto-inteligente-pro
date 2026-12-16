@@ -1,0 +1,105 @@
+.employee-clock-card {
+  --employee-clock-orange: #ff6200;
+  --employee-clock-ink: #101010;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  border: 1px solid var(--employee-clock-orange);
+  border-radius: 26px;
+  background: linear-gradient(145deg, #fff7ef, #fff0e1);
+  color: var(--employee-clock-ink);
+}
+
+.employee-clock-card__content {
+  position: relative;
+  z-index: 1;
+  padding: 20px 18px 19px;
+  text-align: center;
+}
+
+.employee-clock-card__lines {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  stroke: #ff8b43;
+  stroke-width: .8;
+  opacity: .65;
+  pointer-events: none;
+}
+
+.employee-clock-card__lines--top { inset: -1px auto auto -1px; }
+.employee-clock-card__lines--bottom { inset: auto -1px -1px auto; transform: rotate(180deg); }
+
+.employee-clock-card__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.employee-clock-card__status > span {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  border-radius: 50%;
+  background: var(--employee-clock-orange);
+}
+
+.employee-clock-card__time {
+  margin: 12px 0 14px;
+  font-size: clamp(64px, 19vw, 80px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.065em;
+  line-height: 1;
+}
+
+.employee-clock-card__timeline {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 15px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.employee-clock-card__timeline::before {
+  position: absolute;
+  top: 10px;
+  right: 12.5%;
+  left: 12.5%;
+  height: 1px;
+  background: #ffae79;
+  content: '';
+}
+
+.employee-clock-card__step {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+}
+
+.employee-clock-card__marker {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--employee-clock-orange);
+  border-radius: 50%;
+  background: #fff4ea;
+  color: #fff;
+}
+
+.employee-clock-card__marker.is-complete { background: var(--employee-clock-orange); }
+.employee-clock-card__label { margin-top: 8px; font-size: 14px; font-weight: 600; line-height: 1.15; }
+.employee-clock-card__step-time { margin-top: 3px; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.employee-clock-card__hint { margin: 0 0 20px; color: #595959; font-size: 14px; line-height: 1.4; }
+.employee-clock-card__action { position: relative; z-index: 1; }

@@ -9,6 +9,7 @@ import { recordSecurePunch } from './securePunchService';
 
 let syncInterval: ReturnType<typeof setInterval> | null = null;
 let isSyncing = false;
+let refreshEmployeesOnReconnect = true;
 
 /**
  * Attempts to sync all unsynced punches from IndexedDB to the server.
@@ -62,7 +63,11 @@ export const syncPendingPunches = async (): Promise<number> => {
 /**
  * Starts the background sync loop (runs every 30 seconds).
  */
-export const startSyncLoop = (onSyncComplete?: (count: number) => void): void => {
+export const startSyncLoop = (
+  onSyncComplete?: (count: number) => void,
+  options?: { refreshEmployees?: boolean },
+): void => {
+  refreshEmployeesOnReconnect = options?.refreshEmployees ?? true;
   if (syncInterval) return; // Already running
 
   const runSync = async () => {
@@ -98,9 +103,11 @@ const handleOnlineEvent = () => {
   syncPendingPunches().then((count) => {
     if (count > 0) console.log(`[Sync] Synced ${count} punches on reconnect`);
   });
-  cacheAllEmployees().then((count) => {
-    if (count > 0) console.log(`[Sync] Refreshed ${count} employees on reconnect`);
-  });
+  if (refreshEmployeesOnReconnect) {
+    cacheAllEmployees().then((count) => {
+      if (count > 0) console.log(`[Sync] Refreshed ${count} employees on reconnect`);
+    });
+  }
 };
 
 /**

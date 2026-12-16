@@ -22,6 +22,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
 import {
   getCommercialPlanState, getFeatureAccessMessage, isFeatureEnabled,
+  type CommercialPlan,
 } from '@/lib/commercial';
 import {
   activateKioskDevice,
@@ -44,6 +45,7 @@ interface JourneyConfig {
   somConfirmacao: boolean;
   retornoAutomatico: boolean;
   tempoRetorno: number;
+  exigirMatriculaQuiosque: boolean;
   biometriaObrigatoria: boolean;
   livenessMinConfidence: number;
   faceMatchThreshold: number;
@@ -62,6 +64,7 @@ const defaultConfig: JourneyConfig = {
   somConfirmacao: true,
   retornoAutomatico: true,
   tempoRetorno: 5,
+  exigirMatriculaQuiosque: true,
   biometriaObrigatoria: false,
   livenessMinConfidence: 90,
   faceMatchThreshold: 90,
@@ -79,6 +82,7 @@ function normalizedConfig(raw: Record<string, unknown>): JourneyConfig {
   return {
     ...defaultConfig,
     ...raw,
+    exigirMatriculaQuiosque: raw.exigirMatriculaQuiosque !== false,
     biometriaObrigatoria: requiresBiometrics(raw),
     ...biometricThresholds(raw),
     geofenceLatitude: raw.geofenceLatitude == null
@@ -108,9 +112,22 @@ export default function RepConfig() {
 
   useEffect(() => {
     const raw = (activeCompany?.rep_config || {}) as Record<string, unknown>;
-    setCommercialState(getCommercialPlanState({ repConfig: raw }));
     setConfig(normalizedConfig(raw));
-  }, [activeCompany]);
+    if (!activeOrganizationId) return;
+    let active = true;
+    void supabase.from('organization_subscriptions')
+      .select('plan')
+      .eq('organization_id', activeOrganizationId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active) return;
+        const plan: CommercialPlan = data?.plan === 'enterprise' || data?.plan === 'pro'
+          ? data.plan
+          : 'trial';
+        setCommercialState(getCommercialPlanState({ plan, repConfig: raw }));
+      });
+    return () => { active = false; };
+  }, [activeCompany, activeOrganizationId]);
 
   const loadDevices = useCallback(async () => {
     if (!activeOrganizationId) return;
@@ -198,6 +215,17 @@ export default function RepConfig() {
       return;
     }
     if (
+      !config.exigirMatriculaQuiosque
+      && !config.biometriaObrigatoria
+    ) {
+      toast({
+        title: 'Ative a biometria facial',
+        description: 'A identificação sem matrícula precisa de biometria obrigatória.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (
       config.biometriaObrigatoria
       && !isFeatureEnabled(commercialState, 'biometria')
     ) {
@@ -222,7 +250,7 @@ export default function RepConfig() {
     }
     const { error } = await supabase
       .from('companies')
-      .update({ rep_config: { ...config, biometriaAtiva: config.biometriaObrigatoria, validacaoBiometrica: config.biometriaObrigatoria } as unknown as Json })
+      .update({ rep_config: { ...activeCompany?.rep_config, ...config, biometriaAtiva: config.biometriaObrigatoria, validacaoBiometrica: config.biometriaObrigatoria } as unknown as Json })
       .eq('organization_id', activeOrganizationId)
       .eq('id', activeCompanyId);
     if (error) {
@@ -345,6 +373,12 @@ export default function RepConfig() {
           </CardHeader>
           <CardContent className="space-y-5">
             <ToggleRow
+              label="Solicitar matrícula no quiosque"
+              description="Ativado: solicita matrícula. Desativado: inicia o reconhecimento facial com um toque."
+              checked={config.exigirMatriculaQuiosque}
+              onChange={(value) => update('exigirMatriculaQuiosque', value)}
+            />
+            <ToggleRow
               label="Tela cheia automática"
               description="Solicitar modo de tela cheia ao abrir o quiosque"
               checked={config.fullscreenAuto}
@@ -385,7 +419,7 @@ export default function RepConfig() {
               <Camera className="h-5 w-5" /> Validação facial
             </CardTitle>
             <CardDescription>
-              Prova de vida e comparação facial 1:1 processadas no servidor
+              Identificação, prova de vida e comparação facial processadas no servidor
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -517,7 +551,7 @@ function ToggleRow({
         <Label>{label}</Label>
         <p className="text-sm text-muted-foreground">{description}</p>
       </div>
-      <Switch checked={checked} onCheckedChange={onChange} />
+      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }

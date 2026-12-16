@@ -1,0 +1,54 @@
+# Experimental overlay. Do not apply to production until the session, camera,
+# model licence and calibration checks described in README.md are complete.
+services:
+  functions:
+    networks:
+      - default
+      - biometric_internal
+    environment:
+      UNIFACE_INTERNAL_URL: http://uniface:8080
+      UNIFACE_INTERNAL_TOKEN: ${UNIFACE_INTERNAL_TOKEN:?required}
+      UNIFACE_CALIBRATION_REFERENCE: ${UNIFACE_CALIBRATION_REFERENCE:?required}
+
+  uniface:
+    image: ${UNIFACE_IMAGE:?set a verified image reference}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: "2.0"
+    mem_limit: 2300m
+    pids_limit: 128
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    networks:
+      - biometric_internal
+    environment:
+      UNIFACE_BIND: 0.0.0.0
+      UNIFACE_PORT: "8080"
+      UNIFACE_INTERNAL_TOKEN: ${UNIFACE_INTERNAL_TOKEN:?required}
+      UNIFACE_CALIBRATION_REFERENCE: ${UNIFACE_CALIBRATION_REFERENCE:?required}
+      UNIFACE_MIN_REAL_CONFIDENCE: ${UNIFACE_MIN_REAL_CONFIDENCE:?required}
+      UNIFACE_MIN_COSINE_SIMILARITY: ${UNIFACE_MIN_COSINE_SIMILARITY:?required}
+      UNIFACE_MAX_NEUTRAL_YAW: ${UNIFACE_MAX_NEUTRAL_YAW:?required}
+      UNIFACE_MIN_TURN_DELTA: ${UNIFACE_MIN_TURN_DELTA:?required}
+      UNIFACE_MAX_RETURN_DELTA: ${UNIFACE_MAX_RETURN_DELTA:?required}
+      UNIFACE_MIN_DETECTION_CONFIDENCE: ${UNIFACE_MIN_DETECTION_CONFIDENCE:?required}
+      UNIFACE_MIN_FACE_PIXELS: ${UNIFACE_MIN_FACE_PIXELS:?required}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:8080/health',headers={'Authorization':'Bearer '+os.environ['UNIFACE_INTERNAL_TOKEN']}); urllib.request.urlopen(r,timeout=3).read()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+networks:
+  biometric_internal:
+    internal: true

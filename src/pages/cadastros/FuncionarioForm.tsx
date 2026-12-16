@@ -28,6 +28,7 @@ import { TabCentral } from '@/components/funcionario/TabCentral';
 import { TabAfastamentos } from '@/components/funcionario/TabAfastamentos';
 import { TabArquivos } from '@/components/funcionario/TabArquivos';
 import { TabEquipamentos } from '@/components/funcionario/TabEquipamentos';
+import { BiometricReferenceCapture } from '@/components/funcionario/BiometricReferenceCapture';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganization } from '@/contexts/OrganizationContext';
@@ -148,6 +149,16 @@ export default function FuncionarioForm() {
       .maybeSingle();
 
     if (error || !employee) return;
+
+    const { data: biometricConsent } = await supabase
+      .from('biometric_consents')
+      .select('id')
+      .eq('organization_id', activeOrganizationId)
+      .eq('employee_id', employeeId)
+      .order('data_aceite', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    setLgpdConsentRegistered(Boolean(biometricConsent));
 
     setFormData({
       nome: employee.nome,
@@ -929,6 +940,9 @@ export default function FuncionarioForm() {
                       </p>
                     </div>
                   )}
+                  {id && activeOrganizationId && lgpdConsentRegistered && formData.facial_enabled && formData.foto_base64 && (
+                    <BiometricReferenceCapture organizationId={activeOrganizationId} employeeId={id} employeeName={formData.nome} />
+                  )}
                   {!formData.foto_base64 && (
                     <p className="text-center text-sm text-muted-foreground">
                       Para ativar a biometria facial, adicione uma foto do funcionário na seção "Dados de Identificação".
@@ -1039,7 +1053,7 @@ export default function FuncionarioForm() {
                   Nos termos da <strong>Lei Geral de Proteção de Dados (Lei 13.709/2018 — LGPD)</strong>, especificamente do <strong>Art. 11</strong>, que classifica dados biométricos como dados pessoais sensíveis, confirmo que:
                 </p>
                 <ul className="list-disc list-inside space-y-1">
-                  <li>O funcionário <strong>{/* nome inserido abaixo */}</strong> foi informado sobre o tratamento de sua imagem biométrica;</li>
+                  <li>O funcionário <strong>{formData.nome}</strong> foi informado sobre o tratamento de sua imagem biométrica;</li>
                   <li>O funcionário <strong>consentiu expressamente</strong> com o uso de reconhecimento facial para registro de ponto;</li>
                   <li>Os dados serão usados <strong>exclusivamente</strong> para controle de jornada (base legal: execução de contrato de trabalho);</li>
                   <li>O armazenamento é seguro, criptografado e com acesso restrito;</li>
@@ -1063,6 +1077,10 @@ export default function FuncionarioForm() {
               </Button>
               <Button
               onClick={async () => {
+                try {
+                  if (!id || !activeOrganizationId) {
+                    throw new Error('Funcionário ou organização ativa não identificado.');
+                  }
                   const agora = new Date().toISOString();
 
                   // Hash do texto do termo (SHA-256 via Web Crypto)
@@ -1072,8 +1090,10 @@ export default function FuncionarioForm() {
                   const hashTermo = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
 
                   // 1. Registrar na tabela biometric_consents (LGPD Art. 11)
-                  if (id) {
-                    await supabase.from('biometric_consents').insert({
+                  const { error: consentError } = await supabase
+                    .from('biometric_consents')
+                    .insert({
+                      organization_id: activeOrganizationId,
                       employee_id: id,
                       versao_termo: '1.0',
                       data_aceite: agora,
@@ -1082,24 +1102,28 @@ export default function FuncionarioForm() {
                       admin_id: user?.id ?? null,
                       admin_email: user?.email ?? null,
                     } as any);
-                  }
+                  if (consentError) throw consentError;
 
                   // 2. Registrar no audit_log para rastreabilidade completa
-                  await supabase.from('audit_logs').insert({
-                    action: 'LGPD_CONSENT_FACIAL',
-                    entity_type: 'employee',
-                    entity_id: id || 'novo_cadastro',
-                    user_id: user?.id ?? null,
-                    details: {
-                      funcionario_nome: formData.nome,
-                      consentido_em: agora,
-                      admin_email: user?.email ?? 'desconhecido',
-                      base_legal: 'Art. 11 LGPD — Lei 13.709/2018',
-                      finalidade: 'Controle de jornada via reconhecimento facial',
-                      versao_termo: '1.0',
-                      hash_termo: hashTermo,
-                    },
-                  } as any);
+                  const { error: auditError } = await supabase
+                    .from('audit_logs')
+                    .insert({
+                      organization_id: activeOrganizationId,
+                      action: 'LGPD_CONSENT_FACIAL',
+                      entity_type: 'employee',
+                      entity_id: id,
+                      user_id: user?.id ?? null,
+                      details: {
+                        funcionario_nome: formData.nome,
+                        consentido_em: agora,
+                        admin_email: user?.email ?? 'desconhecido',
+                        base_legal: 'Art. 11 LGPD — Lei 13.709/2018',
+                        finalidade: 'Controle de jornada via reconhecimento facial',
+                        versao_termo: '1.0',
+                        hash_termo: hashTermo,
+                      },
+                    } as any);
+                  if (auditError) throw auditError;
 
                   setLgpdConsentRegistered(true);
                   setFormData(prev => ({ ...prev, facial_enabled: true }));
@@ -1108,7 +1132,14 @@ export default function FuncionarioForm() {
                     title: 'Consentimento LGPD registrado',
                     description: 'Termo gravado na tabela de consentimentos biométricos e no log de auditoria.',
                   });
-                }}
+                } catch (error: any) {
+                  console.error('Erro ao registrar consentimento LGPD:', error);
+                  toast({
+                    title: 'Consentimento não registrado',
+                    description: error?.message || 'Não foi possível gravar o termo.',
+                    variant: 'destructive',
+                  });
+                }}}
               >
                 Confirmar Consentimento
               </Button>

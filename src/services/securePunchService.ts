@@ -63,7 +63,15 @@ export async function recordSecurePunch(
     },
   );
   if (error || !data?.punch) {
-    throw new Error(error?.message || 'O servidor não confirmou a batida.');
+    let message = error?.message || 'O servidor não confirmou a batida.';
+    try {
+      const response = (error as { context?: Response } | null)?.context;
+      const details = await response?.clone().json() as { error?: unknown } | undefined;
+      if (typeof details?.error === 'string' && details.error.trim()) message = details.error;
+    } catch {
+      // Keep the generic error when the server response is unavailable.
+    }
+    throw new Error(message);
   }
 
   return {
