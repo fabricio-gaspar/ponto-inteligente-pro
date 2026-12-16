@@ -464,6 +464,12 @@ assert.equal((await catalog('link_trial',{organization_id:trial.id})).replayed,t
 const trialDetail=await call('customers.get',{organization_id:trial.id});
 assert.equal(trialDetail.commercial_plan,'Profissional');assert.equal(trialDetail.monthly_cents,null);
 assert.equal(trialDetail.subscription_status,'trialing');assert.equal(trialDetail.employee_limit,50);
+const names=(await db.query('SELECT public.master_customer_plan_names($1::uuid[]) AS result',[[trial.id,created.id]])).rows[0].result;
+assert.equal(names[trial.id],'Profissional');
+assert.equal(Object.keys((await db.query('SELECT public.master_customer_plan_names($1::uuid[]) AS result',[[]])).rows[0].result).length,0);
+await setUser(ordinary);await assert.rejects(db.query('SELECT public.master_customer_plan_names($1::uuid[])',[[trial.id]]),/não autorizado/);
+await setUser(owner);
+
 await assert.rejects(catalog('link_trial',{organization_id:created.id}),/exclusiva para uma avaliação/);
 const manageCommercial=async(action,payload={})=>(await db.query('SELECT public.master_commercial_manage($1,$2::jsonb) AS result',[action,JSON.stringify(payload)])).rows[0].result;
 await setUser(ordinary);await assert.rejects(manageCommercial('coupon.edit',{id:coupon.id,name:'Negado'}),/não autorizado/);

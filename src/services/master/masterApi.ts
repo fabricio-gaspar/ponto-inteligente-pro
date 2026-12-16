@@ -82,6 +82,12 @@ export async function capacityApi<T>(action: string, payload: Record<string, Jso
   return data as T;
 }
 
+export async function customerPlanNames(ids: string[]): Promise<Record<string, string>> {
+  const { data, error } = await supabase.rpc('master_customer_plan_names', { p_organization_ids: ids });
+  if (error) throw new Error(error.message || 'Não foi possível consultar os planos.');
+  return data as Record<string, string>;
+}
+
 export async function planCatalogApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
   const { data, error } = await supabase.rpc('master_plan_catalog', { p_action: action, p_payload: payload });
   if (error) throw new Error(error.message || 'Não foi possível atualizar os planos.');

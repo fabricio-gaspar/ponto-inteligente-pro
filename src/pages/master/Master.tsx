@@ -10,7 +10,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  alertsApi, automationApi, canMaster, capacityApi, commercialApi, commercialManageApi, displayDate, gatewayApi, masterApi, money, parseMoneyToCents, resourcesApi, planCatalogApi,
+  alertsApi, automationApi, canMaster, capacityApi, commercialApi, commercialManageApi, customerPlanNames, displayDate, gatewayApi, masterApi, money, parseMoneyToCents, resourcesApi, planCatalogApi,
   type MasterAudit, type MasterCustomer, type MasterDashboard, type MasterInvoice,
   type MasterKiosk, type MasterPage, type MasterPlan, type MasterRole, type MasterSession, type MasterStaff,
   type MasterCustomerDetail, type MasterCost, type MasterLead, type MasterTicket, type MasterTicketThread, type MasterProfitability, type MasterGatewayEvent, type MasterInvoiceDetail, type MasterPayment, type MasterClientRequest, type MasterContract, type MasterContractDetail, type MasterCapacity, type MasterGatewayCustomer, type MasterGatewayCharge, type MasterCoupon, type MasterPartner, type MasterPartnerContract, type MasterCommission, type MasterBillingSchedule, type MasterAutomationRun, type MasterOperationalAlert, type MasterAlertSettings, type MasterResource, type MasterPlanResource, type MasterCustomerResources,
@@ -80,10 +80,21 @@ function formatTaxId(value: string, kind: string) {
   return digits.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1/$2').replace(/(\d{4})(\d{1,2})$/,'$1-$2');
 }
 
+function useCustomerPlanNames(items: MasterCustomer[] | undefined, enabled: boolean) {
+  const ids=items?.map(item=>item.id) || [];
+  return useQuery({queryKey:['master','customer-plan-names',ids],queryFn:()=>customerPlanNames(ids),enabled:enabled && ids.length>0});
+}
+function customerPlanLabel(customer: MasterCustomer, plans: {isLoading:boolean;isError:boolean;data?:Record<string,string>}) {
+  if(plans.isLoading)return 'Carregando...';
+  if(plans.isError)return 'Não disponível';
+  return plans.data?.[customer.id] || customer.plan || 'Não informado';
+}
+
 function Overview({ session }: { session: MasterSession }) {
   const navigate = useNavigate();
   const metrics = useQuery({ queryKey: ['master','dashboard'], queryFn: () => masterApi<MasterDashboard>('dashboard') });
   const customers = useQuery({ queryKey: ['master','customers','overview'], queryFn: () => masterApi<MasterPage<MasterCustomer>>('customers.list',{ limit: 5 }), enabled: canMaster(session,'customers.read') });
+  const customerPlans=useCustomerPlanNames(customers.data?.items,canMaster(session,'customers.read'));
   if (metrics.isLoading) return <Loading />;
   if (metrics.error || !metrics.data) return <ErrorState error={metrics.error} onRetry={() => void metrics.refetch()} />;
   const d = metrics.data;
@@ -118,7 +129,7 @@ function Overview({ session }: { session: MasterSession }) {
     </div>
     {canMaster(session,'customers.read') && <section className="master-panel master-customer-preview"><div className="master-panel__heading"><div><p>CARTEIRA</p><h2>Organizações cadastradas</h2><span>Um resumo dos seus clientes na plataforma.</span></div><button className="master-button master-button--secondary master-button--small" onClick={() => navigate('/master/clientes')}>Ver todos <ArrowRight size={15} /></button></div>
       {customers.isLoading ? <Loading /> : customers.error ? <ErrorState error={customers.error} onRetry={() => void customers.refetch()} /> : !customers.data?.items.length ? <Empty title="Nenhum cliente cadastrado" detail="As organizações aparecerão aqui quando forem cadastradas." /> :
-      <div className="master-table-wrap"><table className="master-table"><thead><tr><th>ORGANIZAÇÃO</th><th>ASSINATURA</th><th>FUNCIONÁRIOS</th><th>SITUAÇÃO</th></tr></thead><tbody>{customers.data.items.map((c) => <tr key={c.id}><td><div className="master-client-cell"><span>{c.nome.slice(0,1).toUpperCase()}</span><div><strong>{c.nome}</strong><small>{c.slug}</small></div></div></td><td>{c.plan || 'Não informada'}</td><td>{c.employees}</td><td><Status value={c.subscription_status} /></td></tr>)}</tbody></table></div>}
+      <div className="master-table-wrap"><table className="master-table"><thead><tr><th>ORGANIZAÇÃO</th><th>ASSINATURA</th><th>FUNCIONÁRIOS</th><th>SITUAÇÃO</th></tr></thead><tbody>{customers.data.items.map((c) => <tr key={c.id}><td><div className="master-client-cell"><span>{c.nome.slice(0,1).toUpperCase()}</span><div><strong>{c.nome}</strong><small>{c.slug}</small></div></div></td><td>{customerPlanLabel(c,customerPlans)}</td><td>{c.employees}</td><td><Status value={c.subscription_status} /></td></tr>)}</tbody></table></div>}
     </section>}
   </>;
 }
@@ -129,10 +140,11 @@ function Customers({ session }: { session: MasterSession }) {
   const [search,setSearch] = useState(''); const [page,setPage] = useState(0); const [open,setOpen] = useState(false);
   const [name,setName] = useState(''); const [slug,setSlug] = useState(''); const [slugEdited,setSlugEdited] = useState(false); const [email,setEmail] = useState('');
   const customers=useQuery({queryKey:['master','customers',search,page],queryFn:()=>masterApi<MasterPage<MasterCustomer>>('customers.list',{search,limit:25,offset:page*25})});
+  const customerPlans=useCustomerPlanNames(customers.data?.items,canMaster(session,'customers.read'));
   const create=useMutation({mutationFn:()=>masterApi('customers.create',{name,slug,billing_email:email || null}),onSuccess:()=>{toast.success('Cliente criado. Complete o cadastro antes de ativar o acesso.');setOpen(false);setName('');setSlug('');setEmail('');setSlugEdited(false);void client.invalidateQueries({queryKey:['master']});}});
   return <><Heading eyebrow="CARTEIRA" title="Clientes" description="Acompanhe as organizações que utilizam sua plataforma." action={canMaster(session,'customers.write') && <button className="master-button master-button--primary" onClick={()=>setOpen(true)}><Plus size={17} /> Novo cliente</button>} />
     <section className="master-panel"><div className="master-list-top"><div><h2>Organizações</h2><p>{customers.data?.total ?? '—'} cliente(s) encontrado(s)</p></div><div className="master-search"><Search size={17}/><input aria-label="Buscar clientes" placeholder="Buscar por nome" value={search} onChange={(e)=>{setSearch(e.target.value);setPage(0);}} /></div></div>
-      {customers.isLoading ? <Loading/> : customers.error ? <ErrorState error={customers.error} onRetry={()=>void customers.refetch()}/> : !customers.data?.items.length ? <Empty title="Nenhum cliente encontrado" detail="Tente outra busca ou cadastre uma organização."/> : <div className="master-table-wrap"><table className="master-table"><thead><tr><th>ORGANIZAÇÃO</th><th>PLANO ATUAL</th><th>FUNCIONÁRIOS</th><th>EMPRESAS</th><th>SITUAÇÃO</th><th>CADASTRO</th><th><span className="sr-only">Ações</span></th></tr></thead><tbody>{customers.data.items.map((c)=><tr key={c.id}><td><div className="master-client-cell"><span>{c.nome.slice(0,1).toUpperCase()}</span><div><strong>{c.nome}</strong><small>{c.slug}</small></div></div></td><td>{c.plan || 'Não informado'}</td><td>{c.employees}</td><td>{c.companies}</td><td><Status value={c.subscription_status}/></td><td><Status value={c.onboarding_status}/></td><td><button className="master-inline-action" onClick={()=>navigate(`/master/clientes/${c.id}`)}>Detalhes</button></td></tr>)}</tbody></table></div>}
+      {customers.isLoading ? <Loading/> : customers.error ? <ErrorState error={customers.error} onRetry={()=>void customers.refetch()}/> : !customers.data?.items.length ? <Empty title="Nenhum cliente encontrado" detail="Tente outra busca ou cadastre uma organização."/> : <div className="master-table-wrap"><table className="master-table"><thead><tr><th>ORGANIZAÇÃO</th><th>PLANO ATUAL</th><th>FUNCIONÁRIOS</th><th>EMPRESAS</th><th>SITUAÇÃO</th><th>CADASTRO</th><th><span className="sr-only">Ações</span></th></tr></thead><tbody>{customers.data.items.map((c)=><tr key={c.id}><td><div className="master-client-cell"><span>{c.nome.slice(0,1).toUpperCase()}</span><div><strong>{c.nome}</strong><small>{c.slug}</small></div></div></td><td>{customerPlanLabel(c,customerPlans)}</td><td>{c.employees}</td><td>{c.companies}</td><td><Status value={c.subscription_status}/></td><td><Status value={c.onboarding_status}/></td><td><button className="master-inline-action" onClick={()=>navigate(`/master/clientes/${c.id}`)}>Detalhes</button></td></tr>)}</tbody></table></div>}
       {customers.data && customers.data.total>25 && <div className="master-pagination"><button disabled={page===0} onClick={()=>setPage(page-1)}>Anterior</button><span>Página {page+1}</span><button disabled={(page+1)*25>=customers.data.total} onClick={()=>setPage(page+1)}>Próxima</button></div>}
     </section>
     <Modal open={open} onOpenChange={setOpen} title="Novo cliente" description="Crie a organização e continue a implantação depois. Nenhum convite ou cobrança será enviado automaticamente.">

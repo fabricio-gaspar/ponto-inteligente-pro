@@ -24,6 +24,12 @@ Em banco descartável com cópia somente da estrutura do destino, as migrations 
 
 Até este checkpoint não houve publicação nem alteração do banco real. Antes de publicar: confirmar recuperação, aplicar as migrations em transação ao destino correto, criar os três rascunhos e vincular somente a organização identificada, preservar a assinatura operacional e os recursos, configurar o proprietário Master com a conta existente, promover o frontend e as funções compatíveis, e verificar saúde e fluxos reais sem criar marcação ou cobrança. Não informar conclusão sem teste do ambiente publicado.
 
+## Publicação e correção da listagem (16/12/2026)
+
+A versão integrada `8271137` foi publicada na VPS. As migrations foram executadas em uma única transação depois de um teste com estrutura equivalente e de uma cópia de recuperação. Os três planos estão em rascunho, sem preço; a organização solicitada foi vinculada ao Profissional sem alterar sua avaliação, recursos ou limite de 50 funcionários. A conta existente foi habilitada como proprietária Master. A interface real exibiu o plano na ficha da organização e o acesso autenticado funcionou. A política comercial publicada não bloqueia recursos durante avaliações.
+
+A listagem do painel também deve mostrar o plano comercial em vez do código da assinatura operacional. A migration `20261217120000_master_customer_plan_names.sql` expõe somente os nomes dos planos para quem tem permissão de leitura de clientes; a aplicação deve consultá-la e manter o estado de avaliação separado. Validar navegador e publicar a atualização visual após os testes. Não há cobrança externa configurada ou teste com batida real nesta etapa.
+
 ## Entregas e pendências
 
 | Área | Situação e evidências | Falta para a especificação completa |
