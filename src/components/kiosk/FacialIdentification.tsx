@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { kioskDeviceHeaders } from '@/services/kioskDeviceService';
 import { requireActiveOrganizationId } from '@/services/organizationScope';
+import type { BiometricScope } from '@/services/terminalClient';
 
 export interface IdentifiedEmployee {
   employeeId: string;
@@ -13,27 +14,27 @@ export interface IdentifiedEmployee {
 
 interface Props {
   companyId: string;
+  scope?: BiometricScope;
   stream: MediaStream;
   onIdentified: (employee: IdentifiedEmployee) => void;
   onError: (message: string) => void;
   onCancel: () => void;
 }
 
-async function responseMessage(error: unknown): Promise<string> {
+async function responseDetails(error: unknown): Promise<{message:string;code?:string}> {
   if (error && typeof error === 'object' && 'context' in error) {
     const response = (error as { context?: Response }).context;
     try {
-      const body = await response?.clone().json() as { error?: unknown } | undefined;
-      if (typeof body?.error === 'string') return body.error;
-    } catch {
-      // Do not expose response internals when there is no readable message.
-    }
+      const body = await response?.clone().json() as { error?: unknown; code?: unknown } | undefined;
+      if (typeof body?.error === 'string') return {message:body.error,code:typeof body.code==='string'?body.code:undefined};
+    } catch { /* Keep the safe generic message. */ }
   }
-  return 'Não foi possível identificar seu rosto. Tente novamente.';
+  return {message:'Não foi possível identificar seu rosto. Tente novamente.'};
 }
 
-export function FacialIdentification({ companyId, stream, onIdentified, onError, onCancel }: Props) {
+export function FacialIdentification({ companyId, scope, stream, onIdentified, onError, onCancel }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [captureStatus,setCaptureStatus]=useState('Preparando câmera...');
   const callbacks = useRef({ onIdentified, onError });
   callbacks.current = { onIdentified, onError };
 
@@ -62,35 +63,37 @@ export function FacialIdentification({ companyId, stream, onIdentified, onError,
         // Give the person time to center their face before the first frame.
         await new Promise<void>((resolve) => window.setTimeout(resolve, 2_500));
         if (!active) return;
-        const canvas = document.createElement('canvas');
-        const scale = Math.min(640 / video.videoWidth, 480 / video.videoHeight, 1);
-        canvas.width = Math.max(64, Math.round(video.videoWidth * scale));
-        canvas.height = Math.max(64, Math.round(video.videoHeight * scale));
-        const context = canvas.getContext('2d', { alpha: false });
-        if (!context) throw new Error('Não foi possível capturar a imagem.');
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        let quality = 0.82;
-        let frame = canvas.toDataURL('image/jpeg', quality);
-        while (frame.length > 333_000 && quality > 0.45) {
-          quality -= 0.08;
-          frame = canvas.toDataURL('image/jpeg', quality);
+        for (let attempt=0;attempt<3;attempt+=1) {
+          if (!active) return;
+          setCaptureStatus(attempt===0?'Identificando...':'Ajustando a captura. Continue olhando para a câmera...');
+          const canvas = document.createElement('canvas');
+          const scale = Math.min(640 / video.videoWidth, 480 / video.videoHeight, 1);
+          canvas.width = Math.max(64, Math.round(video.videoWidth * scale));
+          canvas.height = Math.max(64, Math.round(video.videoHeight * scale));
+          const context = canvas.getContext('2d', { alpha: false });
+          if (!context) throw new Error('Não foi possível capturar a imagem.');
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          let quality = 0.82;
+          let frame = canvas.toDataURL('image/jpeg', quality);
+          while (frame.length > 333_000 && quality > 0.45) { quality -= 0.08; frame = canvas.toDataURL('image/jpeg', quality); }
+          if (frame.length > 333_000) throw new Error('Imagem capturada muito grande.');
+          const { data, error } = await (scope?.client || supabase).functions.invoke<IdentifiedEmployee>('biometric-session', {
+            headers: scope ? {} : kioskDeviceHeaders(),
+            body: { action: 'identify', organizationId: scope?.organizationId || requireActiveOrganizationId(), companyId, frame },
+          });
+          if (error || !data?.employeeId || !data.employeeName || data.companyId !== companyId) {
+            const failure=await responseDetails(error);
+            if(attempt<2 && ['FACE_NOT_IDENTIFIED','FACE_IDENTIFICATION_FAILED','INVALID_BIOMETRIC_CAPTURE'].includes(failure.code||'')) {
+              await new Promise<void>(resolve=>window.setTimeout(resolve,900));
+              continue;
+            }
+            throw new Error(failure.message);
+          }
+          if (!active) return;
+          handedOff = true;
+          callbacks.current.onIdentified(data);
+          return;
         }
-        if (frame.length > 333_000) throw new Error('Imagem capturada muito grande.');
-        const { data, error } = await supabase.functions.invoke<IdentifiedEmployee>('biometric-session', {
-          headers: kioskDeviceHeaders(),
-          body: {
-            action: 'identify',
-            organizationId: requireActiveOrganizationId(),
-            companyId,
-            frame,
-          },
-        });
-        if (error || !data?.employeeId || !data.employeeName || data.companyId !== companyId) {
-          throw new Error(await responseMessage(error));
-        }
-        if (!active) return;
-        handedOff = true;
-        callbacks.current.onIdentified(data);
       } catch (cause) {
         if (active) callbacks.current.onError(cause instanceof Error ? cause.message : 'Identificação não concluída.');
       }
@@ -100,7 +103,7 @@ export function FacialIdentification({ companyId, stream, onIdentified, onError,
       active = false;
       if (!handedOff) stream.getTracks().forEach((track) => track.stop());
     };
-  }, [companyId, stream]);
+  }, [companyId, scope, stream]);
 
   return (
     <div className="space-y-4">
@@ -121,7 +124,7 @@ export function FacialIdentification({ companyId, stream, onIdentified, onError,
         </div>
       </div>
       <p className="flex items-center justify-center gap-2 text-sm text-white/70" role="status">
-        <Loader2 className="h-4 w-4 animate-spin" /> Identificando...
+        <Loader2 className="h-4 w-4 animate-spin" /> {captureStatus}
       </p>
     </div>
   );

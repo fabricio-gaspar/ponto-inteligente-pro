@@ -34,6 +34,7 @@ interface AccessRequest {
     | "portal-disconnect"
     | "device-list"
     | "device-create"
+    | "device-pair"
     | "device-revoke";
   organizationId: string;
   userId?: string;
@@ -122,6 +123,7 @@ Deno.serve(async (req) => {
         "portal-disconnect",
         "device-list",
         "device-create",
+        "device-pair",
         "device-revoke",
       ]),
       organizationId: z.guid(),
@@ -301,6 +303,30 @@ Deno.serve(async (req) => {
           .order("created_at", { ascending: false });
         if (error) throw error;
         return json(req, data || []);
+      }
+      if (body.action === "device-pair") {
+        await requirePaidFeature(body.organizationId, "kiosk");
+        if (!body.companyId || !body.deviceName?.trim()) {
+          throw new HttpError(
+            400,
+            "Informe o estabelecimento e o nome do dispositivo.",
+          );
+        }
+        const code = randomSecret().slice(0, 32);
+        const { data, error } = await supabase.rpc("create_kiosk_pairing", {
+          p_org: body.organizationId,
+          p_company: body.companyId,
+          p_name: body.deviceName.trim(),
+          p_hash: await sha256(code),
+          p_actor: actor.userId,
+        });
+        if (error) {
+          throw new HttpError(
+            400,
+            "Não foi possível criar o código de vinculação.",
+          );
+        }
+        return json(req, { code, expiresAt: data.expires_at }, 201);
       }
       if (body.action === "device-create") {
         await requirePaidFeature(body.organizationId, "kiosk");

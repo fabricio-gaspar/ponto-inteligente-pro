@@ -8,6 +8,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { OrganizationProvider } from "@/contexts/OrganizationContext";
 import { PortalProvider } from "@/contexts/PortalContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { TerminalRouteGate } from "@/components/auth/TerminalRouteGate";
 
 const Auth = lazy(() => import("./pages/Auth"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
@@ -16,6 +17,7 @@ const Master = lazy(() => import("./pages/master/Master"));
 const MasterLogin = lazy(() => import("./pages/master/MasterLogin"));
 const MinhaAssinatura = lazy(() => import("./pages/config/MinhaAssinatura"));
 const Kiosk = lazy(() => import("./pages/Kiosk"));
+const Terminal = lazy(() => import("./pages/Terminal"));
 const PortalLogin = lazy(() => import("./pages/portal/PortalLogin"));
 const Portal = lazy(() => import("./pages/Portal"));
 const PortalDashboard = lazy(() => import("./pages/portal/PortalDashboard"));
@@ -93,10 +95,12 @@ const App = () => (
     <TooltipProvider>
       <Sonner />
       <HashRouter>
+        <TerminalRouteGate>
         <AuthProvider>
           <OrganizationProvider>
           <Suspense fallback={<PageLoader />}>
           <Routes>
+            <Route path="/terminal" element={<Terminal />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/auth/reset-password" element={<ResetPassword />} />
             <Route path="/master/login" element={<MasterLogin />} />
@@ -157,6 +161,7 @@ const App = () => (
           </Suspense>
           </OrganizationProvider>
         </AuthProvider>
+        </TerminalRouteGate>
       </HashRouter>
     </TooltipProvider>
   </QueryClientProvider>

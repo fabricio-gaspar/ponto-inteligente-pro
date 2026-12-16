@@ -1,3 +1,5 @@
+import { readDeviceCredentials } from "./device-credentials.ts";
+export { hasDeviceCredentials } from "./device-credentials.ts";
 import {
   createClient,
   type SupabaseClient,
@@ -120,8 +122,9 @@ export async function authorizeDevice(
   req: Request,
   expectedOrganizationId?: string,
 ): Promise<DeviceAccess> {
-  const publicId = req.headers.get("x-device-id");
-  const secret = req.headers.get("x-device-secret");
+  const credentials = readDeviceCredentials(req);
+  const publicId = credentials?.publicId;
+  const secret = credentials?.secret;
   if (!publicId || !secret) {
     throw new HttpError(
       401,
@@ -151,6 +154,19 @@ export async function authorizeDevice(
 
   const suppliedHash = await sha256(secret);
   if (!constantTimeEqual(suppliedHash, device.secret_hash)) {
+    throw new HttpError(401, "Dispositivo não autorizado.", "INVALID_DEVICE");
+  }
+
+  const [{ data: organization, error: organizationError }, companyResult] = await Promise.all([
+    supabase.from("organizations").select("status").eq("id", device.organization_id).maybeSingle(),
+    device.company_id
+      ? supabase.from("companies").select("ativo").eq("id", device.company_id)
+        .eq("organization_id", device.organization_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (organizationError || !organization ||
+      !["ATIVA", "ativa", "active", "ACTIVE"].includes(organization.status) ||
+      (device.company_id && (companyResult.error || !companyResult.data?.ativo))) {
     throw new HttpError(401, "Dispositivo não autorizado.", "INVALID_DEVICE");
   }
 

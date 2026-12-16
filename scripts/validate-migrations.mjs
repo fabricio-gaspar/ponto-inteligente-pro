@@ -281,4 +281,6 @@ await database.exec(await readFile(resolve('scripts/test-uniface-references.sql'
 await database.exec(await readFile(resolve('scripts/test-fiscal-evidence.sql'), 'utf8'));
 await database.exec(await readFile(resolve('scripts/test-journey-days.sql'), 'utf8'));
 console.log('biometric references, fiscal evidence and journey revisions validated');
+await database.exec(await readFile(resolve('scripts/test-kiosk-pairing.sql'), 'utf8'));
+console.log('one-use device pairing and atomic terminal punches validated');
 await database.close();

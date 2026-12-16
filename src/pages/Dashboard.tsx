@@ -112,7 +112,7 @@ const Dashboard = () => {
             </h1>
             <p className="text-muted-foreground">Bem-vindo ao PontoWeb Pro</p>
           </div>
-          <Link to="/kiosk">
+          <Link to="/terminal">
             <Button size="lg" className="gap-2">
               <MonitorSmartphone className="h-5 w-5" />
               <span className="hidden sm:inline">Abrir Quiosque</span>
@@ -164,7 +164,7 @@ const Dashboard = () => {
         {/* Atalhos rápidos */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {[
-            { title: 'Quiosque Facial', desc: 'Registro de ponto com biometria', icon: MonitorSmartphone, href: '/kiosk' },
+            { title: 'Quiosque Facial', desc: 'Registro de ponto com biometria', icon: MonitorSmartphone, href: '/terminal' },
             { title: 'Funcionários', desc: 'Gerenciar cadastros', icon: Users, href: '/cadastros/funcionarios' },
             { title: 'Cartão Ponto', desc: 'Espelho de marcações', icon: Calendar, href: '/cartao-ponto' },
             { title: 'Relatórios', desc: 'Análises e exportações', icon: BarChart3, href: '/relatorios/espelho' },

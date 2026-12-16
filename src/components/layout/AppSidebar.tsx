@@ -23,7 +23,7 @@ interface MenuItem {
 
 const menuItems: MenuItem[] = [
   { title: 'Página Inicial', icon: LayoutDashboard, href: '/dashboard', access: 'authenticated' },
-  { title: 'Quiosque', icon: MonitorSmartphone, href: '/kiosk', access: 'operator' },
+  { title: 'Quiosque', icon: MonitorSmartphone, href: '/terminal', access: 'operator' },
   { title: 'Portal Funcionário', icon: UserCircle, href: '/portal', access: 'authenticated' },
   {
     title: 'Cadastros', icon: Building2, access: 'manager',

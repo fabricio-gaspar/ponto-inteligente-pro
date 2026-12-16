@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { requireActiveOrganizationId } from '@/services/organizationScope';
 import { kioskDeviceHeaders } from '@/services/kioskDeviceService';
+import type { BiometricScope } from '@/services/terminalClient';
 
 type CapturePhase = 'ready' | 'capture' | 'upload';
 
@@ -15,6 +16,7 @@ interface CreatedSession {
 interface BiometricLivenessProps {
   employeeId: string;
   employeeName: string;
+  scope?: BiometricScope;
   initialStream?: MediaStream | null;
   autoStart?: boolean;
   onVerified: (
@@ -57,6 +59,7 @@ async function functionErrorMessage(error: unknown, fallback: string) {
 export function BiometricLiveness({
   employeeId,
   employeeName,
+  scope,
   initialStream = null,
   autoStart = false,
   onVerified,
@@ -85,10 +88,10 @@ export function BiometricLiveness({
     let active = true;
     const createSession = async () => {
       try {
-        const organizationId = requireActiveOrganizationId();
+        const organizationId = scope?.organizationId || requireActiveOrganizationId();
         const { data, error: invocationError } =
-          await supabase.functions.invoke<CreatedSession>('biometric-session', {
-            headers: kioskDeviceHeaders(),
+          await (scope?.client || supabase).functions.invoke<CreatedSession>('biometric-session', {
+            headers: scope ? {} : kioskDeviceHeaders(),
             body: {
               action: 'create',
               organizationId,
@@ -117,7 +120,7 @@ export function BiometricLiveness({
       runRef.current += 1;
       stopCamera();
     };
-  }, [employeeId, sessionAttempt, stopCamera]);
+  }, [employeeId, scope, sessionAttempt, stopCamera]);
 
   const startCamera = useCallback(async () => {
     if (!streamRef.current && !navigator.mediaDevices?.getUserMedia) {
@@ -202,14 +205,14 @@ export function BiometricLiveness({
       const third = captureFrame();
 
       setPhase('upload');
-      const organizationId = requireActiveOrganizationId();
-      const { data, error: invocationError } = await supabase.functions.invoke<{
+      const organizationId = scope?.organizationId || requireActiveOrganizationId();
+      const { data, error: invocationError } = await (scope?.client || supabase).functions.invoke<{
         passed: boolean;
         sessionId: string;
         livenessConfidence: number;
         faceConfidence: number;
       }>('biometric-session', {
-        headers: kioskDeviceHeaders(),
+        headers: scope ? {} : kioskDeviceHeaders(),
         body: {
           action: 'result',
           organizationId,
@@ -240,7 +243,7 @@ export function BiometricLiveness({
     } finally {
       if (runRef.current === run) setChecking(false);
     }
-  }, [captureFrame, checking, onVerified, session, startCamera, stopCamera]);
+  }, [captureFrame, checking, onVerified, scope, session, startCamera, stopCamera]);
 
   useEffect(() => {
     if (!autoStart || !session || autoStartedRef.current) return;

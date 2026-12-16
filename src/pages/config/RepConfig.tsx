@@ -26,7 +26,6 @@ import {
   type CommercialPlan,
 } from '@/lib/commercial';
 import {
-  activateKioskDevice,
   deactivateKioskDevice,
   getKioskDeviceCredentials,
 } from '@/services/kioskDeviceService';
@@ -101,6 +100,7 @@ export default function RepConfig() {
   const [devices, setDevices] = useState<KioskDevice[]>([]);
   const [deviceName, setDeviceName] = useState('');
   const [deviceBusy, setDeviceBusy] = useState(false);
+  const [pairCode, setPairCode] = useState<{code:string;expiresAt:string}|null>(null);
   const { activeOrganizationId } = useOrganization();
   const {
     companies,
@@ -157,17 +157,17 @@ export default function RepConfig() {
     }
     setDeviceBusy(true);
     const { data, error } = await supabase.functions.invoke<
-      KioskDevice & { secret: string }
+      { code: string; expiresAt: string }
     >('access-admin', {
       body: {
-        action: 'device-create',
+        action: 'device-pair',
         organizationId: activeOrganizationId,
         companyId: activeCompanyId,
         deviceName: deviceName.trim(),
       },
     });
     setDeviceBusy(false);
-    if (error || !data?.secret) {
+    if (error || !data?.code || !data.expiresAt) {
       toast({
         title: 'Provisionamento não concluído',
         description: error?.message,
@@ -175,17 +175,13 @@ export default function RepConfig() {
       });
       return;
     }
-    activateKioskDevice({ publicId: data.public_id, secret: data.secret });
+    setPairCode(data);
     setDeviceName('');
-    await loadDevices();
-    toast({
-      title: 'Terminal autorizado nesta sessão',
-      description: 'A chave secreta foi aplicada a este navegador e não será exibida novamente.',
-    });
+    toast({ title: 'Código criado', description: 'Informe o código no aparelho que será usado como quiosque.' });
   };
 
   const revokeDevice = async (deviceId: string) => {
-    if (!activeOrganizationId) return;
+    if (!activeOrganizationId || !window.confirm('Revogar este terminal? Ele deixará de registrar ponto até ser vinculado novamente.')) return;
     const revokedDevice = devices.find((device) => device.id === deviceId);
     const { error } = await supabase.functions.invoke('access-admin', {
       body: {
@@ -320,9 +316,15 @@ export default function RepConfig() {
               />
               <Button disabled={deviceBusy} onClick={provisionDevice}>
                 <KeyRound className="mr-2 h-4 w-4" />
-                {deviceBusy ? 'Autorizando…' : 'Autorizar este navegador'}
+                {deviceBusy ? 'Gerando…' : 'Gerar código de vinculação'}
               </Button>
             </div>
+            {pairCode && <div className="rounded-lg border bg-muted/40 p-4" role="status">
+              <p className="font-medium">Código de uso único</p>
+              <p className="mt-1 break-all font-mono text-lg tracking-wide select-all">{pairCode.code.match(/.{1,4}/g)?.join('-')}</p>
+              <p className="mt-2 text-sm text-muted-foreground">No aparelho dedicado, abra <strong>ponto.wfdigital.com.br/#/terminal</strong> e digite este código. Válido até {new Date(pairCode.expiresAt).toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'})}.</p>
+              <Button className="mt-2" variant="outline" size="sm" onClick={()=>setPairCode(null)}>Ocultar código</Button>
+            </div>}
             {getKioskDeviceCredentials() && (
               <p className="text-sm text-emerald-700">
                 Este navegador possui uma credencial de dispositivo ativa nesta sessão.

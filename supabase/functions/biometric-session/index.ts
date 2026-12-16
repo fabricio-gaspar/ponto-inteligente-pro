@@ -3,6 +3,7 @@ import { requirePaidFeature } from "../_shared/paid-access.ts";
 import {
   authorizeDevice,
   authorizeUser,
+  hasDeviceCredentials,
   serviceClient,
 } from "../_shared/access.ts";
 import {
@@ -346,7 +347,7 @@ Deno.serve(async (req) => {
     let deviceId: string | null = null;
     let deviceCompanyId: string | null = null;
     let adminUserId: string | null = null;
-    if (req.headers.has("x-device-id")) {
+    if (hasDeviceCredentials(req)) {
       if (body.action === "enroll") {
         throw new HttpError(403, "O cadastro exige acesso administrativo.");
       }
@@ -669,7 +670,6 @@ Deno.serve(async (req) => {
         .select("id")
         .eq("organization_id", body.organizationId)
         .eq("employee_id", body.employeeId)
-        .eq("versao_termo", "2.0")
         .order("data_aceite", { ascending: false })
         .limit(1)
         .maybeSingle();

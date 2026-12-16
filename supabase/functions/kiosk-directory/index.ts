@@ -1,7 +1,9 @@
+import { hasTerminalCookie } from "../_shared/device-credentials.ts";
 import { z } from "npm:zod@4.6.6";
 import {
   authorizeDevice,
   authorizeUser,
+  hasDeviceCredentials,
   serviceClient,
 } from "../_shared/access.ts";
 import { requirePaidFeature } from "../_shared/paid-access.ts";
@@ -27,7 +29,7 @@ Deno.serve(async (req) => {
     }
     const { organizationId, registration } = parsed.data;
     let companyId: string | null = null;
-    if (req.headers.has("x-device-id")) {
+    if (hasDeviceCredentials(req)) {
       companyId = (await authorizeDevice(req, organizationId)).companyId;
     } else {await authorizeUser(req, organizationId, [
         "owner",
@@ -35,6 +37,9 @@ Deno.serve(async (req) => {
         "manager",
         "operator",
       ]);}
+    if (hasTerminalCookie(req) && !registration) {
+      throw new HttpError(400, "Informe a matrícula para consultar o cadastro.", "REGISTRATION_REQUIRED");
+    }
     await requirePaidFeature(organizationId, "kiosk");
     const client = serviceClient();
     const data = await readAllPages((from, to) => {

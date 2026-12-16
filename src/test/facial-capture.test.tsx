@@ -36,6 +36,16 @@ it('envia a captura para identificação no estabelecimento e mantém a câmera 
   expect(stop).not.toHaveBeenCalled();
 });
 
+it('tenta novamente uma captura não identificada sem reduzir a validação', async () => {
+  const onIdentified=vi.fn();const onError=vi.fn();
+  mocks.invoke.mockResolvedValueOnce({data:null,error:{context:new Response(JSON.stringify({error:'Rosto não identificado',code:'FACE_NOT_IDENTIFIED'}),{status:422})}})
+    .mockResolvedValueOnce({data:{employeeId:'employee',employeeName:'Pessoa',companyId:'company'},error:null});
+  const stream={getTracks:()=>[{stop:vi.fn()}]} as unknown as MediaStream;
+  render(<FacialIdentification companyId="company" stream={stream} onIdentified={onIdentified} onError={onError} onCancel={vi.fn()}/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(3500);});
+  expect(mocks.invoke).toHaveBeenCalledTimes(2);expect(onIdentified).toHaveBeenCalledOnce();expect(onError).not.toHaveBeenCalled();
+});
+
 it('não aceita identificação retornada para outro estabelecimento', async () => {
   const onError = vi.fn();
   mocks.invoke.mockResolvedValue({

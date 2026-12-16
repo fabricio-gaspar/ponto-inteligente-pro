@@ -3,6 +3,7 @@ import { requirePaidFeature } from "../_shared/paid-access.ts";
 import {
   authorizeDevice,
   authorizeUser,
+  hasDeviceCredentials,
   serviceClient,
 } from "../_shared/access.ts";
 import {
@@ -17,7 +18,7 @@ interface PunchRequest {
   action?: "record";
   organizationId: string;
   employeeId: string;
-  type: "ENTRADA" | "SAIDA" | "INICIO_INTERVALO" | "FIM_INTERVALO";
+  type: "ENTRADA" | "SAIDA" | "INICIO_INTERVALO" | "FIM_INTERVALO" | "AUTO";
   capturedAt?: string;
   source?: "web" | "kiosk" | "offline";
   latitude?: number;
@@ -78,7 +79,13 @@ Deno.serve(async (req) => {
       action: z.literal("record").optional(),
       organizationId: z.guid(),
       employeeId: z.guid(),
-      type: z.enum(["ENTRADA", "SAIDA", "INICIO_INTERVALO", "FIM_INTERVALO"]),
+      type: z.enum([
+        "ENTRADA",
+        "SAIDA",
+        "INICIO_INTERVALO",
+        "FIM_INTERVALO",
+        "AUTO",
+      ]),
       capturedAt: z.string().max(64).optional(),
       source: z.enum(["web", "kiosk", "offline"]).optional(),
       latitude: z.number().min(-90).max(90).optional(),
@@ -137,7 +144,7 @@ Deno.serve(async (req) => {
 
     let deviceId: string | null = null;
     let deviceCompanyId: string | null = null;
-    if (req.headers.has("x-device-id")) {
+    if (hasDeviceCredentials(req)) {
       const device = await authorizeDevice(req, body.organizationId);
       deviceId = device.deviceId;
       deviceCompanyId = device.companyId;
@@ -197,6 +204,38 @@ Deno.serve(async (req) => {
     if (Number.isNaN(capturedAt.getTime())) {
       throw new HttpError(400, "Data e hora da batida inválidas.");
     }
+    if (body.type === "AUTO") {
+      if (!deviceId || body.source !== "kiosk") {
+        throw new HttpError(
+          403,
+          "Registro automático permitido apenas em terminal autorizado.",
+        );
+      }
+      if (Math.abs(Date.now() - capturedAt.getTime()) > 300_000) {
+        const { data: prior, error: priorError } = await supabase.from(
+          "punches",
+        ).select("id")
+          .eq("organization_id", body.organizationId).eq(
+            "employee_id",
+            body.employeeId,
+          )
+          .eq("device_id", deviceId).eq("idempotency_key", body.idempotencyKey)
+          .eq("timestamp", capturedAt.toISOString()).maybeSingle();
+        if (priorError) {
+          throw new HttpError(
+            503,
+            "Não foi possível conferir o registro anterior.",
+          );
+        }
+        if (!prior) {
+          throw new HttpError(
+            422,
+            "Captura expirada; inicie uma nova marcação.",
+            "STALE_TERMINAL_CAPTURE",
+          );
+        }
+      }
+    }
     const maximumOfflineAgeHours = Number(repConfig.maxOfflineAgeHours || 72);
     const ageMilliseconds = Date.now() - capturedAt.getTime();
     if (
@@ -246,21 +285,23 @@ Deno.serve(async (req) => {
       }
     }
 
-    const { data: punch, error: punchError } = await supabase.rpc(
-      "record_verified_punch",
-      {
-        p_organization_id: body.organizationId,
-        p_employee_id: body.employeeId,
-        p_timestamp: capturedAt.toISOString(),
+    const commonArgs = {
+      p_organization_id: body.organizationId,
+      p_employee_id: body.employeeId,
+      p_timestamp: capturedAt.toISOString(),
+      p_device_id: deviceId,
+      p_lat: body.latitude ?? null,
+      p_lng: body.longitude ?? null,
+      p_idempotency_key: body.idempotencyKey,
+      p_biometric_session_id: body.biometricSessionId ?? null,
+    };
+    const { data: punch, error: punchError } = body.type === "AUTO"
+      ? await supabase.rpc("record_terminal_punch", commonArgs)
+      : await supabase.rpc("record_verified_punch", {
+        ...commonArgs,
         p_type: body.type,
         p_source: body.source || (deviceId ? "kiosk" : "web"),
-        p_device_id: deviceId,
-        p_lat: body.latitude ?? null,
-        p_lng: body.longitude ?? null,
-        p_idempotency_key: body.idempotencyKey,
-        p_biometric_session_id: body.biometricSessionId ?? null,
-      },
-    );
+      });
     if (punchError?.code === "PB401") {
       throw new HttpError(403, punchError.message, "BIOMETRICS_REQUIRED");
     }
