@@ -1,12 +1,12 @@
 .employee-clock-card {
-  --employee-clock-orange: #ff6200;
+  --employee-clock-orange: #434b53;
   --employee-clock-ink: #101010;
   position: relative;
   overflow: hidden;
   width: 100%;
   border: 1px solid var(--employee-clock-orange);
   border-radius: 26px;
-  background: linear-gradient(145deg, #fff7ef, #fff0e1);
+  background: linear-gradient(145deg, #f4f5f6, #e9ebed);
   color: var(--employee-clock-ink);
 }
 
@@ -21,7 +21,7 @@
   position: absolute;
   width: 120px;
   height: 120px;
-  stroke: #ff8b43;
+  stroke: #929aa1;
   stroke-width: .8;
   opacity: .65;
   pointer-events: none;
@@ -74,7 +74,7 @@
   right: 12.5%;
   left: 12.5%;
   height: 1px;
-  background: #ffae79;
+  background: #b2b9be;
   content: '';
 }
 
@@ -94,7 +94,7 @@
   justify-content: center;
   border: 1.5px solid var(--employee-clock-orange);
   border-radius: 50%;
-  background: #fff4ea;
+  background: #eef0f1;
   color: #fff;
 }
 

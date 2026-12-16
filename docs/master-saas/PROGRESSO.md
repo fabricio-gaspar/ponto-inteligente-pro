@@ -8,6 +8,14 @@ Trabalho isolado na branch `codex/painel-master-saas`, com commits separados par
 
 A prévia local em `http://127.0.0.1:4177/output/master-preview/index.html#/master` depende de processos locais e contém somente dados fictícios, reiniciados ao reiniciar o servidor. Nenhuma migration ou função Master foi aplicada à VPS nesta etapa.
 
+## Continuidade: planos e padrão cinza (16/12/2026)
+
+Trabalho atual na branch `codex/master-cinza-planos`, criada a partir de `codex/painel-master-saas` em `37c9847`. A instalação ativa foi identificada, mas ainda não contém o esquema Master. A organização solicitada está em avaliação; não houve alteração na VPS nem vínculo real de plano. O usuário autorizou publicação após reconciliação e validação e pediu que não haja cobrança nem teste de batida real.
+
+Implementados na cópia isolada: catálogo inicial Essencial, Profissional e Empresarial, sem valores ou limites inventados; ações de edição e duplicação independentes; vínculo de avaliação ao Profissional, sem alterar assinatura operacional ou criar cobrança; tons neutros no tema compartilhado, Painel Master e quiosque. Testes locais de permissão, idempotência, duplicação e preservação de avaliação passaram; a prévia usa dados fictícios. Revisar ações equivalentes nas demais telas e terminar a padronização visual, incluindo regressões de navegação e biometria.
+
+A `origin/main` diverge da branch Master com conflitos em quiosque, consentimento biométrico, cálculo de ponto, fechamento de período e outros arquivos. Não escolher automaticamente um lado: integrar comportamento, tipos e segurança, testar as migrations contra uma cópia descartável equivalente ao destino e confirmar recuperação e rollback antes de publicar. Depois criar os planos na base real, conferir a identidade da organização e vincular o plano sem modificar as condições de avaliação, usuários, recursos ou limites. Não acionar faturamento externo. Atribuir o acesso Master à conta existente apenas após conferir a configuração no destino.
+
 ## Entregas e pendências
 
 | Área | Situação e evidências | Falta para a especificação completa |

@@ -2581,6 +2581,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      master_plan_catalog: {
+        Args: { p_action: string; p_payload?: Json }
+        Returns: Json
+      }
       client_capacity: {
         Args: { p_organization_id: string }
         Returns: Json
