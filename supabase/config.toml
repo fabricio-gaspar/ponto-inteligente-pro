@@ -20,3 +20,9 @@ verify_jwt = false
 
 [functions.export-period]
 verify_jwt = false
+
+[functions.master-integrations]
+verify_jwt = false
+
+[functions.asaas-webhook]
+verify_jwt = false

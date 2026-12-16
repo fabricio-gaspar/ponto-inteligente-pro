@@ -2581,6 +2581,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      client_subscription: {
+        Args: { p_action: string; p_organization_id: string; p_payload?: Json }
+        Returns: Json
+      }
+      master_saas: {
+        Args: { p_action: string; p_payload?: Json }
+        Returns: Json
+      }
       assign_employee_schedule: {
         Args: {
           p_employee_id: string

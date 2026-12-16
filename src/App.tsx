@@ -11,6 +11,9 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 const Auth = lazy(() => import("./pages/Auth"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Master = lazy(() => import("./pages/master/Master"));
+const MasterLogin = lazy(() => import("./pages/master/MasterLogin"));
+const MinhaAssinatura = lazy(() => import("./pages/config/MinhaAssinatura"));
 const Kiosk = lazy(() => import("./pages/Kiosk"));
 const PortalLogin = lazy(() => import("./pages/portal/PortalLogin"));
 const Portal = lazy(() => import("./pages/Portal"));
@@ -94,6 +97,8 @@ const App = () => (
           <Routes>
             <Route path="/auth" element={<Auth />} />
             <Route path="/auth/reset-password" element={<ResetPassword />} />
+            <Route path="/master/login" element={<MasterLogin />} />
+            <Route path="/master/*" element={<Master />} />
             <Route path="/kiosk" element={<Operator><Kiosk /></Operator>} />
             <Route path="/" element={<P><Dashboard /></P>} />
             <Route path="/dashboard" element={<P><Dashboard /></P>} />
@@ -128,6 +133,7 @@ const App = () => (
             <Route path="/config/geral" element={<Admin><GeralConfig /></Admin>} />
             <Route path="/config/aparencia" element={<Admin><AparenciaConfig /></Admin>} />
             <Route path="/config/usuarios" element={<Admin><UsuariosConfig /></Admin>} />
+            <Route path="/config/minha-assinatura" element={<Admin><MinhaAssinatura /></Admin>} />
             <Route path="/config/backup" element={<Admin><BackupConfig /></Admin>} />
             <Route path="/config/biometria" element={<Admin><BiometriaConfig /></Admin>} />
             <Route path="/ajuda" element={<P><Ajuda /></P>} />

@@ -67,6 +67,7 @@ const menuItems: MenuItem[] = [
       { title: 'Cálculo de Extras', href: '/config/extras' },
       { title: 'Jornada e dispositivos', href: '/config/rep' },
       { title: 'Controle de Acesso', href: '/config/usuarios' },
+      { title: 'Minha assinatura', href: '/config/minha-assinatura' },
       { title: 'Backup e Dados', href: '/config/backup' },
       { title: 'Integrações', href: '/config/integracoes' },
       { title: 'Biometria Facial', href: '/config/biometria' },
