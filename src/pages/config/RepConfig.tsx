@@ -436,15 +436,18 @@ export default function RepConfig() {
               label="Confiança mínima de vivacidade"
               value={config.livenessMinConfidence}
               onChange={(value) => update('livenessMinConfidence', value)}
+              disabled
             />
             <ConfidenceSlider
               label="Similaridade facial mínima"
               value={config.faceMatchThreshold}
               onChange={(value) => update('faceMatchThreshold', value)}
+              disabled
             />
             <p className="text-xs text-muted-foreground">
-              Os limites devem ser homologados com testes de FAR, FRR, iluminação,
-              diversidade e tentativas de fraude antes da operação em produção.
+              Os valores acima são apenas referências salvas e não alteram o motor facial.
+              O servidor aplica seus próprios limites; ajustes por empresa ainda não estão disponíveis.
+              A calibração exige testes de aceitação, rejeição e tentativas de fraude antes da operação em produção.
             </p>
           </CardContent>
         </Card>
@@ -563,10 +566,12 @@ function ConfidenceSlider({
   label,
   value,
   onChange,
+  disabled,
 }: {
   label: string;
   value: number;
   onChange: (value: number) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="space-y-3">
@@ -577,6 +582,7 @@ function ConfidenceSlider({
       <Slider
         value={[value]}
         onValueChange={([next]) => onChange(next)}
+        disabled={disabled}
         min={1}
         max={100}
         step={1}

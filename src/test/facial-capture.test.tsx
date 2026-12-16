@@ -71,6 +71,9 @@ it('inicia a prova de vida automaticamente e só confirma após o servidor aprov
   render(<BiometricLiveness employeeId="employee" employeeName="Pessoa" initialStream={stream} autoStart
     onVerified={onVerified} onCancel={vi.fn()} />);
   await act(async () => { await Promise.resolve(); });
+  const preview = screen.getByLabelText('Prévia da câmera para prova de vida').parentElement;
+  expect(preview?.textContent).toBe('');
+  expect(preview?.contains(screen.getByText('Olhe para a câmera e aguarde a identificação.'))).toBe(false);
   expect(screen.getByText('Olhe para a câmera e aguarde a identificação.')).toBeInTheDocument();
   await act(async () => { await vi.advanceTimersByTimeAsync(2_300); });
   expect(onVerified).toHaveBeenCalledWith('session', { livenessConfidence: 98, faceConfidence: 91 }, expect.stringContaining('data:image/jpeg'));

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { FaceCapturePreview } from './FaceCapturePreview';
+import { captureFrame } from './captureFrame';
 import { supabase } from '@/integrations/supabase/client';
 import { kioskDeviceHeaders } from '@/services/kioskDeviceService';
 import { requireActiveOrganizationId } from '@/services/organizationScope';
@@ -67,16 +67,7 @@ export function FacialIdentification({ companyId, scope, stream, onIdentified, o
           if (!active) return;
           setCaptureStatus(attempt===0?'Identificando...':'Ajustando a captura. Continue olhando para a câmera...');
           const canvas = document.createElement('canvas');
-          const scale = Math.min(640 / video.videoWidth, 480 / video.videoHeight, 1);
-          canvas.width = Math.max(64, Math.round(video.videoWidth * scale));
-          canvas.height = Math.max(64, Math.round(video.videoHeight * scale));
-          const context = canvas.getContext('2d', { alpha: false });
-          if (!context) throw new Error('Não foi possível capturar a imagem.');
-          context.drawImage(video, 0, 0, canvas.width, canvas.height);
-          let quality = 0.82;
-          let frame = canvas.toDataURL('image/jpeg', quality);
-          while (frame.length > 333_000 && quality > 0.45) { quality -= 0.08; frame = canvas.toDataURL('image/jpeg', quality); }
-          if (frame.length > 333_000) throw new Error('Imagem capturada muito grande.');
+          const frame = captureFrame(video, canvas);
           const { data, error } = await (scope?.client || supabase).functions.invoke<IdentifiedEmployee>('biometric-session', {
             headers: scope ? {} : kioskDeviceHeaders(),
             body: { action: 'identify', organizationId: scope?.organizationId || requireActiveOrganizationId(), companyId, frame },
@@ -105,27 +96,6 @@ export function FacialIdentification({ companyId, scope, stream, onIdentified, o
     };
   }, [companyId, scope, stream]);
 
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold text-white">Reconhecimento facial</h2>
-        <Button size="icon" variant="ghost" onClick={onCancel} aria-label="Cancelar">
-          <X className="h-4 w-4" />
-        </Button>
-      </div>
-      <div className="relative overflow-hidden rounded-xl border border-white/10 bg-black">
-        <video ref={videoRef} className="aspect-video w-full object-cover" playsInline muted autoPlay
-          aria-label="Prévia da câmera para reconhecimento facial" />
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="h-4/5 w-3/5 rounded-[45%] border-2 border-primary/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.25)]" />
-        </div>
-        <div className="absolute inset-x-0 bottom-0 bg-black/65 px-4 py-3 text-center text-sm text-white">
-          Posicione seu rosto na área indicada e olhe para a câmera.
-        </div>
-      </div>
-      <p className="flex items-center justify-center gap-2 text-sm text-white/70" role="status">
-        <Loader2 className="h-4 w-4 animate-spin" /> {captureStatus}
-      </p>
-    </div>
-  );
+  return <FaceCapturePreview videoRef={videoRef} label="Prévia da câmera para reconhecimento facial"
+    status={captureStatus} busy onCancel={onCancel} />;
 }

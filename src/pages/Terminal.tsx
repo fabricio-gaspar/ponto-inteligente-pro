@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import '@/components/kiosk/face-capture.css';
 import { AlertTriangle, CheckCircle2, House, Loader2, ScanFace, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,11 +12,12 @@ import { terminalClient, type BiometricScope } from '@/services/terminalClient';
 import { isTerminalMode, setTerminalMode } from '@/services/terminalMode';
 import { zonedTime } from '@/services/workdayService';
 
-type View='home'|'processing'|'identify'|'verify'|'success'|'error'|'uncertain';
+type View='home'|'processing'|'identify'|'verify'|'success'|'test-success'|'error'|'uncertain';
 interface TerminalConfig { organizationId:string; companyId:string;companyName:string;organizationName:string;timezone:string;registrationRequired:boolean;biometricsRequired:boolean;locationRequired:boolean;fullscreenAuto:boolean;soundEnabled:boolean;autoReturn:boolean;returnSeconds:number }
 interface TerminalEmployee { employeeId:string;employeeName:string;companyId:string }
 interface PunchItem { id:string;timestamp:string;type:string }
 interface Receipt { number:string;payloadHash:string }
+interface Position { latitude:number;longitude:number }
 interface Pending { organizationId:string;employeeId:string;sessionId?:string;capturedAt:string;idempotencyKey:string;latitude?:number;longitude?:number }
 interface RecordResult { punch:{punchId:string;timestamp:string;type:string};receipt:Receipt }
 const PENDING_KEY='ponto:terminal-pending';
@@ -44,9 +47,17 @@ function readPending():Pending|null {
     return value as Pending;
   } catch { sessionStorage.removeItem(PENDING_KEY);return null; }
 }
-async function coordinates():Promise<{latitude?:number;longitude?:number}> {
-  if(!navigator.geolocation)return {};
-  try { const position=await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:7000,maximumAge:30000}));return {latitude:position.coords.latitude,longitude:position.coords.longitude}; } catch { return {}; }
+class LocationRequiredError extends Error {}
+async function coordinates():Promise<Position> {
+  if(!navigator.geolocation)throw new LocationRequiredError('Este aparelho não disponibiliza a localização. Ative os Serviços de Localização para registrar o ponto.');
+  try {
+    const position=await new Promise<GeolocationPosition>((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:10000,maximumAge:30000}));
+    return {latitude:position.coords.latitude,longitude:position.coords.longitude};
+  } catch(cause) {
+    const code=(cause as GeolocationPositionError|null)?.code;
+    if(code===1)throw new LocationRequiredError('Permita a localização para este site no Safari e nos Ajustes do aparelho. Depois, tente novamente.');
+    throw new LocationRequiredError('Não foi possível obter a localização. Confira os Serviços de Localização e a conexão do aparelho e tente novamente.');
+  }
 }
 function dateAndTime(zone:string,now:Date) {
   try { return {date:new Intl.DateTimeFormat('pt-BR',{timeZone:zone,weekday:'long',day:'numeric',month:'long'}).format(now),time:new Intl.DateTimeFormat('pt-BR',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now)}; }
@@ -55,6 +66,9 @@ function dateAndTime(zone:string,now:Date) {
 function punchLabel(type:string){return type==='ENTRADA'||type==='FIM_INTERVALO'?'Entrada':'Saída';}
 
 export default function Terminal() {
+  const {search}=useLocation();
+  const testMode=new URLSearchParams(search).get('teste')==='1';
+  const testCaptureRef=useRef(false);const positionRef=useRef<Position|null>(null);
   const [config,setConfig]=useState<TerminalConfig|null>(null);const [loading,setLoading]=useState(true);const [code,setCode]=useState('');const [busy,setBusy]=useState(false);
   const [view,setView]=useState<View>('home');const [message,setMessage]=useState('');const [employee,setEmployee]=useState<TerminalEmployee|null>(null);const [registration,setRegistration]=useState('');
   const [stream,setStream]=useState<MediaStream|null>(null);const streamRef=useRef<MediaStream|null>(null);const audioRef=useRef<AudioContext|null>(null);const attemptRef=useRef(0);const resetTimer=useRef<number|null>(null);
@@ -66,14 +80,35 @@ export default function Terminal() {
   const confirmationSound=useCallback(()=>{try{const audio=audioRef.current;if(!audio||audio.state!=='running')return;const tone=audio.createOscillator();const gain=audio.createGain();tone.frequency.value=740;gain.gain.setValueAtTime(0.08,audio.currentTime);gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+0.18);tone.connect(gain);gain.connect(audio.destination);tone.start();tone.stop(audio.currentTime+0.18);}catch{/* A sound failure never changes a punch. */}},[]);
   const scope=useMemo<BiometricScope|undefined>(()=>config?{organizationId:config.organizationId,client:terminalClient}:undefined,[config]);
   const stopCamera=useCallback(()=>{attemptRef.current+=1;streamRef.current?.getTracks().forEach(track=>track.stop());streamRef.current=null;setStream(null);},[]);
-  const reset=useCallback(()=>{if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);resetTimer.current=null;stopCamera();setView('home');setMessage('');setEmployee(null);setRegistration('');setPunch(null);setReceipt(null);setToday([]);},[stopCamera]);
+  const reset=useCallback(()=>{if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);resetTimer.current=null;stopCamera();positionRef.current=null;setView('home');setMessage('');setEmployee(null);setRegistration('');setPunch(null);setReceipt(null);setToday([]);},[stopCamera]);
   const loadStatus=useCallback(async()=>{const result=await terminalCall<TerminalConfig>('kiosk-terminal',{action:'status'});setConfig(result);setTerminalMode(true);const pending=readPending();if(pending&&pending.organizationId===result.organizationId){setMessage('A confirmação da última tentativa ficou pendente. Confira antes de iniciar outra.');setView('uncertain');}return result;},[]);
   useEffect(()=>{let active=true;const initialize=async()=>{try{await loadStatus();}catch{if(active&&isTerminalMode()){setMessage('Este terminal está sem conexão ou foi desativado. Solicite ajuda ao responsável.');setView('error');}}finally{if(active)setLoading(false);}};void initialize();const timer=window.setInterval(()=>setNow(new Date()),1000);return()=>{active=false;window.clearInterval(timer);if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);stopCamera();if(audioRef.current)void audioRef.current.close().catch(()=>undefined);};},[loadStatus,stopCamera]);
   const pair=async(event:React.FormEvent)=>{event.preventDefault();setBusy(true);setMessage('');try{
     const session=await supabase.auth.getSession();if(session.data.session){const result=await supabase.auth.signOut({scope:'local'});if(result.error)throw result.error;}
     await terminalCall('kiosk-terminal',{action:'pair',code});setCode('');await loadStatus();
   }catch(cause){setMessage(cause instanceof Error?cause.message:'Não foi possível vincular o aparelho.');}finally{setBusy(false);}};
-  const startFace=useCallback(async()=>{if(!config)return;prepareDevice();if(!navigator.onLine){setMessage('A identificação facial precisa de conexão com o servidor.');setView('error');return;}if(!navigator.mediaDevices?.getUserMedia){setMessage('Este aparelho não oferece acesso seguro à câmera.');setView('error');return;}const attempt=++attemptRef.current;setView('processing');setMessage('Abrindo a câmera...');try{const video=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:640,max:1280},height:{ideal:480,max:960}}});if(attemptRef.current!==attempt){video.getTracks().forEach(track=>track.stop());return;}streamRef.current=video;setStream(video);setView('identify');}catch(cause){if(attemptRef.current===attempt){setMessage(cause instanceof DOMException&&cause.name==='NotAllowedError'?'Permita o acesso à câmera para usar o reconhecimento facial.':'Não foi possível abrir a câmera. Verifique as permissões do aparelho.');setView('error');}}},[config,prepareDevice]);
+  const startFace=useCallback(async()=>{
+    if(!config)return;
+    testCaptureRef.current=testMode;positionRef.current=null;
+    if(testMode&&!config.biometricsRequired){setMessage('A biometria está desativada para este estabelecimento.');setView('error');return;}
+    prepareDevice();
+    if(!navigator.onLine){setMessage('A identificação facial precisa de conexão com o servidor.');setView('error');return;}
+    if(!navigator.mediaDevices?.getUserMedia){setMessage('Este aparelho não oferece acesso seguro à câmera.');setView('error');return;}
+    const attempt=++attemptRef.current;setView('processing');setMessage('Abrindo a câmera...');let video:MediaStream|null=null;
+    try{
+      video=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:720,max:1280},height:{ideal:960,max:1280}}});
+      if(attemptRef.current!==attempt){video.getTracks().forEach(track=>track.stop());return;}
+      streamRef.current=video;
+      if(config.locationRequired&&!testMode){setMessage('Confirme a localização para registrar o ponto...');positionRef.current=await coordinates();}
+      if(attemptRef.current!==attempt){video.getTracks().forEach(track=>track.stop());return;}
+      setStream(video);setView('identify');
+    }catch(cause){
+      video?.getTracks().forEach(track=>track.stop());if(streamRef.current===video)streamRef.current=null;
+      if(attemptRef.current===attempt){
+        setMessage(cause instanceof LocationRequiredError?cause.message:cause instanceof DOMException&&cause.name==='NotAllowedError'?'Permita o acesso à câmera para usar o reconhecimento facial.':'Não foi possível abrir a câmera. Verifique as permissões do aparelho.');setView('error');
+      }
+    }
+  },[config,prepareDevice,testMode]);
   const complete=useCallback(async(pending:Pending,learningFrame?:string)=>{setView('processing');setMessage('Confirmando registro...');sessionStorage.setItem(PENDING_KEY,JSON.stringify(pending));try{
     const result=await terminalCall<RecordResult>('record-punch',{organizationId:pending.organizationId,employeeId:pending.employeeId,type:'AUTO',source:'kiosk',capturedAt:pending.capturedAt,idempotencyKey:pending.idempotencyKey,biometricSessionId:pending.sessionId,latitude:pending.latitude,longitude:pending.longitude});
     sessionStorage.removeItem(PENDING_KEY);setPunch(result.punch);setReceipt(result.receipt);setView('success');if(config?.soundEnabled)confirmationSound();
@@ -81,11 +116,36 @@ export default function Terminal() {
     if(learningFrame&&pending.sessionId)void terminalCall('biometric-session',{action:'learn',organizationId:pending.organizationId,sessionId:pending.sessionId,frame:learningFrame}).catch(()=>undefined);
     if(config?.autoReturn)resetTimer.current=window.setTimeout(reset,Math.max(1,Math.min(30,config.returnSeconds))*1000);
   }catch(cause){const failure=cause instanceof TerminalError?cause:new TerminalError('Não foi possível confirmar o registro.');if(failure.code&&['VALIDATION_ERROR','LOCATION_REQUIRED','OUTSIDE_GEOFENCE','GEOFENCE_CONFIG','BIOMETRICS_REQUIRED','INVALID_BIOMETRIC_PROOF','STALE_TERMINAL_CAPTURE'].includes(failure.code)){sessionStorage.removeItem(PENDING_KEY);setMessage(failure.message);setView('error');}else{setMessage('A confirmação ficou pendente. Tente novamente antes de iniciar outro registro.');setView('uncertain');}}},[reset,config,confirmationSound]);
-  const register=useCallback(async(person:TerminalEmployee,sessionId?:string,frame?:string)=>{if(!config)return;const position=config.locationRequired?await coordinates():{};await complete({organizationId:config.organizationId,employeeId:person.employeeId,sessionId,capturedAt:new Date().toISOString(),idempotencyKey:crypto.randomUUID(),...position},frame);},[complete,config]);
-  const findRegistration=async(event:React.FormEvent)=>{event.preventDefault();if(!config||!registration.trim())return;prepareDevice();setView('processing');setMessage('Localizando cadastro...');try{const result=await terminalCall<{employees:Array<{id:string;nome:string;empresa_id:string;facial_enabled:boolean}>}>('kiosk-directory',{organizationId:config.organizationId,registration:registration.trim()});const match=result.employees.find(item=>item.empresa_id===config.companyId);if(!match)throw new Error('Funcionário não encontrado neste estabelecimento.');const person={employeeId:match.id,employeeName:match.nome,companyId:match.empresa_id};setEmployee(person);if(config.biometricsRequired){if(!match.facial_enabled)throw new Error('O cadastro facial ainda não está habilitado. Procure o responsável.');setView('verify');}else await register(person);}catch(cause){setMessage(cause instanceof Error?cause.message:'Cadastro não localizado.');setView('error');}};
+  const register=useCallback(async(person:TerminalEmployee,sessionId?:string,frame?:string)=>{
+    if(!config)return;
+    if(testCaptureRef.current||testMode){
+      if(!sessionId){setMessage('O teste exige uma validação facial aprovada.');setView('error');return;}
+      setEmployee(person);setView('test-success');resetTimer.current=window.setTimeout(reset,20000);return;
+    }
+    if(config.locationRequired&&!positionRef.current){setMessage('A localização é necessária. Confira as permissões do aparelho e tente novamente.');setView('error');return;}
+    await complete({organizationId:config.organizationId,employeeId:person.employeeId,sessionId,capturedAt:new Date().toISOString(),idempotencyKey:crypto.randomUUID(),...(positionRef.current||{})},frame);
+  },[complete,config,reset,testMode]);
+  const findRegistration=async(event:React.FormEvent)=>{
+    event.preventDefault();if(!config||!registration.trim())return;
+    testCaptureRef.current=testMode;positionRef.current=null;
+    if(testMode&&!config.biometricsRequired){setMessage('A biometria está desativada para este estabelecimento.');setView('error');return;}
+    prepareDevice();setView('processing');setMessage('Localizando cadastro...');
+    try{
+      if(config.locationRequired&&!testMode){setMessage('Confirme a localização para registrar o ponto...');positionRef.current=await coordinates();}
+      const result=await terminalCall<{employees:Array<{id:string;nome:string;empresa_id:string;facial_enabled:boolean}>}>('kiosk-directory',{organizationId:config.organizationId,registration:registration.trim()});
+      const match=result.employees.find(item=>item.empresa_id===config.companyId);if(!match)throw new Error('Funcionário não encontrado neste estabelecimento.');
+      const person={employeeId:match.id,employeeName:match.nome,companyId:match.empresa_id};setEmployee(person);
+      if(config.biometricsRequired){if(!match.facial_enabled)throw new Error('O cadastro facial ainda não está habilitado. Procure o responsável.');setView('verify');}else await register(person);
+    }catch(cause){setMessage(cause instanceof Error?cause.message:'Cadastro não localizado.');setView('error');}
+  };
   if(loading)return <main className="grid min-h-screen place-items-center" role="status">Preparando terminal...</main>;
   if(!config)return <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6"><h1 className="text-2xl font-semibold">Vincular quiosque</h1><p className="text-sm text-muted-foreground">No painel da empresa, gere um código em Configurações → Jornada e dispositivos → Dispositivos autorizados. Informe-o neste aparelho dedicado.</p><p className="text-sm text-muted-foreground">Ao vincular, sessões administrativas abertas neste navegador serão encerradas.</p><form className="space-y-4" onSubmit={pair}><label htmlFor="pair-code" className="text-sm font-medium">Código de vinculação</label><Input id="pair-code" autoComplete="off" spellCheck={false} required value={code} onChange={event=>setCode(event.target.value)} placeholder="Digite o código"/><Button className="w-full" disabled={busy}>{busy?'Vinculando…':'Vincular aparelho'}</Button></form>{message&&<p role="alert" className="text-sm text-destructive">{message}</p>}</main>;
+  if(view==='test-success')return <main className="terminal-face-stage"><section className="w-full max-w-md space-y-5 text-center"><CheckCircle2 className="mx-auto h-16 w-16 text-emerald-400"/><h1 className="text-2xl font-semibold">Identificação confirmada</h1><p className="text-lg">{employee?.employeeName}</p><p>Nenhum ponto foi registrado neste teste.</p><Button className="w-full" onClick={reset}>Testar novamente</Button><Link className="block py-2 underline" to="/terminal" onClick={reset}>Voltar ao quiosque</Link></section></main>;
   const formatted=dateAndTime(config.timezone,now);const steps=today.map(item=>({id:item.id,label:punchLabel(item.type),time:zonedTime(item.timestamp,config.timezone)}));
-  if(view==='home'||view==='success')return <EmployeeHome brand={config.organizationName} date={formatted.date.charAt(0).toUpperCase()+formatted.date.slice(1)} time={formatted.time} status={view==='success'?'Ponto registrado':'Aguardando identificação'} employeeName={view==='success'?employee?.employeeName:undefined} location={config.companyName} steps={view==='success'?steps:null} timelineMessage="Toque para registrar seu ponto." onRegister={view==='success'?reset:()=>{if(config.registrationRequired)document.getElementById('terminal-registration')?.focus();else void startFace();}} registerLabel={view==='success'?'Concluir':'Registrar ponto'} registerIcon={view==='success'?CheckCircle2:ScanFace} registerAction={view==='home'&&config.registrationRequired?<form className="employee-home__registration" onSubmit={findRegistration}><label htmlFor="terminal-registration">Matrícula</label><Input id="terminal-registration" value={registration} onChange={event=>setRegistration(event.target.value)} placeholder="Matrícula"/><button className="employee-home__register" disabled={!registration.trim()}>Continuar</button></form>:undefined} actions={[]} navigation={[{id:'home',label:'Início',icon:House,active:true,onClick:reset}]}>{view==='success'&&punch&&<section className="employee-home__receipt"><h2><ShieldCheck size={19}/>Comprovante</h2><p>{employee?.employeeName||'Registro confirmado'} · {punchLabel(punch.type)} às {zonedTime(punch.timestamp,config.timezone)}</p>{receipt&&<><p>Número: {receipt.number}</p><p className="employee-home__receipt-note">Hash: {receipt.payloadHash}</p></>}{config.autoReturn&&<p>A tela retorna ao início automaticamente.</p>}</section>}</EmployeeHome>;
-  return <main className="grid min-h-screen place-items-center bg-slate-950 p-4 text-white"><section className="w-full max-w-xl rounded-3xl border border-white/10 bg-white/5 p-6">{view==='processing'&&<div className="space-y-4 text-center" role="status"><Loader2 className="mx-auto h-12 w-12 animate-spin"/><p>{message}</p></div>}{view==='identify'&&stream&&scope&&<FacialIdentification companyId={config.companyId} scope={scope} stream={stream} onIdentified={person=>{setEmployee(person);setView('verify');}} onError={error=>{setMessage(error);setView('error');}} onCancel={reset}/>} {view==='verify'&&employee&&scope&&<BiometricLiveness employeeId={employee.employeeId} employeeName="Aguarde a validação." scope={scope} initialStream={stream} autoStart onCancel={reset} onVerified={(session,scores,frame)=>register(employee,session,frame)}/>} {(view==='error'||view==='uncertain')&&<div className="space-y-4 text-center" role="alert"><AlertTriangle className="mx-auto h-12 w-12 text-amber-400"/><h1 className="text-xl font-semibold">{view==='uncertain'?'Confirmação pendente':'Registro não concluído'}</h1><p>{message}</p>{view==='uncertain'?<Button className="w-full" onClick={()=>{const pending=readPending();if(pending)void complete(pending);}}>Verificar novamente</Button>:<Button className="w-full" onClick={reset}>Tentar novamente</Button>}</div>}</section></main>;
+  if(view==='home'||view==='success')return <EmployeeHome brand={config.organizationName} date={formatted.date.charAt(0).toUpperCase()+formatted.date.slice(1)} time={formatted.time} status={view==='success'?'Ponto registrado':'Aguardando identificação'} employeeName={view==='success'?employee?.employeeName:undefined} location={config.companyName} steps={view==='success'?steps:null} timelineMessage={testMode?'Teste de câmera: nenhum ponto será registrado.':'Toque para registrar seu ponto.'} onRegister={view==='success'?reset:()=>{if(config.registrationRequired)document.getElementById('terminal-registration')?.focus();else void startFace();}} registerLabel={view==='success'?'Concluir':testMode?'Iniciar teste facial':'Registrar ponto'} registerIcon={view==='success'?CheckCircle2:ScanFace} registerAction={view==='home'&&config.registrationRequired?<form className="employee-home__registration" onSubmit={findRegistration}><label htmlFor="terminal-registration">Matrícula</label><Input id="terminal-registration" value={registration} onChange={event=>setRegistration(event.target.value)} placeholder="Matrícula"/><button className="employee-home__register" disabled={!registration.trim()}>Continuar</button></form>:undefined} actions={[]} navigation={[{id:'home',label:'Início',icon:House,active:true,onClick:reset}]}>{view==='success'&&punch&&<section className="employee-home__receipt"><h2><ShieldCheck size={19}/>Comprovante</h2><p>{employee?.employeeName||'Registro confirmado'} · {punchLabel(punch.type)} às {zonedTime(punch.timestamp,config.timezone)}</p>{receipt&&<><p>Número: {receipt.number}</p><p className="employee-home__receipt-note">Hash: {receipt.payloadHash}</p></>}{config.autoReturn&&<p>A tela retorna ao início automaticamente.</p>}</section>}</EmployeeHome>;
+  if((view==='identify'&&stream&&scope)||(view==='verify'&&employee&&scope))return <main className="terminal-face-stage">
+    {view==='identify'&&stream&&scope&&<FacialIdentification companyId={config.companyId} scope={scope} stream={stream} onIdentified={person=>{setEmployee(person);setView('verify');}} onError={error=>{setMessage(error);setView('error');}} onCancel={reset}/>}
+    {view==='verify'&&employee&&scope&&<BiometricLiveness employeeId={employee.employeeId} employeeName="Aguarde a validação." scope={scope} initialStream={stream} autoStart onCancel={reset} onVerified={(session,scores,frame)=>register(employee,session,frame)}/>}
+  </main>;
+  return <main className="grid min-h-screen place-items-center bg-slate-950 p-4 text-white"><section className="w-full max-w-xl rounded-3xl border border-white/10 bg-white/5 p-6">{view==='processing'&&<div className="space-y-4 text-center" role="status"><Loader2 className="mx-auto h-12 w-12 animate-spin"/><p>{message}</p></div>}{(view==='error'||view==='uncertain')&&<div className="space-y-4 text-center" role="alert"><AlertTriangle className="mx-auto h-12 w-12 text-amber-400"/><h1 className="text-xl font-semibold">{view==='uncertain'?'Confirmação pendente':'Registro não concluído'}</h1><p>{message}</p>{view==='uncertain'?(testMode?<Link className="block py-2 underline" to="/terminal">Voltar ao quiosque para conferir a marcação pendente</Link>:<Button className="w-full" onClick={()=>{const pending=readPending();if(pending)void complete(pending);}}>Verificar novamente</Button>):<Button className="w-full" onClick={reset}>Tentar novamente</Button>}</div>}</section></main>;
 }

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Camera, Loader2, X } from 'lucide-react';
+import { FaceCapturePreview } from './FaceCapturePreview';
+import { captureFrame as encodeFrame } from './captureFrame';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { requireActiveOrganizationId } from '@/services/organizationScope';
@@ -26,8 +28,6 @@ interface BiometricLivenessProps {
   ) => Promise<void> | void;
   onCancel: () => void;
 }
-
-const MAX_FRAME_DATA_URL_LENGTH = 333_000;
 
 function wait(milliseconds: number) {
   return new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds));
@@ -71,7 +71,6 @@ export function BiometricLiveness({
   const [session, setSession] = useState<CreatedSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<CapturePhase>('ready');
-  const [cameraReady, setCameraReady] = useState(false);
   const [checking, setChecking] = useState(false);
   const [sessionAttempt, setSessionAttempt] = useState(0);
   const autoStartedRef = useRef(false);
@@ -81,7 +80,6 @@ export function BiometricLiveness({
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
-    setCameraReady(false);
   }, []);
 
   useEffect(() => {
@@ -130,8 +128,8 @@ export function BiometricLiveness({
       audio: false,
       video: {
         facingMode: 'user',
-        width: { ideal: 640, max: 1280 },
-        height: { ideal: 480, max: 960 },
+        width: { ideal: 720, max: 1280 },
+        height: { ideal: 960, max: 1280 },
       },
     });
     streamRef.current = stream;
@@ -155,7 +153,6 @@ export function BiometricLiveness({
       };
       check();
     });
-    setCameraReady(true);
   }, []);
 
   const captureFrame = useCallback(() => {
@@ -164,22 +161,7 @@ export function BiometricLiveness({
     if (!video || !canvas || video.videoWidth < 1 || video.videoHeight < 1) {
       throw new Error('A câmera ainda não está pronta.');
     }
-    const scale = Math.min(640 / video.videoWidth, 480 / video.videoHeight, 1);
-    canvas.width = Math.max(64, Math.round(video.videoWidth * scale));
-    canvas.height = Math.max(64, Math.round(video.videoHeight * scale));
-    const context = canvas.getContext('2d', { alpha: false });
-    if (!context) throw new Error('Não foi possível capturar a imagem.');
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    let quality = 0.82;
-    let frame = canvas.toDataURL('image/jpeg', quality);
-    while (frame.length > MAX_FRAME_DATA_URL_LENGTH && quality > 0.45) {
-      quality -= 0.08;
-      frame = canvas.toDataURL('image/jpeg', quality);
-    }
-    if (frame.length > MAX_FRAME_DATA_URL_LENGTH) {
-      throw new Error('A imagem capturada excedeu o limite seguro.');
-    }
-    return frame;
+    return encodeFrame(video, canvas);
   }, []);
 
   const handleStart = useCallback(async () => {
@@ -304,56 +286,12 @@ export function BiometricLiveness({
     : 'Posicione o rosto dentro da área e inicie.';
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="font-semibold text-white">Validação facial</h2>
-          <p className="text-xs text-white/60">{employeeName}</p>
-        </div>
-        <Button size="icon" variant="ghost" onClick={cancel} aria-label="Cancelar">
-          <X className="h-4 w-4" />
-        </Button>
-      </div>
-
-      <div className="relative overflow-hidden rounded-xl border border-white/10 bg-black">
-        <video
-          ref={videoRef}
-          className="aspect-video w-full object-cover"
-          playsInline
-          muted
-          autoPlay
-          aria-label="Prévia da câmera para prova de vida"
-        />
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="h-4/5 w-3/5 rounded-[45%] border-2 border-primary/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.25)]" />
-        </div>
-        <div className="absolute inset-x-0 bottom-0 bg-black/65 px-4 py-3 text-center text-sm text-white">
-          {instruction}
-        </div>
-      </div>
-
+    <FaceCapturePreview videoRef={videoRef} label="Prévia da câmera para prova de vida"
+      status={instruction} busy={checking} onCancel={cancel}>
       <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
-
-      <div className="flex items-center justify-between gap-3 text-xs text-white/60">
-        <span>{cameraReady ? 'Câmera pronta' : 'A câmera será solicitada ao iniciar'}</span>
-        <span>Validação automática</span>
-      </div>
-
-      <Button
-        size="lg"
-        className="w-full"
-        disabled={checking}
-        onClick={handleStart}
-      >
-        {checking ? (
-          <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> {phase === 'upload' ? 'Validando' : 'Capturando'}</>
-        ) : (
-          <><Camera className="mr-2 h-4 w-4" /> Iniciar validação facial</>
-        )}
-      </Button>
-      <p className="text-center text-[11px] text-white/45">
-        As imagens são enviadas apenas ao servidor biométrico interno para esta sessão.
-      </p>
-    </div>
+      {!autoStart && <div className="face-capture__actions"><Button size="lg" className="w-full" disabled={checking} onClick={handleStart}>
+        {checking ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> {phase === 'upload' ? 'Validando' : 'Capturando'}</> : <><Camera className="mr-2 h-4 w-4" /> Iniciar validação facial</>}
+      </Button></div>}
+    </FaceCapturePreview>
   );
 }
