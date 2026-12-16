@@ -30,6 +30,12 @@ A versão integrada `8271137` foi publicada na VPS. As migrations foram executad
 
 A listagem do painel também deve mostrar o plano comercial em vez do código da assinatura operacional. A migration `20261217120000_master_customer_plan_names.sql` expõe somente os nomes dos planos para quem tem permissão de leitura de clientes; a aplicação deve consultá-la e manter o estado de avaliação separado. Validar navegador e publicar a atualização visual após os testes. Não há cobrança externa configurada ou teste com batida real nesta etapa.
 
+## Verificação publicada e oportunidades (16/12/2026)
+
+O frontend `9d42402` foi publicado e o navegador autenticado exibiu os três planos, a organização solicitada no Profissional e o quiosque existente, sem marcação real. As funções Master de integração, gateway, tarefas e webhook foram instaladas sem credenciais, agendamento ou cobrança externa; o painel informa que o Asaas não está configurado. O teste facial completo ainda depende de uma pessoa diante da câmera. A política comercial vigente libera os recursos nos planos, inclusive em avaliação; os preços e limites dos planos permanecem pendentes.
+
+A edição de oportunidades preserva a etapa e registra auditoria; a duplicação cria um novo registro independente. A migration `20261217130000_master_lead_edit.sql` foi aplicada após testes no banco e no navegador com dados fictícios. Publicar o frontend correspondente após o build e verificar o resultado. Custos, chamados, contratos, dispositivos e outras áreas ainda exigem revisão das ações cabíveis e testes completos; não afirmar que todos os CRUDs ou a integração externa estão homologados.
+
 ## Entregas e pendências
 
 | Área | Situação e evidências | Falta para a especificação completa |
