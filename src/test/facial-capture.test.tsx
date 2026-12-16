@@ -122,3 +122,18 @@ it('cria uma nova sessão e reabre a câmera ao tentar novamente', async () => {
   expect(getUserMedia).toHaveBeenCalledOnce();
   expect(onVerified).toHaveBeenCalledWith('session-2', { livenessConfidence: 98, faceConfidence: 91 }, expect.stringContaining('data:image/jpeg'));
 });
+
+it('reinicia a identificação antes de tentar novamente uma validação facial sem matrícula', async () => {
+  const restart=vi.fn();const verified=vi.fn();
+  mocks.invoke.mockImplementation(async (_name,options)=>options.body.action==='create'
+    ? {data:{sessionId:'session',expiresAt:'2099-01-01'},error:null}
+    : {data:null,error:new Error('Não aprovada')});
+  const stream={getTracks:()=>[{stop:vi.fn()}]} as unknown as MediaStream;
+  render(<BiometricLiveness employeeId="employee" employeeName="Pessoa" initialStream={stream} autoStart
+    onVerified={verified} onCancel={vi.fn()} onRetryIdentification={restart}/>);
+  await act(async()=>{await Promise.resolve();});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(2300);});
+  fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));
+  expect(restart).toHaveBeenCalledOnce();expect(verified).not.toHaveBeenCalled();
+  expect(mocks.invoke.mock.calls.filter(([,options])=>options.body.action==='create')).toHaveLength(1);
+});

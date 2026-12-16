@@ -27,6 +27,7 @@ interface BiometricLivenessProps {
     learningFrame: string,
   ) => Promise<void> | void;
   onCancel: () => void;
+  onRetryIdentification?: () => void;
 }
 
 function wait(milliseconds: number) {
@@ -64,6 +65,7 @@ export function BiometricLiveness({
   autoStart = false,
   onVerified,
   onCancel,
+  onRetryIdentification,
 }: BiometricLivenessProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -241,13 +243,18 @@ export function BiometricLiveness({
 
   const retry = useCallback(() => {
     runRef.current += 1;
+    if (onRetryIdentification) {
+      stopCamera();
+      onRetryIdentification();
+      return;
+    }
     autoStartedRef.current = false;
     setError(null);
     setSession(null);
     setChecking(false);
     setPhase('ready');
     setSessionAttempt((previous) => previous + 1);
-  }, []);
+  }, [onRetryIdentification, stopCamera]);
 
   if (error) {
     return (

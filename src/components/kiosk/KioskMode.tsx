@@ -585,6 +585,10 @@ export function KioskMode() {
               initialStream={faceStream}
               autoStart={Boolean(faceStream)}
               onCancel={reset}
+              onRetryIdentification={requireRegistration ? undefined : () => {
+                reset();
+                void handleFaceStart();
+              }}
               onVerified={async (sessionId, scores, learningFrame) => {
                 await completePunch(employee, sessionId, scores.faceConfidence, learningFrame);
               }}

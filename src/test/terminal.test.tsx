@@ -9,7 +9,7 @@ vi.mock('@/services/terminalClient',()=>({terminalClient:{functions:{invoke:mock
 vi.mock('@/services/terminalMode',()=>({isTerminalMode:()=>mocks.mode,setTerminalMode:(value:boolean)=>{mocks.mode=value;}}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{auth:{getSession:mocks.getSession,signOut:mocks.signOut}}}));
 vi.mock('@/components/kiosk/FacialIdentification',()=>({FacialIdentification:({onIdentified}:{onIdentified:(person:unknown)=>void})=><button onClick={()=>onIdentified({employeeId:'10000000-0000-4000-8000-000000000002',employeeName:'Fabrício Gaspar',companyId:'company'})}>Simular identificação</button>}));
-vi.mock('@/components/kiosk/BiometricLiveness',()=>({BiometricLiveness:({onVerified}:{onVerified:(session:string,scores:object,frame:string)=>void})=><button onClick={()=>onVerified('10000000-0000-4000-8000-000000000003',{},'image')}>Simular validação</button>}));
+vi.mock('@/components/kiosk/BiometricLiveness',()=>({BiometricLiveness:({onVerified,onRetryIdentification}:{onVerified:(session:string,scores:object,frame:string)=>void;onRetryIdentification?:()=>void})=><><button onClick={()=>onVerified('10000000-0000-4000-8000-000000000003',{},'image')}>Simular validação</button>{onRetryIdentification&&<button onClick={onRetryIdentification}>Simular nova tentativa</button>}</>}));
 const config={organizationId:'10000000-0000-4000-8000-000000000001',companyId:'company',organizationName:'ANJOLAV',companyName:'São Roque',timezone:'America/Sao_Paulo',registrationRequired:false,biometricsRequired:true,locationRequired:false,fullscreenAuto:false,soundEnabled:false,autoReturn:true,returnSeconds:5};
 const renderTerminal=(path='/terminal')=>render(<MemoryRouter initialEntries={[path]}><Terminal/></MemoryRouter>);
 const ok=(data:unknown)=>({data,error:null});
@@ -74,5 +74,14 @@ it('não reenvia uma marcação pendente dentro do modo de teste',async()=>{
   expect(await screen.findByText('Confirmação pendente')).toBeInTheDocument();
   expect(screen.getByRole('link',{name:'Voltar ao quiosque para conferir a marcação pendente'})).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Verificar novamente'})).not.toBeInTheDocument();
+  expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch')).toBe(false);
+});
+
+it('reabre a identificação sem preservar a pessoa anterior após falha facial',async()=>{
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Registrar ponto'}));
+  fireEvent.click(await screen.findByText('Simular identificação'));fireEvent.click(screen.getByText('Simular nova tentativa'));
+  expect(await screen.findByText('Simular identificação')).toBeInTheDocument();
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
   expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch')).toBe(false);
 });

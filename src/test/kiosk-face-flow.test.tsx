@@ -58,8 +58,8 @@ vi.mock('@/components/kiosk/FacialIdentification', () => ({
   ),
 }));
 vi.mock('@/components/kiosk/BiometricLiveness', () => ({
-  BiometricLiveness: ({ employeeName, onVerified }: { employeeName: string; onVerified: (id: string, scores: { faceConfidence: number; livenessConfidence: number }, frame: string) => void }) => (
-    <div><span>{employeeName}</span><button onClick={() => onVerified('session', { faceConfidence: 99, livenessConfidence: 99 }, 'frame')}>Simular validação facial</button></div>
+  BiometricLiveness: ({ employeeName, onVerified, onRetryIdentification }: { employeeName: string; onVerified: (id: string, scores: { faceConfidence: number; livenessConfidence: number }, frame: string) => void; onRetryIdentification?: () => void }) => (
+    <div><span>{employeeName}</span><button onClick={() => onVerified('session', { faceConfidence: 99, livenessConfidence: 99 }, 'frame')}>Simular validação facial</button>{onRetryIdentification && <button onClick={onRetryIdentification}>Simular nova tentativa</button>}</div>
   ),
 }));
 
@@ -158,4 +158,10 @@ it('mostra erro quando a permissão de câmera é negada', async () => {
   render(<KioskMode />);
   fireEvent.click(screen.getByRole('button', { name: 'Registrar ponto' }));
   await waitFor(() => expect(screen.getByText(/permita o acesso à câmera/i)).toBeInTheDocument());
+});
+
+it('ao repetir uma validação sem matrícula, identifica a pessoa novamente',async()=>{
+  render(<KioskMode/>);await startFace();fireEvent.click(screen.getByRole('button',{name:'Simular nova tentativa'}));
+  expect(await screen.findByRole('button',{name:'Simular identificação facial'})).toBeInTheDocument();
+  expect(mocks.getUserMedia).toHaveBeenCalledTimes(2);expect(mocks.recordSecurePunch).not.toHaveBeenCalled();
 });
