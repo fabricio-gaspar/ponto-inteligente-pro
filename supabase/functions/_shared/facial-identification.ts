@@ -11,7 +11,8 @@ export function selectFacialCandidate(
 ): FacialCandidateScore | null {
   if (
     !Number.isFinite(minimumScore) || minimumScore < 0.6 || minimumScore > 1 ||
-    !Number.isFinite(minimumMargin) || minimumMargin < 0.05 || minimumMargin > 1 ||
+    !Number.isFinite(minimumMargin) || minimumMargin < 0.05 ||
+    minimumMargin > 1 ||
     candidates.length === 0
   ) return null;
 
@@ -19,7 +20,8 @@ export function selectFacialCandidate(
   for (const candidate of candidates) {
     if (
       !candidate.employeeId || seen.has(candidate.employeeId) ||
-      !Number.isFinite(candidate.score) || candidate.score < -1 || candidate.score > 1
+      !Number.isFinite(candidate.score) || candidate.score < -1 ||
+      candidate.score > 1
     ) return null;
     seen.add(candidate.employeeId);
   }

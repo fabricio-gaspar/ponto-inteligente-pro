@@ -14,9 +14,9 @@ import { selectFacialCandidate } from "../_shared/facial-identification.ts";
 import {
   decryptFaceVector,
   encryptFaceVector,
+  type ReferenceSource,
   sha256String,
   validFaceVector,
-  type ReferenceSource,
 } from "../_shared/uniface-templates.ts";
 
 type ChallengeDirection = "nose_left" | "nose_right";
@@ -57,11 +57,17 @@ async function loadFaceReferences(
   const result = new Map<string, FaceReference[]>();
   const secret = Deno.env.get("UNIFACE_TEMPLATE_KEY") || "";
   if (!/^[0-9a-f]{64}$/i.test(secret) || !employees.length) return result;
-  const digests = new Map(await Promise.all(employees.map(async (employee) =>
-    [employee.id, await sha256String(employee.foto_base64)] as const
-  )));
+  const digests = new Map(
+    await Promise.all(
+      employees.map(async (employee) =>
+        [employee.id, await sha256String(employee.foto_base64)] as const
+      ),
+    ),
+  );
   for (let offset = 0; offset < employees.length; offset += 100) {
-    const ids = employees.slice(offset, offset + 100).map((employee) => employee.id);
+    const ids = employees.slice(offset, offset + 100).map((employee) =>
+      employee.id
+    );
     const { data, error } = await supabase.from("uniface_face_references")
       .select("employee_id,reference_digest,encrypted_vector,source")
       .eq("organization_id", organizationId).in("employee_id", ids);
@@ -70,15 +76,23 @@ async function loadFaceReferences(
       return new Map();
     }
     for (const row of data || []) {
-      if (row.reference_digest !== digests.get(row.employee_id) ||
-          !["admin", "punch"].includes(row.source) || typeof row.encrypted_vector !== "string") continue;
+      if (
+        row.reference_digest !== digests.get(row.employee_id) ||
+        !["admin", "punch"].includes(row.source) ||
+        typeof row.encrypted_vector !== "string"
+      ) continue;
       const source = row.source as ReferenceSource;
       try {
         const vector = await decryptFaceVector(row.encrypted_vector, secret, {
-          organizationId, employeeId: row.employee_id, referenceDigest: row.reference_digest, source,
+          organizationId,
+          employeeId: row.employee_id,
+          referenceDigest: row.reference_digest,
+          source,
         });
         const existing = result.get(row.employee_id) || [];
-        if (existing.length < 5) result.set(row.employee_id, [...existing, { source, vector }]);
+        if (existing.length < 5) {
+          result.set(row.employee_id, [...existing, { source, vector }]);
+        }
       } catch {
         console.warn("Uma referência facial protegida não pôde ser utilizada.");
       }
@@ -107,7 +121,10 @@ function unifaceConfig() {
       "BIOMETRIC_PROVIDER_UNAVAILABLE",
     );
   }
-  if (parsed.protocol !== "http:" || !["uniface", "127.0.0.1", "localhost"].includes(parsed.hostname)) {
+  if (
+    parsed.protocol !== "http:" ||
+    !["uniface", "127.0.0.1", "localhost"].includes(parsed.hostname)
+  ) {
     throw new HttpError(
       503,
       "Endereço interno do UniFace não permitido.",
@@ -124,20 +141,23 @@ function randomDirection(): ChallengeDirection {
 }
 
 function validFrames(value: unknown): value is [string, string, string] {
-  return Array.isArray(value) && value.length === 3 && value.every((frame) =>
-    typeof frame === "string" &&
-    frame.startsWith("data:image/jpeg;base64,") &&
-    frame.length <= 360_000
-  );
+  return Array.isArray(value) && value.length === 3 &&
+    value.every((frame) =>
+      typeof frame === "string" &&
+      frame.startsWith("data:image/jpeg;base64,") &&
+      frame.length <= 360_000
+    );
 }
 
 function validFrame(value: unknown): value is string {
-  return typeof value === "string" && value.startsWith("data:image/jpeg;base64,") &&
+  return typeof value === "string" &&
+    value.startsWith("data:image/jpeg;base64,") &&
     value.length <= 360_000;
 }
 
 function boundedScore(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 &&
+      value <= 1
     ? value
     : null;
 }
@@ -186,19 +206,31 @@ async function callUniFace(
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    const body = await response.json().catch(() => null) as UnifaceResult | null;
+    const body = await response.json().catch(() => null) as
+      | UnifaceResult
+      | null;
     return { status: response.status, body };
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === "AbortError") {
-      throw new HttpError(504, "O provedor UniFace excedeu o tempo de resposta.", "BIOMETRIC_PROVIDER_TIMEOUT");
+      throw new HttpError(
+        504,
+        "O provedor UniFace excedeu o tempo de resposta.",
+        "BIOMETRIC_PROVIDER_TIMEOUT",
+      );
     }
-    throw new HttpError(503, "O provedor UniFace está indisponível.", "BIOMETRIC_PROVIDER_UNAVAILABLE");
+    throw new HttpError(
+      503,
+      "O provedor UniFace está indisponível.",
+      "BIOMETRIC_PROVIDER_UNAVAILABLE",
+    );
   } finally {
     clearTimeout(timeout);
   }
 }
 
-async function callUniFaceIdentify(payload: Record<string, unknown>): Promise<IdentityResult> {
+async function callUniFaceIdentify(
+  payload: Record<string, unknown>,
+): Promise<IdentityResult> {
   const config = unifaceConfig();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45_000);
@@ -213,18 +245,34 @@ async function callUniFaceIdentify(payload: Record<string, unknown>): Promise<Id
       signal: controller.signal,
     });
     if (response.status === 422) {
-      throw new HttpError(422, "Não foi possível identificar o rosto. Verifique a câmera e a foto cadastrada.", "FACE_IDENTIFICATION_FAILED");
+      throw new HttpError(
+        422,
+        "Não foi possível identificar o rosto. Verifique a câmera e a foto cadastrada.",
+        "FACE_IDENTIFICATION_FAILED",
+      );
     }
     if (!response.ok) {
-      throw new HttpError(503, "O reconhecimento facial está indisponível no momento.", "BIOMETRIC_PROVIDER_UNAVAILABLE");
+      throw new HttpError(
+        503,
+        "O reconhecimento facial está indisponível no momento.",
+        "BIOMETRIC_PROVIDER_UNAVAILABLE",
+      );
     }
     return await response.json() as IdentityResult;
   } catch (cause) {
     if (cause instanceof HttpError) throw cause;
     if (cause instanceof DOMException && cause.name === "AbortError") {
-      throw new HttpError(504, "O reconhecimento facial excedeu o tempo de resposta.", "BIOMETRIC_PROVIDER_TIMEOUT");
+      throw new HttpError(
+        504,
+        "O reconhecimento facial excedeu o tempo de resposta.",
+        "BIOMETRIC_PROVIDER_TIMEOUT",
+      );
     }
-    throw new HttpError(503, "O reconhecimento facial está indisponível no momento.", "BIOMETRIC_PROVIDER_UNAVAILABLE");
+    throw new HttpError(
+      503,
+      "O reconhecimento facial está indisponível no momento.",
+      "BIOMETRIC_PROVIDER_UNAVAILABLE",
+    );
   } finally {
     clearTimeout(timeout);
   }
@@ -238,20 +286,35 @@ async function callUniFaceTemplate(frame: string): Promise<number[] | null> {
   try {
     const response = await fetch(`${config.url}/template`, {
       method: "POST",
-      headers: { "Authorization": `Bearer ${config.token}`, "Content-Type": "application/json" },
+      headers: {
+        "Authorization": `Bearer ${config.token}`,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ session_id: sessionId, frame }),
       signal: controller.signal,
     });
     if (response.status === 422) {
-      throw new HttpError(422, "Não foi possível capturar um rosto com clareza.", "INVALID_BIOMETRIC_CAPTURE");
+      throw new HttpError(
+        422,
+        "Não foi possível capturar um rosto com clareza.",
+        "INVALID_BIOMETRIC_CAPTURE",
+      );
     }
-    if (!response.ok) throw new HttpError(503, "O reconhecimento facial está indisponível.");
-    const body = await response.json() as { session_id?: unknown; passed?: unknown; vector?: unknown };
+    if (!response.ok) {
+      throw new HttpError(503, "O reconhecimento facial está indisponível.");
+    }
+    const body = await response.json() as {
+      session_id?: unknown;
+      passed?: unknown;
+      vector?: unknown;
+    };
     if (body.session_id !== sessionId || typeof body.passed !== "boolean") {
       throw new HttpError(422, "Resposta biométrica inválida.");
     }
     if (!body.passed) return null;
-    if (!validFaceVector(body.vector)) throw new HttpError(422, "Referência facial inválida.");
+    if (!validFaceVector(body.vector)) {
+      throw new HttpError(422, "Referência facial inválida.");
+    }
     return body.vector;
   } catch (cause) {
     if (cause instanceof HttpError) throw cause;
@@ -276,21 +339,31 @@ Deno.serve(async (req) => {
     let deviceCompanyId: string | null = null;
     let adminUserId: string | null = null;
     if (req.headers.has("x-device-id")) {
-      if (body.action === "enroll") throw new HttpError(403, "O cadastro exige acesso administrativo.");
+      if (body.action === "enroll") {
+        throw new HttpError(403, "O cadastro exige acesso administrativo.");
+      }
       const device = await authorizeDevice(req, body.organizationId);
       deviceId = device.deviceId;
       deviceCompanyId = device.companyId;
     } else {
-      const access = await authorizeUser(req, body.organizationId,
-        body.action === "enroll" ? ["owner", "admin"] : ["owner", "admin", "manager", "operator"]);
+      const access = await authorizeUser(
+        req,
+        body.organizationId,
+        body.action === "enroll"
+          ? ["owner", "admin"]
+          : ["owner", "admin", "manager", "operator"],
+      );
       if (body.action === "enroll") adminUserId = access.userId;
     }
 
     const supabase = serviceClient();
 
     if (body.action === "enroll" || body.action === "learn") {
-      if (!validFrame(body.frame) || (body.action === "enroll" && !body.employeeId) ||
-          (body.action === "learn" && !body.sessionId)) {
+      if (
+        !validFrame(body.frame) ||
+        (body.action === "enroll" && !body.employeeId) ||
+        (body.action === "learn" && !body.sessionId)
+      ) {
         throw new HttpError(400, "Funcionário e imagem são obrigatórios.");
       }
       let employeeId = body.employeeId;
@@ -298,16 +371,25 @@ Deno.serve(async (req) => {
       let recordedReferenceDigest: string | null = null;
       if (body.action === "learn") {
         const { data: consumed } = await supabase.from("biometric_sessions")
-          .select("employee_id,device_id,status,provider,confidence,liveness_score,consumed_at,uniface_capture_digest,uniface_reference_digest")
-          .eq("id", body.sessionId!).eq("organization_id", body.organizationId).maybeSingle();
-        if (!consumed || consumed.status !== "consumed" || consumed.provider !== "uniface-4.5.0-passive-v1" ||
-            consumed.device_id !== deviceId || !consumed.consumed_at ||
-            Date.now() - new Date(consumed.consumed_at).getTime() > 10 * 60_000 ||
-            Number(consumed.confidence) < 0.75 || Number(consumed.liveness_score) < 0.95) {
+          .select(
+            "employee_id,device_id,status,provider,confidence,liveness_score,consumed_at,uniface_capture_digest,uniface_reference_digest",
+          )
+          .eq("id", body.sessionId!).eq("organization_id", body.organizationId)
+          .maybeSingle();
+        if (
+          !consumed || consumed.status !== "consumed" ||
+          consumed.provider !== "uniface-4.5.0-passive-v1" ||
+          consumed.device_id !== deviceId || !consumed.consumed_at ||
+          Date.now() - new Date(consumed.consumed_at).getTime() > 10 * 60_000 ||
+          Number(consumed.confidence) < 0.75 ||
+          Number(consumed.liveness_score) < 0.95
+        ) {
           return json(req, { learned: false });
         }
         captureDigest = await sha256String(body.frame);
-        if (captureDigest !== consumed.uniface_capture_digest) return json(req, { learned: false });
+        if (captureDigest !== consumed.uniface_capture_digest) {
+          return json(req, { learned: false });
+        }
         employeeId = consumed.employee_id;
         recordedReferenceDigest = consumed.uniface_reference_digest;
       }
@@ -316,38 +398,76 @@ Deno.serve(async (req) => {
         .select("id,empresa_id,foto_base64,facial_enabled,ativo")
         .eq("id", employeeId!).eq("organization_id", body.organizationId)
         .eq("ativo", true).eq("facial_enabled", true).maybeSingle();
-      if (!employee?.foto_base64 || (deviceCompanyId && employee.empresa_id !== deviceCompanyId)) {
-        throw new HttpError(422, "Funcionário sem biometria ativa neste estabelecimento.");
+      if (
+        !employee?.foto_base64 ||
+        (deviceCompanyId && employee.empresa_id !== deviceCompanyId)
+      ) {
+        throw new HttpError(
+          422,
+          "Funcionário sem biometria ativa neste estabelecimento.",
+        );
       }
-      const { data: consent } = await supabase.from("biometric_consents").select("id")
-        .eq("employee_id", employee.id).eq("organization_id", body.organizationId).limit(1).maybeSingle();
-      if (!consent) throw new HttpError(422, "Consentimento biométrico não registrado.");
+      const { data: consent } = await supabase.from("biometric_consents")
+        .select("id")
+        .eq("employee_id", employee.id).eq(
+          "organization_id",
+          body.organizationId,
+        ).limit(1).maybeSingle();
+      if (!consent) {
+        throw new HttpError(422, "Consentimento biométrico não registrado.");
+      }
 
       const referenceDigest = await sha256String(employee.foto_base64);
-      if (body.action === "learn" && referenceDigest !== recordedReferenceDigest) return json(req, { learned: false });
+      if (
+        body.action === "learn" && referenceDigest !== recordedReferenceDigest
+      ) return json(req, { learned: false });
       const secret = Deno.env.get("UNIFACE_TEMPLATE_KEY") || "";
-      if (!/^[0-9a-f]{64}$/i.test(secret)) throw new HttpError(503, "Cadastro facial temporariamente indisponível.");
+      if (!/^[0-9a-f]{64}$/i.test(secret)) {
+        throw new HttpError(
+          503,
+          "Cadastro facial temporariamente indisponível.",
+        );
+      }
       const vector = await callUniFaceTemplate(body.frame);
       if (!vector) {
         if (body.action === "learn") return json(req, { learned: false });
-        throw new HttpError(422, "A imagem não passou na validação facial. Tente novamente.");
+        throw new HttpError(
+          422,
+          "A imagem não passou na validação facial. Tente novamente.",
+        );
       }
-      const source: ReferenceSource = body.action === "enroll" ? "admin" : "punch";
+      const source: ReferenceSource = body.action === "enroll"
+        ? "admin"
+        : "punch";
       const encrypted = await encryptFaceVector(vector, secret, {
-        organizationId: body.organizationId, employeeId: employee.id, referenceDigest, source,
+        organizationId: body.organizationId,
+        employeeId: employee.id,
+        referenceDigest,
+        source,
       });
-      const { data: saved, error } = await supabase.rpc("store_uniface_face_reference", {
-        p_organization_id: body.organizationId,
-        p_employee_id: employee.id,
-        p_reference_digest: referenceDigest,
-        p_encrypted_vector: encrypted,
-        p_source: source,
-        p_session_id: body.action === "learn" ? body.sessionId : null,
-        p_capture_digest: captureDigest,
-        p_admin_id: source === "admin" ? adminUserId : null,
-      });
-      if (error || !saved) throw new HttpError(409, "Não foi possível guardar a referência facial.");
-      return json(req, body.action === "enroll" ? { enrolled: true } : { learned: true });
+      const { data: saved, error } = await supabase.rpc(
+        "store_uniface_face_reference",
+        {
+          p_organization_id: body.organizationId,
+          p_employee_id: employee.id,
+          p_reference_digest: referenceDigest,
+          p_encrypted_vector: encrypted,
+          p_source: source,
+          p_session_id: body.action === "learn" ? body.sessionId : null,
+          p_capture_digest: captureDigest,
+          p_admin_id: source === "admin" ? adminUserId : null,
+        },
+      );
+      if (error || !saved) {
+        throw new HttpError(
+          409,
+          "Não foi possível guardar a referência facial.",
+        );
+      }
+      return json(
+        req,
+        body.action === "enroll" ? { enrolled: true } : { learned: true },
+      );
     }
 
     if (body.action === "identify") {
@@ -355,7 +475,11 @@ Deno.serve(async (req) => {
         throw new HttpError(400, "Estabelecimento e imagem são obrigatórios.");
       }
       if (deviceCompanyId && deviceCompanyId !== body.companyId) {
-        throw new HttpError(403, "Terminal de outro estabelecimento.", "DEVICE_COMPANY_MISMATCH");
+        throw new HttpError(
+          403,
+          "Terminal de outro estabelecimento.",
+          "DEVICE_COMPANY_MISMATCH",
+        );
       }
       const { data: company, error: companyError } = await supabase
         .from("companies")
@@ -369,10 +493,15 @@ Deno.serve(async (req) => {
       }
       const config = (company.rep_config || {}) as Record<string, unknown>;
       if (config.exigirMatriculaQuiosque !== false) {
-        throw new HttpError(403, "Identificação sem matrícula não habilitada neste estabelecimento.");
+        throw new HttpError(
+          403,
+          "Identificação sem matrícula não habilitada neste estabelecimento.",
+        );
       }
 
-      const employees: Array<{ id: string; nome: string; empresa_id: string; foto_base64: string }> = [];
+      const employees: Array<
+        { id: string; nome: string; empresa_id: string; foto_base64: string }
+      > = [];
       const pageSize = 100;
       const maxEmployees = 500;
       for (let offset = 0; offset <= maxEmployees; offset += pageSize) {
@@ -387,18 +516,34 @@ Deno.serve(async (req) => {
           .eq("biometric_consents.organization_id", body.organizationId)
           .order("id")
           .range(offset, offset + pageSize - 1);
-        if (error) throw new HttpError(500, "Não foi possível consultar os cadastros biométricos.");
+        if (error) {
+          throw new HttpError(
+            500,
+            "Não foi possível consultar os cadastros biométricos.",
+          );
+        }
         if (offset === maxEmployees && (data || []).length) {
-          throw new HttpError(503, "O estabelecimento excede a capacidade atual de identificação facial.");
+          throw new HttpError(
+            503,
+            "O estabelecimento excede a capacidade atual de identificação facial.",
+          );
         }
         employees.push(...(data || []) as typeof employees);
         if ((data || []).length < pageSize) break;
       }
       if (!employees.length) {
-        throw new HttpError(422, "Não há funcionários com biometria e consentimento cadastrados neste estabelecimento.", "NO_BIOMETRIC_ENROLLMENT");
+        throw new HttpError(
+          422,
+          "Não há funcionários com biometria e consentimento cadastrados neste estabelecimento.",
+          "NO_BIOMETRIC_ENROLLMENT",
+        );
       }
 
-      const references = await loadFaceReferences(supabase, body.organizationId, employees);
+      const references = await loadFaceReferences(
+        supabase,
+        body.organizationId,
+        employees,
+      );
 
       const sessionId = crypto.randomUUID();
       const batches: Array<typeof employees> = [];
@@ -406,9 +551,14 @@ Deno.serve(async (req) => {
       let estimatedSize = body.frame.length + 200;
       for (const employee of employees) {
         const size = employee.foto_base64.length + 160 +
-          JSON.stringify((references.get(employee.id) || []).map((item) => item.vector)).length;
+          JSON.stringify(
+            (references.get(employee.id) || []).map((item) => item.vector),
+          ).length;
         if (size + body.frame.length > 2_650_000) {
-          throw new HttpError(422, "Há uma foto biométrica cadastrada acima do tamanho permitido.");
+          throw new HttpError(
+            422,
+            "Há uma foto biométrica cadastrada acima do tamanho permitido.",
+          );
         }
         if (batch.length === 24 || estimatedSize + size > 2_650_000) {
           batches.push(batch);
@@ -427,25 +577,45 @@ Deno.serve(async (req) => {
           references: group.map((employee) => ({
             employee_id: employee.id,
             reference: employee.foto_base64,
-            templates: (references.get(employee.id) || []).map((item) => item.vector),
+            templates: (references.get(employee.id) || []).map((item) =>
+              item.vector
+            ),
           })),
         });
         const allowedIds = new Set(group.map((employee) => employee.id));
-        if (result.session_id !== sessionId || !Array.isArray(result.matches) ||
+        if (
+          result.session_id !== sessionId || !Array.isArray(result.matches) ||
           result.matches.length !== Math.min(2, group.length) ||
-          new Set(result.matches.map((match) => match.employee_id)).size !== result.matches.length ||
-          result.matches.some((match) => !allowedIds.has(match.employee_id) ||
-            typeof match.score !== "number" || !Number.isFinite(match.score))) {
+          new Set(result.matches.map((match) => match.employee_id)).size !==
+            result.matches.length ||
+          result.matches.some((match) =>
+            !allowedIds.has(match.employee_id) ||
+            typeof match.score !== "number" || !Number.isFinite(match.score)
+          )
+        ) {
           throw new HttpError(422, "Resposta de identificação inválida.");
         }
-        scores.push(...result.matches.map((match) => ({ employeeId: match.employee_id, score: match.score })));
+        scores.push(
+          ...result.matches.map((match) => ({
+            employeeId: match.employee_id,
+            score: match.score,
+          })),
+        );
       }
       const configuredScore = Number(config.facialThreshold ?? 0.68);
       const configuredMargin = Number(config.facialMinMargin ?? 0.05);
-      const match = selectFacialCandidate(scores, configuredScore, configuredMargin);
+      const match = selectFacialCandidate(
+        scores,
+        configuredScore,
+        configuredMargin,
+      );
       const employee = employees.find((item) => item.id === match?.employeeId);
       if (!employee) {
-        throw new HttpError(422, "Rosto não identificado com segurança. Tente novamente ou procure o responsável.", "FACE_NOT_IDENTIFIED");
+        throw new HttpError(
+          422,
+          "Rosto não identificado com segurança. Tente novamente ou procure o responsável.",
+          "FACE_NOT_IDENTIFIED",
+        );
       }
       return json(req, {
         employeeId: employee.id,
@@ -461,7 +631,9 @@ Deno.serve(async (req) => {
 
       const { data: employee, error: employeeError } = await supabase
         .from("employees")
-        .select("id, organization_id, empresa_id, ativo, facial_enabled, foto_base64")
+        .select(
+          "id, organization_id, empresa_id, ativo, facial_enabled, foto_base64",
+        )
         .eq("id", body.employeeId)
         .eq("organization_id", body.organizationId)
         .eq("ativo", true)
@@ -517,7 +689,10 @@ Deno.serve(async (req) => {
         .select("id")
         .single();
       if (sessionError || !session) {
-        throw new HttpError(500, "Não foi possível persistir a sessão biométrica.");
+        throw new HttpError(
+          500,
+          "Não foi possível persistir a sessão biométrica.",
+        );
       }
 
       return json(req, {
@@ -527,7 +702,9 @@ Deno.serve(async (req) => {
       }, 201);
     }
 
-    if (body.action !== "result" || !body.sessionId || !validFrames(body.frames)) {
+    if (
+      body.action !== "result" || !body.sessionId || !validFrames(body.frames)
+    ) {
       throw new HttpError(400, "Sessão e três imagens JPEG são obrigatórias.");
     }
     const { data: session, error: sessionError } = await supabase
@@ -540,7 +717,9 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (
       sessionError || !session ||
-      !["uniface-4.5.0", "uniface-4.5.0-passive-v1"].includes(session.provider) ||
+      !["uniface-4.5.0", "uniface-4.5.0-passive-v1"].includes(
+        session.provider,
+      ) ||
       session.status !== "created" || !session.challenge_direction
     ) {
       throw new HttpError(409, "Sessão biométrica inválida ou já processada.");
@@ -572,18 +751,26 @@ Deno.serve(async (req) => {
     const passive = session.provider === "uniface-4.5.0-passive-v1";
     const trustedReferences = passive
       ? (await loadFaceReferences(supabase, body.organizationId, [{
-        id: session.employee_id, foto_base64: employee.foto_base64,
-      }])).get(session.employee_id)?.filter((item) => item.source === "admin").map((item) => item.vector) || []
+        id: session.employee_id,
+        foto_base64: employee.foto_base64,
+      }])).get(session.employee_id)?.filter((item) => item.source === "admin")
+        .map((item) => item.vector) || []
       : [];
     const provider = await callUniFace({
       session_id: session.provider_session_id,
       direction: session.challenge_direction as ChallengeDirection,
       reference: employee.foto_base64,
       frames: body.frames,
-      ...(passive ? { mode: "passive", trusted_templates: trustedReferences } : {}),
+      ...(passive
+        ? { mode: "passive", trusted_templates: trustedReferences }
+        : {}),
     });
     if (provider.status === 503 || provider.status === 408) {
-      throw new HttpError(503, "O provedor UniFace está ocupado ou indisponível.", "BIOMETRIC_PROVIDER_UNAVAILABLE");
+      throw new HttpError(
+        503,
+        "O provedor UniFace está ocupado ou indisponível.",
+        "BIOMETRIC_PROVIDER_UNAVAILABLE",
+      );
     }
     if (provider.status === 422) {
       await markFailed(supabase, session.id);
@@ -593,21 +780,35 @@ Deno.serve(async (req) => {
         "INVALID_BIOMETRIC_CAPTURE",
       );
     }
-    if (!provider.body || provider.body.session_id !== session.provider_session_id) {
+    if (
+      !provider.body || provider.body.session_id !== session.provider_session_id
+    ) {
       await markFailed(supabase, session.id);
-      throw new HttpError(422, "Resposta biométrica inválida.", "INVALID_BIOMETRIC_PROOF");
+      throw new HttpError(
+        422,
+        "Resposta biométrica inválida.",
+        "INVALID_BIOMETRIC_PROOF",
+      );
     }
 
     const confidence = boundedScore(provider.body.minimum_cosine);
     const livenessScore = boundedScore(provider.body.minimum_real_probability);
     if (confidence === null || livenessScore === null) {
       await markFailed(supabase, session.id);
-      throw new HttpError(422, "Pontuação biométrica inválida.", "INVALID_BIOMETRIC_PROOF");
+      throw new HttpError(
+        422,
+        "Pontuação biométrica inválida.",
+        "INVALID_BIOMETRIC_PROOF",
+      );
     }
     const verifiedAt = new Date().toISOString();
     const passed = provider.status === 200 && provider.body.passed === true;
-    const captureDigest = passed && passive ? await sha256String(body.frames[0]) : null;
-    const referenceDigest = passed && passive ? await sha256String(employee.foto_base64) : null;
+    const captureDigest = passed && passive
+      ? await sha256String(body.frames[0])
+      : null;
+    const referenceDigest = passed && passive
+      ? await sha256String(employee.foto_base64)
+      : null;
     const hash = await proofHash([
       session.provider_session_id,
       body.organizationId,
