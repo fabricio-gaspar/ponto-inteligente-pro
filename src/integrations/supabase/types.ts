@@ -2686,6 +2686,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      master_activate_subscription: {
+        Args: { p_organization_id: string; p_reason: string }
+        Returns: Json
+      }
       master_lead_edit: {
         Args: { p_payload: Json }
         Returns: Json

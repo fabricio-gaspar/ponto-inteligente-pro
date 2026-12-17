@@ -164,6 +164,15 @@ assert.equal(detail.commercial_plan,'Plano Teste');
 assert.equal(detail.monthly_cents,18000);
 assert.equal(detail.plan,'trial');
 assert.equal(detail.employee_limit,50);
+const activateSubscription=async(org)=>(await db.query('SELECT public.master_activate_subscription($1,$2) AS result',[org,'Ativação de teste'])).rows[0].result;
+await assert.rejects(activateSubscription(otherOrganization),/plano ativo e valor contratado/);
+await setUser(finance);await assert.rejects(activateSubscription(created.id),/Permissão insuficiente/);
+await setUser(owner);
+assert.equal((await activateSubscription(created.id)).replayed,false);
+assert.equal((await activateSubscription(created.id)).replayed,true);
+const activeDetail=await call('customers.get',{organization_id:created.id});
+assert.equal(activeDetail.subscription_status,'active');assert.equal(activeDetail.plan,'pro');assert.equal(activeDetail.employee_limit,50);
+assert.equal((await call('billing.list')).total,0);
 
 await setUser(sales);
 await assert.rejects(call('billing.list'), /Permissão insuficiente/);
