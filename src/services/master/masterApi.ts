@@ -117,6 +117,12 @@ export async function masterRecordApi<T>(action: string, payload: Record<string,
   return data as T;
 }
 
+export async function masterInvoiceApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc('master_invoice_management', { p_action: action, p_payload: payload });
+  if (error) throw new Error(error.message || 'Não foi possível atualizar a fatura.');
+  return data as T;
+}
+
 export async function commercialApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
   const { data, error } = await supabase.rpc('master_commercial', { p_action: action, p_payload: payload });
   if (error) throw new Error(error.message || 'Não foi possível concluir a operação comercial.');
