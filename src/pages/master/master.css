@@ -82,7 +82,18 @@
 .master-inline-action { color: #454545; font-size: 10px; font-weight: 700; }.master-content__footer { display: flex; justify-content: space-between; gap: 15px; padding: 25px 2px 0; color: #a0a9b0; font-size: 10px; }
 .master-row-actions { display: flex; align-items: center; gap: 12px; }.master-payment-list { display: grid; gap: 8px; color: #647180; font-size: 11px; }.master-payment-list > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #eef0f1; }.master-payment-list > div > span { display: grid; gap: 5px; }.master-payment-list strong { color: #27333f; font-size: 13px; }.master-payment-list small { color: #8a969f; font-size: 10px; }
 .master-plan-card__activate { margin-top: 8px; }.master-back { margin-bottom: 16px; color: #454545; font-size: 11px; font-weight: 700; }.master-kpis--three { grid-template-columns: repeat(3,minmax(0,1fr)); }
-.master-detail-list { display: grid; gap: 0; margin: 18px 0; }.master-detail-list > div { display: flex; justify-content: space-between; gap: 20px; padding: 12px 0; border-bottom: 1px solid #f0f2f3; font-size: 11px; }.master-detail-list dt { color: #88949e; }.master-detail-list dd { max-width: 65%; overflow-wrap: anywhere; color: #34414e; font-weight: 600; text-align: right; }.master-detail-note { margin-top: 18px; line-height: 1.5; }.master-company-list { display: grid; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }.master-company-list li { display: flex; align-items: center; gap: 9px; color: #596675; font-size: 12px; }.master-company-list svg { color: #505962; }
+.master-detail-list { display: grid; gap: 0; margin: 18px 0; }.master-detail-list > div { display: flex; justify-content: space-between; gap: 20px; padding: 12px 0; border-bottom: 1px solid #f0f2f3; font-size: 11px; }.master-detail-list dt { color: #88949e; }.master-detail-list dd { max-width: 65%; overflow-wrap: anywhere; color: #34414e; font-weight: 600; text-align: right; }.master-detail-note { margin-top: 18px; line-height: 1.5; }
+.master-company-cards { display: grid; gap: 12px; margin-top: 18px; }
+.master-company-card { padding: 18px; border: 1px solid #e2e5e7; border-radius: 10px; background: #fafbfb; }
+.master-company-card__title,.master-company-card__title > div { display: flex; align-items: center; gap: 9px; }
+.master-company-card__title { justify-content: space-between; flex-wrap: wrap; }
+.master-company-card__title svg { flex: 0 0 auto; color: #59636b; }
+.master-company-card__title h3 { margin: 0; color: #252a2e; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.master-company-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: 18px 22px; margin: 20px 0 0; }
+.master-company-fields dt { margin-bottom: 5px; color: #707a82; font-size: 11px; }
+.master-company-fields dd { margin: 0; color: #252b30; font-size: 12px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.master-company-note { margin-top: 16px; color: #525d66; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.master-company-note strong { color: #343b40; }.master-company-note p { margin: 4px 0 0; white-space: pre-wrap; }
 .master-table-select { min-height: 32px; max-width: 180px; padding: 5px 8px; border: 1px solid #e0e4e7; border-radius: 7px; background: #fff; color: #42505b; font-size: 10px; }.master-table details { margin-top: 5px; white-space: normal; }.master-table summary { cursor: pointer; color: #454545; font-size: 10px; }.master-ticket-description { max-width: 300px; color: #687482; line-height: 1.45; white-space: pre-wrap; }
 .master-table .master-request-text { min-width: 180px; max-width: 360px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .master-report-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }

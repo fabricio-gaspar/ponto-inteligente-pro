@@ -58,6 +58,16 @@ const company={organization_id:created.id,name:'Unidade Teste',document_type:'CN
 await assert.rejects(call('customers.add_company',{...company,document:'11.111.111/1111-11'}), /válidos/);
 await call('customers.add_company',company);
 await assert.rejects(call('customers.add_company',{...company,document:'11222333000181'}), /já cadastrado/);
+await db.exec('RESET ROLE');
+await db.query("UPDATE public.companies SET endereco='Rua de Teste, 10',bairro='Centro',cidade='Cidade Teste',estado='SP',cep='01000-000',telefone='(11) 4000-0000' WHERE organization_id=$1",[created.id]);
+await db.exec('SET ROLE authenticated');await setUser(owner);
+const companyDetails=(await call('customers.get',{organization_id:created.id})).companies;
+assert.equal(companyDetails.length,1);
+assert.equal(companyDetails[0].document,'11222333000181');
+assert.equal(companyDetails[0].address,'Rua de Teste, 10');
+assert.equal(companyDetails[0].phone,'(11) 4000-0000');
+assert.equal(companyDetails[0].responsible_name,'Responsável Teste');
+await setUser(ordinary);await assert.rejects(call('customers.get',{organization_id:created.id}),/não autorizado/);await setUser(owner);
 assert.equal((await call('customers.get',{organization_id:created.id})).onboarding_status,'pending');
 await call('customers.link_admin',{organization_id:created.id,email:'tenant@example.test',reason:'Vínculo inicial do cliente'});
 assert.equal((await call('customers.get',{organization_id:created.id})).onboarding_status,'ready');

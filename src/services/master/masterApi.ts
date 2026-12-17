@@ -36,11 +36,16 @@ export interface MasterAudit {
   actor_name: string | null; created_at: string;
 }
 export interface MasterStaff { user_id: string; display_name: string; email: string; role: MasterRole; active: boolean }
+export interface MasterCompany {
+  id:string; name:string; document_type:string; document:string; registration:string;
+  address:string; district:string; city:string; postal_code:string; state:string; country:string;
+  phone:string|null; fax:string|null; responsible_name:string; responsible_role:string; responsible_email:string|null; active:boolean;
+}
 export interface MasterCustomerDetail {
   id: string; name: string; slug: string; status: string; created_at: string; billing_email: string | null;
   onboarding_status: string; internal_notes: string; plan: string | null; subscription_status: string | null;
   employee_limit: number | null; trial_ends_at: string | null; employees: number; administrators: number;
-  companies: {id:string;name:string}[]; commercial_plan: string | null; commercial_version: number | null;
+  companies: MasterCompany[]; commercial_plan: string | null; commercial_version: number | null;
   monthly_cents: number | null; commercial_starts_on: string | null;
 }
 export interface MasterCost { id: string; organization_id: string | null; category: string; description: string; amount_cents: number; period_month: string; confidence: string; organization_name: string | null; updated_at: string }
