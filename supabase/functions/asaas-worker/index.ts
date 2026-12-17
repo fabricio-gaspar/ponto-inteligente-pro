@@ -1,9 +1,12 @@
 import { serviceClient } from "../_shared/access.ts";
 import { validWebhookToken } from "../_shared/asaas.ts";
+import { processReservedAutomaticCharge } from "../_shared/asaas-auto-issue.ts";
 import {
   type GatewayConfig,
+  createGatewayPayment,
   GatewayError,
   getGatewayPayment,
+  verifyGatewayCustomer,
 } from "../_shared/asaas-gateway.ts";
 
 Deno.serve(async (req) => {
@@ -39,7 +42,10 @@ Deno.serve(async (req) => {
   const service = serviceClient();
   let processed = 0;
   let reviewed = 0;
+  // Bound each invocation so a slow provider cannot outlive the scheduler.
+  const deadline = Date.now() + 20_000;
   for (let index = 0; index < 10; index++) {
+    if (Date.now() >= deadline) break;
     const { data: claim, error } = await service.rpc("master_gateway_service", {
       p_action: "claim",
       p_payload: { environment },
@@ -80,7 +86,50 @@ Deno.serve(async (req) => {
       });
     }
   }
-  return new Response(JSON.stringify({ processed, reviewed }), {
+  let issued = 0;
+  let ambiguous = 0;
+  if (
+    Deno.env.get("ASAAS_AUTO_CHARGES_ENABLED") === "true" &&
+    Deno.env.get("ASAAS_CHARGES_ENABLED") === "true"
+  ) {
+    for (let index = 0; index < 10; index++) {
+      if (Date.now() >= deadline) break;
+      const { data: charge, error } = await service.rpc(
+        "master_claim_auto_gateway_charge",
+        { p_environment: environment },
+      );
+      if (error) {
+        return new Response("Não foi possível reservar a cobrança automática.", { status: 500 });
+      }
+      if (!charge || charge.empty) break;
+      try {
+        const outcome = await processReservedAutomaticCharge(charge, {
+          verify: (item) => verifyGatewayCustomer(settings, item.customer_id, item.organization_id),
+          create: (item) => createGatewayPayment(settings, {
+            customer_id: item.customer_id,
+            billing_type: "UNDEFINED",
+            amount_cents: item.amount_cents,
+            due_on: item.due_on,
+            external_reference: item.external_reference,
+          }),
+          finish: async (id, state, payment) => {
+            const { data, error } = await service.rpc("master_gateway_service", {
+              p_action: "finish_charge",
+              p_payload: { charge_id: id, state, ...payment },
+            });
+            if (error || !data) throw new GatewayError("database_unavailable");
+            return data;
+          },
+        });
+        if (outcome === "issued") issued++;
+        else if (outcome === "review") reviewed++;
+        else ambiguous++;
+      } catch {
+        return new Response("Não foi possível registrar o resultado da cobrança.", { status: 500 });
+      }
+    }
+  }
+  return new Response(JSON.stringify({ processed, reviewed, issued, ambiguous }), {
     status: 200,
     headers: {
       "Content-Type": "application/json",

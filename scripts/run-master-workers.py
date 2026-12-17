@@ -43,7 +43,7 @@ def main():
     for target in targets:
         request = Request(raw.rstrip('/') + '/' + target, headers=headers, data=b'', method='POST')
         try:
-            with opener.open(request, timeout=30) as response:
+            with opener.open(request, timeout=60) as response:
                 if response.status != 200:
                     raise HTTPError(request.full_url, response.status, 'Erro', response.headers, None)
             print(target + ': concluído')

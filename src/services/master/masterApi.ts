@@ -59,7 +59,7 @@ export interface MasterCoupon { id:string;code:string;name:string;kind:'percent'
 export interface MasterPartner { id:string;name:string;referral_code:string;contact_email:string|null;status:string;clients:number }
 export interface MasterPartnerContract { id:string;partner_name:string;organization_name:string;kind:'percent'|'fixed';value:number;recurrence:string;starts_on:string;ends_on:string|null;status:string }
 export interface MasterCommission { id:string;partner_name:string;organization_name:string;amount_cents:number;adjusted_cents:number;net_cents:number;status:string;created_at:string }
-export interface MasterBillingSchedule { organization_id:string;organization_name:string;enabled:boolean;next_due:string;billing_day:number;lead_days:number;attempts:number;retry_after:string;last_error:string|null;updated_at:string;subscription_status:string;monthly_cents:number|null }
+export interface MasterBillingSchedule { organization_id:string;organization_name:string;enabled:boolean;gateway_auto_issue:boolean;next_due:string;billing_day:number;lead_days:number;attempts:number;retry_after:string;last_error:string|null;updated_at:string;subscription_status:string;monthly_cents:number|null }
 export interface MasterAutomationRun { id:string;kind:string;started_at:string;finished_at:string|null;processed:number;failed:number;status:string }
 export interface MasterOperationalAlert { id:string;organization_name:string;kind:string;threshold:number|null;status:string;opened_at:string;last_seen_at:string }
 export interface MasterAlertSettings { capacity_thresholds:number[];trial_warning_days:number }

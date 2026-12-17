@@ -394,8 +394,33 @@ assert.notEqual(scheduleStatus.next_due,today);
 await db.exec('RESET ROLE');
 const generated=(await db.query('SELECT i.amount_cents,i.source,i.status FROM master_private.billing_cycles c JOIN master_private.invoices i ON i.id=c.invoice_id WHERE c.organization_id=$1',[created.id])).rows;
 assert.equal(generated.length,1);assert.equal(Number(generated[0].amount_cents),18000);assert.equal(generated[0].source,'scheduled');
+// Automatic charges are opt-in, never retroactive, and reserved only once.
+await db.exec('SET ROLE authenticated');await setUser(owner);
+assert.equal(scheduleStatus.gateway_auto_issue,false);
+await automation('schedules.save',{...schedulePayload,next_due:scheduleStatus.next_due,expected_updated_at:scheduleStatus.updated_at,gateway_auto_issue:true});
+const autoStatus=(await automation('schedules.list')).items.find(item=>item.organization_id===created.id);
+assert.equal(autoStatus.gateway_auto_issue,true);
+await assert.rejects(db.query("SELECT public.master_claim_auto_gateway_charge('production')"),/permission denied/);
+await db.exec('RESET ROLE; SET ROLE service_role');
+const autoClaim=async(env)=>(await db.query('SELECT public.master_claim_auto_gateway_charge($1) AS result',[env])).rows[0].result;
+assert.equal((await autoClaim('production')).empty,true); // The pre-existing cycle is not charged retroactively.
+await assert.rejects(autoClaim('sandbox'),/banco isolado/);
+await db.exec('RESET ROLE');
+const autoInvoice=(await db.query("INSERT INTO master_private.invoices(organization_id,description,amount_cents,due_on,status,request_id,created_by,source) VALUES($1,'Mensalidade automática',18000,$2,'issued','30000000-0000-4000-8000-000000000090',NULL,'scheduled') RETURNING id",[created.id,autoStatus.next_due])).rows[0];
+await db.query("INSERT INTO master_private.billing_cycles(organization_id,cycle_month,invoice_id) VALUES($1,date_trunc('month',$2::date)::date,$3)",[created.id,autoStatus.next_due,autoInvoice.id]);
+await db.exec('SET ROLE service_role');
+const autoReserved=await autoClaim('production');assert.equal(autoReserved.empty,false);assert.equal(autoReserved.billing_type,'UNDEFINED');
+assert.equal((await autoClaim('production')).empty,true);
+assert.equal((await service('finish_charge',{charge_id:autoReserved.id,state:'issued',payment_id:'pay_0_autoexample',customer_id:'cus_production',external_reference:autoReserved.external_reference,amount_cents:18000,due_on:autoStatus.next_due,provider_status:'PENDING',invoice_url:'https://www.asaas.com/i/automatico'})).state,'issued');
+await db.exec('RESET ROLE; SET ROLE authenticated');await setUser(ordinary);
+assert.equal((await links(created.id))[autoInvoice.id],'https://www.asaas.com/i/automatico');
+await setUser(owner);
+await automation('schedules.save',{...schedulePayload,next_due:autoStatus.next_due,enabled:false,gateway_auto_issue:true,expected_updated_at:autoStatus.updated_at});
+assert.equal((await automation('schedules.list')).items.find(item=>item.organization_id===created.id).gateway_auto_issue,false);
+await db.exec('RESET ROLE');
 await db.exec("UPDATE public.organization_subscriptions SET status='active' WHERE organization_id='"+otherOrganization+"'; SET ROLE authenticated");await setUser(owner);
 await call('plans.assign_terms',{organization_id:otherOrganization,version_id:nextVersion.version_id,monthly_cents:15000,starts_on:'2026-01-01'});
+await assert.rejects(automation('schedules.save',{organization_id:otherOrganization,next_due:today,billing_day:Number(today.slice(-2)),lead_days:0,enabled:true,gateway_auto_issue:true,reason:'Teste sem cliente Asaas'}),/vincule o cliente/);
 await assert.rejects(automation('schedules.save',{organization_id:otherOrganization,next_due:'2020-01-31',billing_day:31,lead_days:0,enabled:true,reason:'Teste sem retroatividade'}),/dívidas retroativas/);
 await automation('schedules.save',{organization_id:otherOrganization,next_due:'2026-01-31',billing_day:31,lead_days:0,enabled:false,reason:'Teste dos meses'});
 // Simulate an already active schedule that was missed while the worker was offline.
