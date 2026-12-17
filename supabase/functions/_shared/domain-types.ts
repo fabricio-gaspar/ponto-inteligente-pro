@@ -52,6 +52,7 @@ export interface Company {
   pais: string;
   telefone?: string;
   fax?: string;
+  email_contato?: string | null;
   cei?: string;
   numero_folha?: string;
 

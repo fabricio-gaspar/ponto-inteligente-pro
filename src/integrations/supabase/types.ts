@@ -449,6 +449,7 @@ export type Database = {
           cidade: string
           cnpj: string
           created_at: string
+          email_contato: string | null
           endereco: string
           estado: string
           fax: string | null
@@ -478,6 +479,7 @@ export type Database = {
           cidade?: string
           cnpj: string
           created_at?: string
+          email_contato?: string | null
           endereco?: string
           estado?: string
           fax?: string | null
@@ -506,6 +508,7 @@ export type Database = {
           cidade?: string
           cnpj?: string
           created_at?: string
+          email_contato?: string | null
           endereco?: string
           estado?: string
           fax?: string | null
