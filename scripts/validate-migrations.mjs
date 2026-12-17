@@ -248,6 +248,23 @@ await database.exec(`INSERT INTO public.organization_subscriptions(organization_
  VALUES('${orgA}','trial','trialing',50),('${orgB}','trial','trialing',50) ON CONFLICT(organization_id) DO NOTHING;`);
 await database.exec(await readFile(resolve('scripts/test-punch-rules.sql'), 'utf8'));
 console.log('atomic biometric consumption, idempotency and operation windows validated');
+// A real tenant owner must neither discover another tenant's name nor read or
+// mutate its personnel, schedule, attendance, biometric or private-file data.
+await database.exec(`GRANT SELECT ON public.organizations,public.employees,public.schedules,public.punches,public.biometric_sessions TO authenticated;
+ GRANT UPDATE ON public.employees TO authenticated; GRANT USAGE ON SCHEMA storage TO authenticated; GRANT INSERT ON storage.objects TO authenticated;
+ SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${userB}',false);`);
+for (const [table,column] of [['organizations','id'],['employees','organization_id'],['schedules','organization_id'],['punches','organization_id'],['biometric_sessions','organization_id']]) {
+ const result=await database.query(`SELECT count(*)::int AS count FROM public.${table} WHERE ${column}=$1::uuid`,[orgA]);
+ assert.equal(result.rows[0].count,0,`Tenant B can read ${table} from tenant A`);
+}
+const crossUpdate=await database.query("UPDATE public.employees SET nome='Alteração indevida' WHERE organization_id=$1::uuid RETURNING id",[orgA]);
+assert.equal(crossUpdate.rows.length,0,'Tenant B can update tenant A employees');
+await assert.rejects(database.query("SELECT public.client_subscription('summary',$1::uuid,'{}'::jsonb)",[orgA]),/não autorizado/);
+await assert.rejects(database.query("INSERT INTO storage.objects(bucket_id,name) VALUES('employee-documents',$1)",[`${orgA}/teste-privado`]),/row-level security|permission denied/);
+await database.exec(`SELECT set_config('request.jwt.claim.sub','${userA}',false)`);
+assert.ok((await database.query('SELECT count(*)::int AS count FROM public.employees WHERE organization_id=$1::uuid',[orgA])).rows[0].count>0,'Tenant A lost its own employee access');
+await database.exec('RESET ROLE');
+console.log('cross-tenant names, records, writes, API and storage isolation validated');
 // All fixture writes below target the disposable database only.
 await database.exec(`UPDATE public.organization_subscriptions SET employee_limit=1 WHERE organization_id='${orgA}'`);
 await assert.rejects(database.exec(`INSERT INTO public.employees(nome,cpf,matricula,empresa_id,horario_id,organization_id)
