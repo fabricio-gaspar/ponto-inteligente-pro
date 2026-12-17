@@ -43,7 +43,7 @@ export interface MasterCustomerDetail {
   companies: {id:string;name:string}[]; commercial_plan: string | null; commercial_version: number | null;
   monthly_cents: number | null; commercial_starts_on: string | null;
 }
-export interface MasterCost { id: string; category: string; description: string; amount_cents: number; period_month: string; confidence: string; organization_name: string | null }
+export interface MasterCost { id: string; organization_id: string | null; category: string; description: string; amount_cents: number; period_month: string; confidence: string; organization_name: string | null; updated_at: string }
 export interface MasterProfitability { organization_id: string; organization_name: string; monthly_cents: number | null; cost_cents: number | null; margin_cents: number | null; cost_entries: number; estimated_entries: number }
 export interface MasterLead { id: string; name: string; contact_email: string | null; stage: string; expected_employees: number | null; estimated_cents: number | null; notes: string; updated_at: string }
 export interface MasterTicket { id: string; subject: string; description: string; priority: string; status: string; organization_name: string; visible_to_customer: boolean; updated_at: string }
@@ -107,6 +107,12 @@ export async function gatewayApi<T>(action: string, payload: Record<string, Json
 
 export async function commercialManageApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
   const { data, error } = await supabase.rpc('master_commercial_manage', { p_action: action, p_payload: payload });
+  if (error) throw new Error(error.message || 'Não foi possível atualizar o cadastro.');
+  return data as T;
+}
+
+export async function masterRecordApi<T>(action: string, payload: Record<string, Json | undefined> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc('master_record_management', { p_action: action, p_payload: payload });
   if (error) throw new Error(error.message || 'Não foi possível atualizar o cadastro.');
   return data as T;
 }
