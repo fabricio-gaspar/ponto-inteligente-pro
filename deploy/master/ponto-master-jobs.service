@@ -7,7 +7,9 @@ Wants=network-online.target
 Type=oneshot
 User=pontoworker
 EnvironmentFile=/etc/wfdigital/ponto-master-jobs.env
-ExecStart=/usr/bin/node /opt/wfdigital/ponto/scripts/run-master-workers.mjs
+Environment=MASTER_RUN_AUTOMATIONS=true
+ExecStart=/usr/bin/python3 /opt/wfdigital/ponto/scripts/run-master-workers.py
+TimeoutStartSec=75
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

@@ -1,0 +1,11 @@
+[Unit]
+Description=Agenda da conciliação Asaas WF Digital
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+Unit=ponto-asaas-worker.service
+
+[Install]
+WantedBy=timers.target

@@ -2,8 +2,8 @@
 Description=Agenda das tarefas comerciais WF Digital
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=5min
+OnCalendar=*-*-* 03:05:00 America/Sao_Paulo
+RandomizedDelaySec=60
 Persistent=true
 Unit=ponto-master-jobs.service
 
