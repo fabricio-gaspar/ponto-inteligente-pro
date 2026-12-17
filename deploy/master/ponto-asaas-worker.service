@@ -8,7 +8,7 @@ Type=oneshot
 User=pontoworker
 EnvironmentFile=/etc/wfdigital/ponto-master-jobs.env
 Environment=MASTER_RUN_ASAAS=true
-ExecStart=/usr/bin/python3 /opt/wfdigital/ponto/scripts/run-master-workers.py
+ExecStart=/usr/bin/python3 /usr/local/libexec/wfdigital-ponto/run-master-workers.py
 TimeoutStartSec=45
 NoNewPrivileges=true
 PrivateTmp=true
