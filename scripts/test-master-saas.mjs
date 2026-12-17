@@ -339,6 +339,20 @@ assert.equal((await finish(recoveryCharge,'cus_production','pay_recovered')).rep
 assert.equal((await finish(recoveryCharge,'cus_production','pay_another')).state,'review');
 await db.exec('RESET ROLE; SET ROLE authenticated');await setUser(owner);
 await assert.rejects(gateway('reconcile_prepare',{charge_id:recoveryCharge.id}),/revisão automática|indisponível/);
+// A provider webhook may arrive before the create response; the hosted URL must survive that race.
+const raceInvoice=await call('billing.create_invoice',{organization_id:created.id,description:'Notificação antecipada',amount_cents:5000,due_on:'2027-01-10',request_id:'30000000-0000-4000-8000-000000000095'});
+const raceCharge=await gateway('reserve',{invoice_id:raceInvoice.id,environment:'production',billing_type:'UNDEFINED',request_id:'30000000-0000-4000-8000-000000000096'});
+await db.exec('RESET ROLE; SET ROLE service_role');
+await service('ingest',{event_id:'evt_race',event_type:'PAYMENT_CREATED',payment_id:'pay_0_race',external_reference:raceCharge.external_reference,environment:'production'});
+const raceEvent=await service('claim',{environment:'production'});
+assert.equal((await service('apply',{event_id:raceEvent.event_id,lease_id:raceEvent.lease_id,payment_id:'pay_0_race',customer_id:'cus_production',external_reference:raceCharge.external_reference,amount_cents:5000,due_on:'2027-01-10',provider_status:'PENDING',paid_on:null,method:'other',invoice_url:'https://www.asaas.com/i/antecipado'})).status,'processed');
+await db.exec('RESET ROLE; SET ROLE authenticated');await setUser(ordinary);
+assert.equal((await links(created.id))[raceInvoice.id],'https://www.asaas.com/i/antecipado');
+await db.exec("RESET ROLE; UPDATE master_private.gateway_charges SET invoice_url=NULL WHERE external_payment_id='pay_0_race'; SET ROLE service_role");
+assert.equal((await finish(raceCharge,'cus_production','pay_0_race')).replayed,true);
+await db.exec('RESET ROLE; SET ROLE authenticated');await setUser(ordinary);
+assert.equal((await links(created.id))[raceInvoice.id],'https://www.asaas.com/i/teste');
+await setUser(owner);
 const commercial=async(action,payload={})=>(await db.query('SELECT public.master_commercial($1,$2::jsonb) AS result',[action,JSON.stringify(payload)])).rows[0].result;
 await setUser(sales);
 await assert.rejects(commercial('coupons.create',{code:'NEGADO',name:'Sem acesso',kind:'percent',value:1000,starts_on:'2026-01-01'}),/Permissão insuficiente/);
