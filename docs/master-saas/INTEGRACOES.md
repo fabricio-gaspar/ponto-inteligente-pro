@@ -1,8 +1,10 @@
 # Integrações
 
-O Asaas possui ambientes Sandbox e produção separados. O usuário ainda não possui conta; os testes feitos até agora usam respostas simuladas, sem conexão com o provedor. O [Sandbox oficial](https://docs.asaas.com/docs/sandbox) exige cadastro próprio e não movimenta dinheiro real.
+O Asaas possui ambientes Sandbox e produção separados. O [Sandbox oficial](https://docs.asaas.com/docs/sandbox) não movimenta dinheiro real. A validação com o provedor criou dados fictícios, consultou as cobranças por meio do código da plataforma, simulou recebimento por Pix e boleto, confirmou um cartão de teste e verificou a entrega de eventos em um receptor temporário. O receptor temporário foi removido após o teste. A aprovação em Sandbox não substitui a homologação da conciliação integrada e a verificação da conta de produção.
 
 `master-integrations` verifica autorização e pode consultar o Sandbox. `master-gateway` emite uma cobrança vinculada a uma fatura interna sem pagamentos, após conferir o cliente, sua referência `wf-ponto-org:<id>` e notificações desabilitadas. Cliente e ambiente devem ser previamente vinculados no painel; a criação de clientes no provedor ainda não está implementada. Os segredos não são enviados ao navegador.
+
+A cobrança com `UNDEFINED` apresenta ao pagador os meios habilitados na página segura do Asaas, incluindo Pix, boleto e cartão quando disponíveis. Administradores da organização podem abrir em Minha assinatura as cobranças de produção que estejam pendentes ou vencidas; vínculos de teste e de outras organizações não são exibidos. Eventos de cobranças sem a referência de fatura do Ponto são ignorados, inclusive quando a conta Asaas é compartilhada com outras aplicações.
 
 O envio de uma cobrança é reservado antes do pedido externo. Se o resultado for incerto, nunca é repetido automaticamente; o operador pode consultar por referência. Resultado ausente permanece pendente; mais de uma cobrança ou dados divergentes exigem revisão. A consulta pode inserir um evento para conciliação. Cancelamento de fatura ou registro de pagamento manual ficam bloqueados quando há operação do gateway, para evitar duplicidade; ainda falta um fluxo completo para cancelar a cobrança externa e resolver esse bloqueio.
 

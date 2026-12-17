@@ -9,6 +9,8 @@ const payment={id:'pay_test1',customer:'cus_test1',externalReference:`wf-ponto-i
 describe('gateway Asaas',()=>{
   it('converte valores com precisão e valida os dados devolvidos pelo provedor',()=>{
     expect(normalizeGatewayPayment(payment)).toEqual(expect.objectContaining({payment_id:'pay_test1',amount_cents:19990,method:'pix'}));
+    expect(normalizeGatewayPayment({...payment,id:'pay_0_abc123xyz456'}).payment_id).toBe('pay_0_abc123xyz456');
+    expect(()=>normalizeGatewayPayment({...payment,id:'pay_0_abc/123'})).toThrow('invalid_response');
     expect(()=>normalizeGatewayPayment({...payment,value:1.005})).toThrow('invalid_amount');
     expect(()=>normalizeGatewayPayment({...payment,invoiceUrl:'https://asaas.com.exemplo.test/i/1'})).toThrow('invalid_invoice_url');
     expect(()=>normalizeGatewayPayment({...payment,externalReference:'outro-sistema'})).toThrow('invalid_response');

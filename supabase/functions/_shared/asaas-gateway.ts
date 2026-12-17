@@ -119,7 +119,7 @@ function invoiceUrl(input: unknown): string | null {
 export function normalizeGatewayPayment(input: unknown): GatewayPayment {
   const p = object(input);
   if (
-    typeof p.id !== "string" || !/^pay_[A-Za-z0-9]+$/.test(p.id) ||
+    typeof p.id !== "string" || !/^pay_[A-Za-z0-9_]{1,196}$/.test(p.id) ||
     typeof p.customer !== "string" || !/^cus_[A-Za-z0-9]+$/.test(p.customer) ||
     typeof p.externalReference !== "string" ||
     !/^wf-ponto-invoice:[0-9a-f-]{36}$/i.test(p.externalReference) ||
@@ -208,7 +208,7 @@ export async function getGatewayPayment(
   paymentId: string,
   fetcher: typeof fetch = fetch,
 ): Promise<GatewayPayment> {
-  if (!/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
+  if (!/^pay_[A-Za-z0-9_]{1,196}$/.test(paymentId)) {
     throw new GatewayError("invalid_payment");
   }
   return normalizeGatewayPayment(

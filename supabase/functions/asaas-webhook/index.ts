@@ -1,4 +1,8 @@
-import { parseAsaasEvent, validWebhookToken } from "../_shared/asaas.ts";
+import {
+  isPontoInvoiceReference,
+  parseAsaasEvent,
+  validWebhookToken,
+} from "../_shared/asaas.ts";
 import { serviceClient } from "../_shared/access.ts";
 
 Deno.serve(async (req) => {
@@ -35,7 +39,9 @@ Deno.serve(async (req) => {
     }
     raw += decoder.decode();
     const event = parseAsaasEvent(JSON.parse(raw));
-    if (!event) return new Response("Ignorado.", { status: 200 });
+    if (!event || !isPontoInvoiceReference(event.externalReference)) {
+      return new Response("Ignorado.", { status: 200 });
+    }
     const { error } = await serviceClient().rpc("master_gateway_service", {
       p_action: "ingest",
       p_payload: {

@@ -5,6 +5,13 @@ export interface AsaasEvent {
   externalReference: string | null;
 }
 
+/** Ignore events from other systems that share the same Asaas account. */
+export function isPontoInvoiceReference(reference: string | null): boolean {
+  return reference !== null &&
+    /^wf-ponto-invoice:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      .test(reference);
+}
+
 export async function validWebhookToken(
   received: string | null,
   configured: string | undefined,

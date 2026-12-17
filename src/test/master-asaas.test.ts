@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkAsaasSandbox, parseAsaasEvent, validWebhookToken } from '../../supabase/functions/_shared/asaas';
+import { checkAsaasSandbox, isPontoInvoiceReference, parseAsaasEvent, validWebhookToken } from '../../supabase/functions/_shared/asaas';
+
+describe('isolamento do webhook compartilhado',()=>{
+  it('ignora referências de outras integrações e aceita somente faturas do Ponto',()=>{
+    expect(isPontoInvoiceReference('wf-ponto-invoice:10000000-0000-0000-0000-000000000000')).toBe(true);
+    expect(isPontoInvoiceReference('fatura-outro-sistema')).toBe(false);
+    expect(isPontoInvoiceReference('wf-ponto-invoice:------------------------------------')).toBe(false);
+    expect(isPontoInvoiceReference(null)).toBe(false);
+  });
+});
 import { money, parseMoneyToCents } from '@/services/master/masterApi';
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 

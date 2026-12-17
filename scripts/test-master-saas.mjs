@@ -292,7 +292,18 @@ await assert.rejects(gateway('link_customer',{organization_id:created.id,environ
 await db.exec("RESET ROLE; UPDATE master_private.gateway_settings SET allow_sandbox_posting=false; UPDATE master_private.gateway_events SET processing_status='processed' WHERE event_id='evt_test'; SET ROLE service_role");
 const finish=async(charge,customer,payment)=>service('finish_charge',{charge_id:charge.id,state:'issued',payment_id:payment,customer_id:customer,external_reference:charge.external_reference,amount_cents:5000,due_on:'2027-01-10',provider_status:'PENDING',invoice_url:'https://www.asaas.com/i/teste'});
 assert.equal((await finish(sandboxCharge,'cus_sandbox','pay_sandbox')).state,'issued');
-assert.equal((await finish(productionCharge,'cus_production','pay_production')).state,'issued');
+await db.exec('RESET ROLE; SET ROLE authenticated');await setUser(ordinary);
+const links=async(org)=>(await db.query('SELECT public.client_gateway_links($1) AS result',[org])).rows[0].result;
+assert.deepEqual(await links(created.id),{}); // Sandbox links never appear in the real portal.
+await assert.rejects(links(otherOrganization),/não autorizado/);
+await db.exec('RESET ROLE; SET ROLE anon');await assert.rejects(links(created.id),/permission denied/);
+await db.exec('RESET ROLE; SET ROLE service_role');
+assert.equal((await finish(productionCharge,'cus_production','pay_0_production')).state,'issued');
+await db.exec('RESET ROLE; SET ROLE authenticated');await setUser(ordinary);
+assert.equal((await links(created.id))[gatewayInvoice.id],'https://www.asaas.com/i/teste');
+await db.exec("RESET ROLE; UPDATE master_private.gateway_charges SET invoice_url='https://asaas.com.evil.test/i/1' WHERE environment='production'; SET ROLE authenticated");
+assert.deepEqual(await links(created.id),{});
+await db.exec("RESET ROLE; UPDATE master_private.gateway_charges SET invoice_url='https://www.asaas.com/i/teste' WHERE environment='production'; SET ROLE service_role");
 const ingestEvent=async(id,environment,payment,ref)=>service('ingest',{event_id:id,event_type:'PAYMENT_RECEIVED',payment_id:payment,external_reference:ref,environment});
 const applyEvent=async(claim,charge,customer,payment,status='RECEIVED')=>service('apply',{event_id:claim.event_id,lease_id:claim.lease_id,payment_id:payment,customer_id:customer,external_reference:charge.external_reference,amount_cents:5000,due_on:'2027-01-10',provider_status:status,paid_on:'2027-01-10',method:'pix'});
 assert.equal((await ingestEvent('evt_sandbox','sandbox','pay_sandbox',sandboxCharge.external_reference)).duplicate,false);
@@ -303,18 +314,19 @@ assert.equal((await applyEvent(sandboxEvent,sandboxCharge,'cus_sandbox','pay_san
 await db.exec('RESET ROLE; SET ROLE authenticated');await setUser(owner);
 assert.equal((await call('billing.get',{invoice_id:gatewayInvoice.id})).status,'issued');
 await db.exec('RESET ROLE; SET ROLE service_role');
-await ingestEvent('evt_production','production','pay_production',productionCharge.external_reference);
+await ingestEvent('evt_production','production','pay_0_production',productionCharge.external_reference);
 const prodEvent=await service('claim',{environment:'production'});
-assert.equal((await applyEvent(prodEvent,productionCharge,'cus_production','pay_production')).status,'processed');
-await ingestEvent('evt_production_duplicate','production','pay_production',productionCharge.external_reference);
+assert.equal((await applyEvent(prodEvent,productionCharge,'cus_production','pay_0_production')).status,'processed');
+await ingestEvent('evt_production_duplicate','production','pay_0_production',productionCharge.external_reference);
 const duplicateEvent=await service('claim',{environment:'production'});
-assert.equal((await applyEvent(duplicateEvent,productionCharge,'cus_production','pay_production')).status,'processed');
-await ingestEvent('evt_production_refund','production','pay_production',productionCharge.external_reference);
+assert.equal((await applyEvent(duplicateEvent,productionCharge,'cus_production','pay_0_production')).status,'processed');
+await ingestEvent('evt_production_refund','production','pay_0_production',productionCharge.external_reference);
 const refundEvent=await service('claim',{environment:'production'});
-assert.equal((await applyEvent(refundEvent,productionCharge,'cus_production','pay_production','REFUNDED')).status,'review');
+assert.equal((await applyEvent(refundEvent,productionCharge,'cus_production','pay_0_production','REFUNDED')).status,'review');
 await db.exec('RESET ROLE; SET ROLE authenticated');await setUser(owner);
 const gatewayInvoiceDetails=await call('billing.get',{invoice_id:gatewayInvoice.id});
 assert.equal(gatewayInvoiceDetails.status,'paid');assert.equal(gatewayInvoiceDetails.payments.length,1);
+await setUser(ordinary);assert.deepEqual(await links(created.id),{});await setUser(owner);
 // An uncertain POST can be recovered, but a conflicting provider ID is held for review.
 const recoveryInvoice=await call('billing.create_invoice',{organization_id:created.id,description:'Cobrança incerta',amount_cents:5000,due_on:'2027-01-10',request_id:'30000000-0000-4000-8000-000000000081'});
 const recoveryCharge=await gateway('reserve',{invoice_id:recoveryInvoice.id,environment:'production',billing_type:'PIX',request_id:'30000000-0000-4000-8000-000000000082'});

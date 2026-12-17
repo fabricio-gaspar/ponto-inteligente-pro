@@ -2702,6 +2702,10 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: Json
       }
+      client_gateway_links: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
       master_capacity: {
         Args: { p_action: string; p_payload?: Json }
         Returns: Json
