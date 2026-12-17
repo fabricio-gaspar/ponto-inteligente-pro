@@ -90,7 +90,7 @@ export default function FuncionariosDemitidos() {
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <UserX className="w-6 h-6" /> Funcionários Demitidos
           </h1>
-          <p className="text-muted-foreground">Arquivo de funcionários desligados — dados preservados conforme CLT Art. 11</p>
+          <p className="text-muted-foreground">Consulte os funcionários desligados e os dados informados no cadastro.</p>
         </div>
 
         <Separator />

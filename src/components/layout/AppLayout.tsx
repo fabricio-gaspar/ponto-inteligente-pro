@@ -20,7 +20,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         "hidden lg:block transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
       )}>
-        <AppSidebar collapsed={sidebarCollapsed} />
+        <AppSidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(false)} />
       </div>
 
       {/* Mobile Sidebar Overlay */}
@@ -49,6 +49,8 @@ export function AppLayout({ children }: AppLayoutProps) {
         <Button
           variant="ghost"
           size="icon"
+          aria-label={sidebarCollapsed ? 'Expandir menu' : 'Recolher menu'}
+          aria-expanded={!sidebarCollapsed}
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
           className="hidden lg:flex absolute left-[var(--sidebar-width)] top-20 z-30 h-6 w-6 rounded-full border bg-background shadow-sm"
           style={{ 
