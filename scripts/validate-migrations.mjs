@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 
+await import('./test-employee-history-migration.mjs');
+
 const database = new PGlite({ extensions: { pgcrypto } });
 
 await database.exec(`
@@ -248,6 +250,27 @@ await database.exec(`INSERT INTO public.organization_subscriptions(organization_
  VALUES('${orgA}','trial','trialing',50),('${orgB}','trial','trialing',50) ON CONFLICT(organization_id) DO NOTHING;`);
 await database.exec(await readFile(resolve('scripts/test-punch-rules.sql'), 'utf8'));
 console.log('atomic biometric consumption, idempotency and operation windows validated');
+// Changes are atomic and every closed state survives repeated reactivations.
+await database.exec(`BEGIN;
+ UPDATE public.employees SET ativo=false, data_demissao='2026-01-10', motivo_demissao='Primeiro desligamento' WHERE matricula='QA-1';
+ UPDATE public.employees SET ativo=true, data_demissao=NULL, motivo_demissao=NULL WHERE matricula='QA-1';
+ UPDATE public.employees SET ativo=false, data_demissao='2026-05-20', motivo_demissao='Segundo desligamento' WHERE matricula='QA-1';
+ UPDATE public.employees SET ativo=true, data_demissao=NULL, motivo_demissao=NULL WHERE matricula='QA-1';`);
+const historyStates = await database.sql`SELECT data_demissao::text, motivo_demissao FROM public.employee_employment_history WHERE employee_id=(SELECT id FROM public.employees WHERE matricula='QA-1') AND data_demissao IS NOT NULL`;
+assert.deepEqual(historyStates.rows.map(row => row.motivo_demissao).sort(), ['Primeiro desligamento','Segundo desligamento']);
+await database.exec(`SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub','${userB}',false);`);
+const foreignHistory = await database.query('SELECT id FROM public.employee_employment_history WHERE organization_id=$1::uuid',[orgA]);
+assert.equal(foreignHistory.rows.length,0,'Another tenant can read employment history');
+const historyGrants = await database.sql`SELECT has_table_privilege('authenticated','public.employee_employment_history','INSERT') AS insert, has_table_privilege('authenticated','public.employee_employment_history','UPDATE') AS update, has_table_privilege('authenticated','public.employee_employment_history','DELETE') AS delete`;
+assert.deepEqual(historyGrants.rows[0], { insert: false, update: false, delete: false });
+await database.exec(`SELECT set_config('request.jwt.claim.sub','${operatorId}',false);`);
+assert.equal((await database.sql`SELECT id FROM public.employee_employment_history`).rows.length,0,'Operator can read employment history');
+await database.exec(`SELECT set_config('request.jwt.claim.sub','${userA}',false);`);
+assert.ok((await database.sql`SELECT id FROM public.employee_employment_history WHERE organization_id=${orgA}::uuid`).rows.length >= 4);
+await database.exec('RESET ROLE; ROLLBACK');
+assert.equal((await database.sql`SELECT id FROM public.employee_employment_history WHERE motivo_demissao IN ('Primeiro desligamento','Segundo desligamento')`).rows.length,0,'History must roll back with employee changes');
+console.log('employment history, repeated reactivation, atomicity and tenant isolation validated');
+
 // A real tenant owner must neither discover another tenant's name nor read or
 // mutate its personnel, schedule, attendance, biometric or private-file data.
 await database.exec(`GRANT SELECT ON public.organizations,public.employees,public.schedules,public.punches,public.biometric_sessions TO authenticated;

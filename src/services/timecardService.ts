@@ -27,7 +27,7 @@ export const generateTimecard = async (
   const punchBounds = punchQueryBounds(year, month);
 
   const [
-    { data: organization },
+    reference,
     punches,
     holidays,
     occurrences,
@@ -38,11 +38,9 @@ export const generateTimecard = async (
     escalaMensal,
     allMonthlySchedules,
   ] = await Promise.all([
-    supabase
-      .from('organizations')
-      .select('timezone')
-      .eq('id', organizationId)
-      .single(),
+    supabase.functions.invoke<{ timezone: string; asOfDate: string }>('close-period', {
+      body: { action: 'reference-date', organizationId },
+    }),
     getPunchesByEmployee(
       employeeId,
       punchBounds.startsOn,
@@ -72,9 +70,11 @@ export const generateTimecard = async (
     getEscalaMensal(employeeId, year, month),
     getMonthlySchedulesForCompany(employee.empresa_id),
   ]);
-  const timezone = organization?.timezone || 'America/Sao_Paulo';
-
-  return calculateTimecard({ employee, schedule, year, month, timezone, punches, holidays, occurrences, assignments, dayOverrides, schedules, timecardEdits, escalaMensal, allMonthlySchedules });
+  if (reference.error || !reference.data?.timezone || !reference.data.asOfDate) {
+    throw new Error('Não foi possível obter a data de referência do servidor.');
+  }
+  const { timezone, asOfDate } = reference.data;
+  return calculateTimecard({ employee, schedule, year, month, timezone, punches, holidays, occurrences, assignments, dayOverrides, schedules, timecardEdits, escalaMensal, allMonthlySchedules, asOfDate });
 };
 
 // ============= FUNÇÕES DE RESUMO =============

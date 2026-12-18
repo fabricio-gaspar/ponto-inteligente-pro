@@ -17,6 +17,7 @@ import { Separator } from '@/components/ui/separator';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useOrganization } from '@/contexts/OrganizationContext';
+import { EmploymentHistory } from '@/components/EmploymentHistory';
 
 interface DismissedEmployee {
   id: string;
@@ -62,11 +63,11 @@ export default function FuncionariosDemitidos() {
 
   const handleReactivate = async (id: string) => {
     if (!window.confirm('Deseja reativar este funcionário? Ele voltará à listagem de funcionários ativos.')) return;
-    const { error } = await supabase.from('employees').update({
+    const { data, error } = await supabase.from('employees').update({
       ativo: true, data_demissao: null, motivo_demissao: null,
-    }).eq('organization_id', activeOrganizationId!).eq('id', id);
-    if (error) {
-      toast({ title: 'Erro', description: error.message, variant: 'destructive' });
+    }).eq('organization_id', activeOrganizationId!).eq('id', id).eq('ativo', false).select('id').maybeSingle();
+    if (error || !data) {
+      toast({ title: 'Erro', description: error?.message || 'Funcionário não encontrado ou já reativado.', variant: 'destructive' });
       return;
     }
     toast({ title: 'Funcionário reativado', description: 'O funcionário foi reativado com sucesso.' });
@@ -193,8 +194,9 @@ export default function FuncionariosDemitidos() {
                 <span className="text-sm text-muted-foreground">Motivo:</span>
                 <p className="text-sm font-medium mt-1">{selectedEmployee.motivo_demissao || 'Não informado'}</p>
               </div>
+              {activeOrganizationId && <EmploymentHistory employeeId={selectedEmployee.id} organizationId={activeOrganizationId} />}
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={() => navigate(`/relatorios/espelho`)}>
+                <Button variant="outline" size="sm" onClick={() => navigate('/relatorios/espelho', { state: { employeeId: selectedEmployee.id } })}>
                   <Calendar className="w-4 h-4 mr-1" /> Ver Espelho de Ponto
                 </Button>
               </div>

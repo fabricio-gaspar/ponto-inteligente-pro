@@ -1209,6 +1209,12 @@ export type Database = {
           },
         ]
       }
+      employee_employment_history: {
+        Row: { id: string; organization_id: string; employee_id: string; empresa_id: string; matricula: string; data_admissao: string | null; data_demissao: string | null; motivo_demissao: string | null; ativo: boolean; source: string; recorded_at: string; recorded_by: string | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       employees: {
         Row: {
           agencia: string | null

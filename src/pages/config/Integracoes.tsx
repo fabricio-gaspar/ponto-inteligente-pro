@@ -44,7 +44,7 @@ const integrations: IntegrationCard[] = [
     status: 'planned',
     statusLabel: 'Contmatic em homologação',
     icon: Cloud,
-    details: 'O lote da competência fechada preenche os eventos em horas da planilha de apontamentos Contmatic. A importação é conferida pelo escritório no Phoenix.',
+    details: 'O lote JSON da competência fechada é usado com a ferramenta de apontamentos para preencher a planilha original do Phoenix. A importação deve ser homologada e conferida pelo escritório.',
   },
 ];
 

@@ -13,6 +13,7 @@ import {
   type PointRow,
   type Punch,
   type Schedule,
+  type ScheduleDayConfig,
   type TimecardEdits,
   type TipoDia,
 } from "./domain-types.ts";
@@ -48,6 +49,9 @@ export interface TimecardDayRow extends CalculatedRow {
   scheduleId?: string;
   scheduleDescription?: string;
   scheduleSource?: "default" | "assignment" | "day_override";
+  scheduleDayConfig?: ScheduleDayConfig;
+  toleranceApplied?: { missingMinutes: number; extraMinutes: number };
+  occurrenceConflict?: boolean;
 }
 
 export interface TimecardResult {
@@ -75,11 +79,18 @@ export interface TimecardCalculationInput {
   timecardEdits: TimecardEdits | null;
   escalaMensal: EscalaMensal | null;
   allMonthlySchedules: Schedule[];
+  /** Data de referência para prévias, no fuso da organização. */
+  asOfDate: string;
 }
 /** Deterministic calculation: no browser, network or session dependencies. */
 export async function calculateTimecard(
   input: TimecardCalculationInput,
 ): Promise<TimecardResult> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.asOfDate || "") ||
+    Number.isNaN(Date.parse(`${input.asOfDate}T00:00:00Z`)) ||
+    new Date(`${input.asOfDate}T00:00:00Z`).toISOString().slice(0, 10) !== input.asOfDate) {
+    throw new Error("Data de referência do cartão inválida.");
+  }
   const {
     employee,
     schedule,
@@ -236,6 +247,9 @@ export async function calculateTimecard(
         });
       }
 
+      const manualDayOff = timecardEdits.flagOverrides?.some((override) =>
+        override.dateObj === row.dateObj && override.field === "isFolga" && override.value
+      );
       const recalculated = calculateRow(
         {
           dateObj: modifiedRow.dateObj,
@@ -255,12 +269,13 @@ export async function calculateTimecard(
           punchCount: modifiedRow.punchCount,
         },
         modifiedRow.cargaDiaria,
-        modifiedRow.tipoExtra,
+        manualDayOff && !modifiedRow.holiday ? "FOLGA" : modifiedRow.tipoExtra,
       );
 
       return {
         ...modifiedRow,
         ...recalculated,
+        tipoExtra: manualDayOff && !modifiedRow.holiday ? "FOLGA" : modifiedRow.tipoExtra,
       };
     });
     // ============= APLICAR JUSTIFICATIVAS (FÉRIAS, ATESTADO, ETC.) =============
@@ -276,25 +291,19 @@ export async function calculateTimecard(
           rows[rowIdx] = {
             ...rows[rowIdx],
             justificativa: { tipo: just.tipo, observacao: just.observacao },
-            folga: true,
-            e1: "",
-            s1: "",
-            e2: "",
-            s2: "",
-            e3: "",
-            s3: "",
-            normais: "",
             faltas: "",
-            ex50: "",
-            ex70: "",
-            ex100: "",
           };
         }
       });
     }
   }
 
-  rows = rows.map((row) => applyOccurrences(row, occurrences));
+  rows = rows.map((row) => {
+    const applied = applyOccurrences(applyTolerance(row), occurrences);
+    return row.dateObj > input.asOfDate
+      ? { ...applied, faltas: "" }
+      : applied;
+  });
 
   const summary = calculateMonthSummary(rows);
 
@@ -405,6 +414,7 @@ const generateMonthlyScheduleRows = async (
       ...calculated,
       dayOfWeek: weekday,
       tipoDia,
+      scheduleDayConfig: tipoDia ? { ...fallbackDayConfig!, ...tipoDia, dia: weekday, grupo_extra: "", is_extra: tipoDia.is_folga || tipoDia.is_extra } : fallbackDayConfig,
       tipoExtra,
       cargaDiaria,
       holiday,
@@ -491,12 +501,55 @@ const generateWeeklyScheduleRows = (
       ...calculated,
       dayOfWeek: weekday,
       tipoDia: undefined,
+      scheduleDayConfig: weekdayConfig,
       tipoExtra,
       cargaDiaria,
       holiday,
     };
   });
 };
+
+/** Aplica tolerância somente quando todas as marcações previstas podem ser comparadas. */
+function applyTolerance(row: TimecardDayRow): TimecardDayRow {
+  const config = row.scheduleDayConfig;
+  if (!config || row.folga || row.additionalPunches?.length) return row;
+  const fields = ["e1", "s1", "e2", "s2", "e3", "s3"] as const;
+  const scheduled = [config.entrada1, config.saida1, config.entrada2, config.saida2, config.entrada3, config.saida3];
+  const actual = fields.map((field) => row[field]);
+  const isTime = (value: string | undefined) => !!value && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (scheduled.some((value, index) => Boolean(value) !== Boolean(actual[index])) ||
+      scheduled.some((value, index) => value && (!isTime(value) || !isTime(actual[index]))) ||
+      !scheduled[0] || !scheduled[1] ||
+      [0, 2, 4].some((index) => Boolean(scheduled[index]) !== Boolean(scheduled[index + 1]))) return row;
+  const scheduledMinutes = calcDiff(scheduled[0], scheduled[1]) +
+    calcDiff(scheduled[2] || "", scheduled[3] || "") + calcDiff(scheduled[4] || "", scheduled[5] || "");
+  if (scheduledMinutes !== row.cargaDiaria) return row;
+  let total = 0;
+  for (let index = 0; index < scheduled.length; index++) {
+    if (!scheduled[index]) continue;
+    let delta = toMins(actual[index]) - toMins(scheduled[index]);
+    if (delta > 720) delta -= 1440;
+    if (delta < -720) delta += 1440;
+    // Atraso na entrada e saída antecipada são variações de falta.
+    const missing = index % 2 === 0 ? delta > 0 : delta < 0;
+    const configured = missing ? config.tolerancia_falta : config.tolerancia_extra;
+    const limit = Number.isFinite(configured) ? Math.max(0, Math.min(5, configured)) : 0;
+    if (Math.abs(delta) > limit) return row;
+    total += Math.abs(delta);
+  }
+  if (total > 10) return row;
+  const missingMinutes = toMins(row.faltas);
+  const extraMinutes = toMins(row.ex50) + toMins(row.ex70) + toMins(row.ex100);
+  if ((!missingMinutes && !extraMinutes) || missingMinutes > total || extraMinutes > total) return row;
+  return { ...row, faltas: "", ex50: "", ex70: "", ex100: "", toleranceApplied: { missingMinutes, extraMinutes } };
+}
+
+function isUnjustifiedLegacyLeave(occurrence: AttendanceOccurrence): boolean {
+  const evidence = occurrence.evidence;
+  return !!evidence && typeof evidence === "object" && !Array.isArray(evidence) &&
+    evidence.legacyTable === "employee_leaves" &&
+    /^FALTA_INJUSTIFICADA(?:\s*(?:—|$))/i.test(occurrence.reason || "");
+}
 
 function applyOccurrences(
   row: TimecardDayRow,
@@ -507,6 +560,16 @@ function applyOccurrences(
     row.dateObj <= occurrence.ends_on
   );
   if (applicable.length === 0) return row;
+
+  if (applicable.length > 1) row = { ...row, occurrenceConflict: true };
+  const unjustified = applicable.filter(isUnjustifiedLegacyLeave);
+  if (unjustified.length) {
+    return {
+      ...row, occurrences: applicable,
+      justificativa: { tipo: "FALTA_INJUSTIFICADA", observacao: applicable.map((item) => item.reason).join(" • ") },
+      occurrenceConflict: applicable.length > unjustified.length,
+    };
+  }
 
   const fullDay = applicable.find((occurrence) =>
     ["leave", "vacation", "justification"].includes(
@@ -524,9 +587,6 @@ function applyOccurrences(
       },
       normais: row.folga ? "" : toHHMM(row.cargaDiaria),
       faltas: "",
-      ex50: "",
-      ex70: "",
-      ex100: "",
     };
   }
 

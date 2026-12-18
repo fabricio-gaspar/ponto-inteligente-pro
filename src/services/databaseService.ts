@@ -7,8 +7,7 @@ import { readAllPages } from './paginatedRead';
 
 // ============= AUDIT LOGS =============
 
-export const createAuditLog = async (log: Omit<AuditLog, 'id' | 'timestamp'>): Promise<AuditLog> => {
-  const organizationId = requireActiveOrganizationId();
+export const createAuditLog = async (log: Omit<AuditLog, 'id' | 'timestamp'>, organizationId = requireActiveOrganizationId()): Promise<AuditLog> => {
   const { data, error } = await supabase
     .from('audit_logs')
     .insert({
@@ -571,11 +570,11 @@ export const lockPunchesForPeriod = async (employeeId: string, startDate: string
 
 // ============= TIMECARD EDITS =============
 
-export const getTimecardEdits = async (employeeId: string, year: number, month: number): Promise<TimecardEdits | null> => {
+export const getTimecardEdits = async (employeeId: string, year: number, month: number, organizationId = requireActiveOrganizationId()): Promise<TimecardEdits | null> => {
   const { data, error } = await supabase
     .from('timecard_edits')
     .select('*')
-    .eq('organization_id', requireActiveOrganizationId())
+    .eq('organization_id', organizationId)
     .eq('employee_id', employeeId)
     .eq('year', year)
     .eq('month', month)
@@ -594,10 +593,11 @@ export const getTimecardEdits = async (employeeId: string, year: number, month: 
 };
 
 export const saveTimecardEdits = async (edits: TimecardEdits): Promise<void> => {
-  const existing = await getTimecardEdits(edits.employee_id, edits.year, edits.month);
+  const organizationId = requireActiveOrganizationId();
+  const existing = await getTimecardEdits(edits.employee_id, edits.year, edits.month, organizationId);
   
   const payload = {
-    organization_id: requireActiveOrganizationId(),
+    organization_id: organizationId,
     employee_id: edits.employee_id,
     year: edits.year,
     month: edits.month,
@@ -607,15 +607,19 @@ export const saveTimecardEdits = async (edits: TimecardEdits): Promise<void> => 
   };
   
   if (existing) {
-    await supabase
+    const { data, error } = await supabase
       .from('timecard_edits')
       .update(payload)
-      .eq('organization_id', requireActiveOrganizationId())
+      .eq('organization_id', organizationId)
       .eq('employee_id', edits.employee_id)
       .eq('year', edits.year)
-      .eq('month', edits.month);
+      .eq('month', edits.month).select('id').single();
+    if (error) throw error;
+    if (!data) throw new Error('Alteração não confirmada.');
   } else {
-    await supabase.from('timecard_edits').insert(payload);
+    const { data, error } = await supabase.from('timecard_edits').insert(payload).select('id').single();
+    if (error) throw error;
+    if (!data) throw new Error('Gravação não confirmada.');
   }
   
   await createAuditLog({
@@ -627,7 +631,7 @@ export const saveTimecardEdits = async (edits: TimecardEdits): Promise<void> => 
       flagOverridesCount: edits.flagOverrides.length,
       justificativasCount: edits.justificativas.length,
     },
-  });
+  }, organizationId);
 };
 
 export const deleteTimecardEdits = async (employeeId: string, year: number, month: number): Promise<boolean> => {

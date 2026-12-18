@@ -24,6 +24,12 @@ function zonedParts(timestamp: string, timezone: string) {
   };
 }
 
+/** Data civil da organização em um instante explícito. */
+export function zonedCalendarDate(timestamp: string, timezone: string): string {
+  const parts = zonedParts(timestamp, timezone);
+  return `${String(parts.year).padStart(4, "0")}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
 export function workdayKey(
   timestamp: string,
   timezone: string,

@@ -1,3 +1,4 @@
+import { timecardReportNotes, type TimecardReportRow } from './timecardReport';
 import { requireCommercialFeature } from './commercialAccessService';
 import { monthBounds } from './periodBounds';
 import { downloadBlob } from './downloadBlob';
@@ -323,35 +324,37 @@ export const exportACJEF = async (
   downloadTextFile(content, filename);
 };
 
+type EspelhoCsvRow = {
+  day: string; weekday: string; normais: string; faltas: string; ex50: string; ex70: string; ex100: string;
+} & TimecardReportRow;
+
+export function formatEspelhoCSV(employeeName: string, month: number, year: number, rows: EspelhoCsvRow[]): string {
+  const lines = [
+    csvCell(`Espelho de Ponto - ${employeeName}`),
+    csvCell(`Período: ${month}/${year}`),
+    '',
+    csvRow(['Dia', 'Semana', 'E1', 'S1', 'E2', 'S2', 'E3', 'S3', 'Normais', 'Faltas', 'Ex50%', 'Ex70%', 'Ex100%', 'Demais marcações', 'Observações']),
+  ];
+  rows.forEach(row => {
+    lines.push(csvRow([
+      row.day, row.weekday, row.e1 || '-', row.s1 || '-', row.e2 || '-', row.s2 || '-',
+      row.e3 || '-', row.s3 || '-', row.normais || '-', row.faltas || '-',
+      row.ex50 || '-', row.ex70 || '-', row.ex100 || '-',
+      (row.additionalPunches || []).join(' | '), timecardReportNotes(row).join(' | '),
+    ]));
+  });
+  return lines.join('\n');
+}
+
 export const exportEspelhoCSV = async (
   employeeId: string,
   month: number,
   year: number,
-  rows: Array<{
-    day: string; weekday: string; e1: string; s1: string; e2: string; s2: string;
-    e3: string; s3: string; normais: string; faltas: string; ex50: string; ex70: string; ex100: string;
-  }>
+  rows: EspelhoCsvRow[],
 ): Promise<void> => {
   await requireCommercialFeature('exportacao');
   const employee = await getEmployeeById(employeeId);
-  const lines = [
-    csvCell(`Espelho de Ponto - ${employee?.nome || 'Funcionário'}`),
-    csvCell(`Período: ${month}/${year}`),
-    '',
-    csvRow(['Dia', 'Semana', 'E1', 'S1', 'E2', 'S2', 'E3', 'S3', 'Normais', 'Faltas', 'Ex50%', 'Ex70%', 'Ex100%']),
-  ];
-
-  rows.forEach(row => {
-    lines.push(
-      csvRow([
-        row.day, row.weekday, row.e1 || '-', row.s1 || '-', row.e2 || '-', row.s2 || '-',
-        row.e3 || '-', row.s3 || '-', row.normais || '-', row.faltas || '-',
-        row.ex50 || '-', row.ex70 || '-', row.ex100 || '-',
-      ])
-    );
-  });
-
-  const content = lines.join('\n');
+  const content = formatEspelhoCSV(employee?.nome || 'Funcionário', month, year, rows);
   const filename = `Espelho_${employee?.matricula || employeeId}_${year}${String(month).padStart(2, '0')}.csv`;
   const { startsOn: periodoInicio, endsOn: periodoFim } = monthBounds(year, month);
   await registrarExportLog('ESPELHO_CSV', employee?.empresa_id || null, periodoInicio, periodoFim, content);

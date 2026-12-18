@@ -43,7 +43,7 @@ BEGIN
     PERFORM public.close_period_secure(f.organization_id,f.empresa_id,start_day,end_day,'{"version":2}','antigo','{}',actor_id);
     RAISE EXCEPTION 'Fechamento sem evidências aceito';
   EXCEPTION WHEN serialization_failure THEN NULL; END;
-  snapshot_v3 := jsonb_build_object('version',3,'journeyDays',public.journey_days(f.organization_id,f.empresa_id,start_day,end_day));
+  snapshot_v3 := jsonb_build_object('version',3,'journeyDays',public.journey_days(f.organization_id,f.empresa_id,start_day,end_day),'sourceEvidenceRevision',public.closure_evidence_revision(f.organization_id));
   ASSERT jsonb_array_length(snapshot_v3->'journeyDays')=3;
   ASSERT snapshot_v3#>>'{journeyDays,0,actor}'=actor_id::text;
   closed_id := (public.close_period_secure(f.organization_id,f.empresa_id,start_day,end_day,snapshot_v3,'primeiro','{}',actor_id)->>'id')::uuid;
@@ -60,7 +60,7 @@ BEGIN
   END;
   ASSERT (SELECT NOT locked FROM public.punches WHERE id=next_shift);
   PERFORM public.close_period_secure(f.organization_id,f.empresa_id,end_day+1,end_day+1,
-    '{"version":3,"journeyDays":[]}', 'dia-seguinte','{}',actor_id);
+    jsonb_build_object('version',3,'journeyDays','[]'::jsonb,'sourceEvidenceRevision',public.closure_evidence_revision(f.organization_id)), 'dia-seguinte','{}',actor_id);
   PERFORM public.reopen_period_secure(f.organization_id,closed_id,'Conferência da escala do funcionário',actor_id);
   ASSERT (SELECT NOT locked FROM public.punches WHERE id=last_shift);
   ASSERT (SELECT locked FROM public.punches WHERE id=next_shift);
@@ -72,6 +72,7 @@ BEGIN
   ASSERT (SELECT snapshot=snapshot_v3 AND status='reopened' FROM public.period_closures WHERE id=closed_id);
   snapshot_v3 := jsonb_set(snapshot_v3,'{journeyDays}',public.journey_days(f.organization_id,f.empresa_id,start_day,end_day));
   ASSERT snapshot_v3#>>'{journeyDays,0,rest}'='none' AND snapshot_v3#>>'{journeyDays,0,revision}'='2';
+  snapshot_v3 := jsonb_set(snapshot_v3,'{sourceEvidenceRevision}',to_jsonb(public.closure_evidence_revision(f.organization_id)));
   PERFORM public.close_period_secure(f.organization_id,f.empresa_id,start_day,end_day,snapshot_v3,'segundo','{}',actor_id);
   ASSERT (SELECT count(*)=2 FROM fiscal_private.journey_day_revisions WHERE employee_id=f.id AND work_date=sunday);
   ASSERT original_afd=public.afd_punch_period(f.organization_id,f.empresa_id,start_day,end_day);

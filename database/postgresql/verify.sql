@@ -7,39 +7,39 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');
-  IF actual <> 47 THEN
-    RAISE EXCEPTION 'Esperadas 47 tabelas públicas; encontradas %', actual;
+  IF actual <> 48 THEN
+    RAISE EXCEPTION 'Esperadas 48 tabelas públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public';
-  IF actual <> 44 THEN
-    RAISE EXCEPTION 'Esperadas 44 funções públicas; encontradas %', actual;
+  IF actual <> 46 THEN
+    RAISE EXCEPTION 'Esperadas 46 funções públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public';
-  IF actual <> 141 THEN
-    RAISE EXCEPTION 'Esperados 141 índices públicos; encontrados %', actual;
+  IF actual <> 143 THEN
+    RAISE EXCEPTION 'Esperados 143 índices públicos; encontrados %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND NOT t.tgisinternal;
-  IF actual <> 47 THEN
-    RAISE EXCEPTION 'Esperados 47 triggers públicos; encontrados %', actual;
+  IF actual <> 60 THEN
+    RAISE EXCEPTION 'Esperados 60 triggers públicos; encontrados %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public';
-  IF actual <> 83 THEN
-    RAISE EXCEPTION 'Esperadas 83 políticas públicas; encontradas %', actual;
+  IF actual <> 84 THEN
+    RAISE EXCEPTION 'Esperadas 84 políticas públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual

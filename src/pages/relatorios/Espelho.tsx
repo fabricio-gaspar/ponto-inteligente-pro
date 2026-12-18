@@ -2,6 +2,7 @@ import { toast as exportToast } from 'sonner';
 const reportExportError = (cause: unknown) => exportToast.error(cause instanceof Error ? cause.message : 'Exportação não realizada.');
 import { requireCommercialFeature } from '@/services/commercialAccessService';
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Printer, Download, User, CheckCircle2, LockKeyhole } from 'lucide-react';
 import { getEmployees, getCompanies } from '@/services/databaseService';
 import { generateTimecard, TimecardResult } from '@/services/timecardService';
+import { timecardReportNotes } from '@/services/timecardReport';
 import { Employee, Company } from '@/types';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -17,16 +19,17 @@ import { cn } from '@/lib/utils';
 import { exportEspelhoCSV } from '@/services/exportService';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
 import { getPeriodClosureStatus } from '@/services/periodClosureService';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
-const JUSTIFICATIVA_LABELS: Record<string, string> = {
-  FERIAS: 'Férias',
-  ATESTADO: 'Atestado',
-  AFASTAMENTO: 'Afastado',
-  LICENCA: 'Licença',
-  FOLGA: 'Folga',
-};
 
 export default function Espelho() {
+  const { activeOrganizationId } = useOrganization();
+  return <EspelhoOrganizacao key={activeOrganizationId || ''} />;
+}
+
+function EspelhoOrganizacao() {
+  const location = useLocation();
+  const requestedEmployeeId = (location.state as { employeeId?: string } | null)?.employeeId;
   const [selectedEmployee, setSelectedEmployee] = useState<string>('');
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -34,30 +37,53 @@ export default function Espelho() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [timecard, setTimecard] = useState<TimecardResult | null>(null);
+  const [timecardError, setTimecardError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const { config: systemConfig } = useSystemConfig();
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError('');
+    if (requestedEmployeeId) {
+      setSelectedEmployee('');
+      setTimecard(null);
+    }
     const load = async () => {
       const [emps, comps] = await Promise.all([getEmployees(), getCompanies()]);
+      if (cancelled) return;
       setEmployees(emps);
       setCompanies(comps);
-      if (emps.length > 0) {
-        setSelectedEmployee((current) => current || emps[0].id);
+      if (requestedEmployeeId && !emps.some((employee) => employee.id === requestedEmployeeId)) {
+        setTimecardError('Funcionário não encontrado na organização atual. Selecione um funcionário.');
+      } else if (emps.length > 0) {
+        setTimecardError('');
+        setSelectedEmployee((current) => requestedEmployeeId || (emps.some(employee => employee.id === current) ? current : emps[0].id));
       }
       setLoading(false);
     };
-    load();
-  }, []);
+    void load().catch(() => {
+      if (!cancelled) {
+        setLoadError('Não foi possível carregar funcionários e empresas. Tente novamente.');
+        setLoading(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [requestedEmployeeId, location.key]);
   
   useEffect(() => {
     if (!selectedEmployee) return;
-    const loadTimecard = async () => {
-      const tc = await generateTimecard(selectedEmployee, selectedYear, selectedMonth);
-      setTimecard(tc);
-    };
-    loadTimecard();
+    let cancelled = false;
+    setTimecard(null);
+    setTimecardError('');
+    generateTimecard(selectedEmployee, selectedYear, selectedMonth)
+      .then((result) => { if (!cancelled) setTimecard(result); })
+      .catch((cause: unknown) => {
+        if (!cancelled) setTimecardError(cause instanceof Error ? cause.message : 'Não foi possível carregar o espelho.');
+      });
+    return () => { cancelled = true; };
   }, [selectedEmployee, selectedMonth, selectedYear]);
-  
+
   const currentEmployee = employees.find(e => e.id === selectedEmployee);
   const company = companies.find(c => c.id === currentEmployee?.empresa_id) || companies[0];
 
@@ -85,30 +111,19 @@ export default function Espelho() {
     try {
       await requireCommercialFeature('exportacao');
     if (!timecard) return;
-    const rows = timecard.rows.map(row => ({
-      day: row.day, weekday: row.weekday,
-      tipo: row.tipoDia?.sigla || (row.folga ? 'F' : 'D'),
-      e1: row.folga && !row.e1 ? 'Folga' : row.e1,
-      s1: row.folga && !row.s1 ? 'Folga' : row.s1,
-      e2: row.folga && !row.e2 ? 'Folga' : row.e2,
-      s2: row.folga && !row.s2 ? 'Folga' : row.s2,
-      e3: row.folga && !row.e3 ? 'Folga' : row.e3,
-      s3: row.folga && !row.s3 ? 'Folga' : row.s3,
-      normais: row.normais, faltas: row.faltas,
-      ex50: row.ex50, ex70: row.ex70, ex100: row.ex100,
-    }));
+    const rows = timecard.rows;
     await exportEspelhoCSV(selectedEmployee, selectedMonth, selectedYear, rows);
     } catch (cause) { reportExportError(cause); }
   };
   
-  if (loading || employees.length === 0) {
+  if (loading || loadError || employees.length === 0) {
     return (
       <AppLayout>
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div><h1 className="text-2xl font-bold text-foreground">Espelho de Jornada</h1><p className="text-muted-foreground text-sm">Documento para conferência e fechamento interno</p></div>
           </div>
-          <Card><CardContent className="py-12"><div className="text-center text-muted-foreground"><User className="w-16 h-16 mx-auto mb-4 opacity-20" /><p className="text-lg font-medium">{loading ? 'Carregando...' : 'Nenhum funcionário cadastrado'}</p></div></CardContent></Card>
+          <Card><CardContent className="py-12"><div className="text-center text-muted-foreground"><User className="w-16 h-16 mx-auto mb-4 opacity-20" />{loadError ? <p role="alert" className="text-destructive">{loadError}</p> : <p className="text-lg font-medium">{loading ? 'Carregando...' : 'Nenhum funcionário cadastrado'}</p>}</div></CardContent></Card>
         </div>
       </AppLayout>
     );
@@ -155,13 +170,14 @@ export default function Espelho() {
                 <label className="text-sm font-medium">Ano</label>
                 <Select value={String(selectedYear)} onValueChange={(v) => setSelectedYear(Number(v))}>
                   <SelectTrigger className="w-[100px]"><SelectValue /></SelectTrigger>
-                  <SelectContent>{[2023, 2024, 2025, 2026].map(ano => (<SelectItem key={ano} value={String(ano)}>{ano}</SelectItem>))}</SelectContent>
+                  <SelectContent>{Array.from({ length: Math.max(1, new Date().getFullYear() + 2 - 2023) }, (_, i) => 2023 + i).map(ano => (<SelectItem key={ano} value={String(ano)}>{ano}</SelectItem>))}</SelectContent>
                 </Select>
               </div>
             </div>
           </CardContent>
         </Card>
 
+        {timecardError && <div role="alert" className="text-destructive">{timecardError}</div>}
         {timecard && (
           <div className="bg-white text-black p-6 rounded-lg shadow-sm border print:shadow-none print:border-none print:p-4">
             <div className="flex items-start justify-between border-b-2 border-black pb-3 mb-4">
@@ -203,7 +219,7 @@ export default function Espelho() {
                     <th className="py-1.5 px-2 text-center font-bold border-r">SAÍ.1</th>
                     <th className="py-1.5 px-2 text-center font-bold border-r">ENT.2</th>
                     <th className="py-1.5 px-2 text-center font-bold border-r">SAÍ.2</th>
-                    <th className="py-1.5 px-2 text-center font-bold border-r bg-primary/10">NORMAIS</th>
+                    <th className="py-1.5 px-2 text-center font-bold border-r">ENT.3</th><th className="py-1.5 px-2 text-center font-bold border-r">SAÍ.3</th><th className="py-1.5 px-2 text-center font-bold border-r bg-primary/10">NORMAIS</th>
                     <th className="py-1.5 px-2 text-center font-bold border-r bg-red-100">EX100%</th>
                     <th className="py-1.5 px-2 text-center font-bold border-r bg-orange-100">EX70%</th>
                     <th className="py-1.5 px-2 text-center font-bold border-r bg-yellow-100">EX50%</th>
@@ -218,32 +234,31 @@ export default function Espelho() {
                     const isFolga = row.folga;
                     const isHoliday = !!row.holiday;
                     const hasJustificativa = !!row.justificativa;
-                    const justLabel = hasJustificativa ? (JUSTIFICATIVA_LABELS[row.justificativa!.tipo] || row.justificativa!.tipo) : '';
+                    const notes = timecardReportNotes(row);
                     const renderTimeCell = (time: string | undefined) => {
-                      if (hasJustificativa) return <span className="text-purple-700 font-medium">{justLabel}</span>;
                       if (isFolga && !time) return <span className="text-olive-700 font-medium">Folga</span>;
                       if (isHoliday && !time) return <span className="text-red-600 font-medium">Feriado</span>;
                       return time || '';
                     };
                     return (
                       <tr key={row.dateObj} className={cn("border-b border-muted hover:bg-muted/20", hasJustificativa && "bg-purple-50", !hasJustificativa && isSunday && "bg-amber-50", !hasJustificativa && isSaturday && !isFolga && "bg-blue-50", !hasJustificativa && isFolga && !isHoliday && "bg-olive-50", !hasJustificativa && isHoliday && "bg-red-50")}>
-                        <td className={cn("py-1 px-2 border-r whitespace-nowrap", isSunday && "text-red-600 font-semibold", isSaturday && "text-blue-600")}>{formatDateWithWeekday(row.dateObj)}</td>
+                        <td className={cn("py-1 px-2 border-r whitespace-nowrap", isSunday && "text-red-600 font-semibold", isSaturday && "text-blue-600")}>{formatDateWithWeekday(row.dateObj)}{notes.map((note) => <div className="text-red-700 whitespace-normal" key={note}>{note}</div>)}{row.additionalPunches?.length ? <div>Demais marcações: {row.additionalPunches.join(' · ')}</div> : null}</td>
                         <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.e1)}</td>
                         <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.s1)}</td>
                         <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.e2)}</td>
                         <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.s2)}</td>
-                        <td className="py-1 px-2 text-center border-r font-medium bg-primary/5">{hasJustificativa ? '' : (row.normais || '')}</td>
+                        <td className="py-1 px-2 text-center border-r">{renderTimeCell(row.e3)}</td><td className="py-1 px-2 text-center border-r">{renderTimeCell(row.s3)}</td><td className="py-1 px-2 text-center border-r font-medium bg-primary/5">{row.normais || ''}</td>
                         <td className="py-1 px-2 text-center border-r text-red-700 bg-red-50">{row.ex100 || ''}</td>
                         <td className="py-1 px-2 text-center border-r text-orange-700 bg-orange-50">{row.ex70 || ''}</td>
                         <td className="py-1 px-2 text-center border-r text-yellow-700 bg-yellow-50">{row.ex50 || ''}</td>
-                        <td className="py-1 px-2 text-center border-r text-destructive bg-destructive/5">{hasJustificativa ? '' : (row.faltas || '')}</td>
+                        <td className="py-1 px-2 text-center border-r text-destructive bg-destructive/5">{row.faltas || ''}</td>
                         <td className="py-1 px-2 text-center">{isFolga ? '✓' : ''}</td>
                       </tr>
                     );
                   })}
                   <tr className="bg-muted/80 border-y-2 border-black font-bold espelho-totals-row">
                     <td className="py-2 px-2 border-r">TOTAIS</td>
-                    <td className="py-2 px-2 text-center border-r" colSpan={4}></td>
+                    <td className="py-2 px-2 text-center border-r" colSpan={6}></td>
                     <td className="py-2 px-2 text-center border-r bg-primary/10">{timecard.summary.normais}</td>
                     <td className="py-2 px-2 text-center border-r text-red-700 bg-red-100">{timecard.summary.ex100}</td>
                     <td className="py-2 px-2 text-center border-r text-orange-700 bg-orange-100">{timecard.summary.ex70}</td>

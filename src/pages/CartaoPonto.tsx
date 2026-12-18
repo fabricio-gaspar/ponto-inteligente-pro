@@ -1,7 +1,7 @@
 import { toast as exportToast } from 'sonner';
 const reportExportError = (cause: unknown) => exportToast.error(cause instanceof Error ? cause.message : 'Exportação não realizada.');
 import { requireCommercialFeature } from '@/services/commercialAccessService';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +20,7 @@ import { Employee, TimecardEdits, Schedule } from '@/types';
 import { calculateSummary } from '@/services/calculationEngine';
 import { exportEspelhoCSV } from '@/services/exportService';
 import { generateTimecard, type TimecardResult } from '@/services/timecardService';
+import { timecardReportNotes } from '@/services/timecardReport';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { JourneyDayPanel } from '@/components/ponto/JourneyDayPanel';
 import { FuncionarioInfoCard } from '@/components/ponto/FuncionarioInfoCard';
@@ -57,6 +58,11 @@ interface TimeCardRow {
   normais: string; faltas: string; ex50: string; ex70: string; ex100: string; alertaIntervalo?: boolean;
   tipoDiaSigla?: string; tipoDiaCor?: string;
   occurrenceLabel?: string;
+  additionalPunches?: string[];
+  punchCount?: number;
+  justificativa?: { tipo: string; observacao?: string };
+  occurrenceConflict?: boolean;
+  toleranceApplied?: { missingMinutes: number; extraMinutes: number };
 }
 
 interface ManualEdit { dateObj: string; field: 'e1' | 's1' | 'e2' | 's2' | 'e3' | 's3'; value: string; reason?: string; isManual: boolean; }
@@ -107,10 +113,16 @@ const occurrenceJustificationType = (
 };
 
 export default function CartaoPonto() {
+  const { activeOrganizationId } = useOrganization();
+  return <CartaoPontoOrganizacao key={activeOrganizationId || ''} />;
+}
+
+function CartaoPontoOrganizacao() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
   const [currentDate, setCurrentDate] = useState(new Date());
   const [canonicalTimecard, setCanonicalTimecard] = useState<TimecardResult | null>(null);
+  const [loadedScope, setLoadedScope] = useState('');
   const [assinaturaExistente, setAssinaturaExistente] = useState<{
     closureId: string;
     hash: string;
@@ -138,24 +150,55 @@ export default function CartaoPonto() {
 
   const currentYear = currentDate.getFullYear();
   const currentMonthNumber = currentDate.getMonth() + 1;
+  const currentScope = `${activeOrganizationId || ''}/${selectedEmployeeId}/${currentYear}/${currentMonthNumber}`;
+  const currentScopeRef = useRef(currentScope);
+  currentScopeRef.current = currentScope;
+  const scopeTokenRef = useRef({ scope: currentScope });
+  if (scopeTokenRef.current.scope !== currentScope) scopeTokenRef.current = { scope: currentScope };
+  const refreshSequenceRef = useRef(0);
+  const companyScope = `${activeOrganizationId || ''}/${employees.find(employee => employee.id === selectedEmployeeId)?.empresa_id || ''}/${currentYear}/${currentMonthNumber}`;
+  const companyScopeRef = useRef(companyScope);
+  companyScopeRef.current = companyScope;
+  const cardReady = Boolean(activeOrganizationId && selectedEmployeeId && loadedScope === currentScope);
   const monthStart = useMemo(() => startOfMonth(currentDate), [currentDate]);
   const monthEnd = useMemo(() => endOfMonth(currentDate), [currentDate]);
 
   useEffect(() => {
+    let cancelled = false;
     const load = async () => {
       const emps = await getEmployees();
+      if (cancelled) return;
       setEmployees(emps);
       if (emps.length > 0 && !selectedEmployeeId) {
         setSelectedEmployeeId(emps[0].id);
       }
     };
-    load();
-  }, [currentDate, selectedEmployeeId]);
+    void load().catch((cause: unknown) => {
+      if (!cancelled) toast({ title: 'Não foi possível carregar funcionários', description: cause instanceof Error ? cause.message : 'Tente novamente.', variant: 'destructive' });
+    });
+    return () => { cancelled = true; };
+  }, [currentDate, selectedEmployeeId, toast]);
 
   useEffect(() => {
+    setEditDialogOpen(false);
+    setEditingCell(null);
+    setPeriodoDialogOpen(false);
+  }, [currentScope]);
+
+  // Invalida operações anteriores mesmo quando o usuário retorna ao mesmo escopo.
+  useEffect(() => {
+    if (!scopeTokenRef.current.scope) scopeTokenRef.current = { scope: currentScopeRef.current };
+    return () => { scopeTokenRef.current = { scope: '' }; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadedScope('');
+    setCanonicalTimecard(null);
     const loadData = async () => {
       if (selectedEmployeeId) {
         const edits = await getTimecardEdits(selectedEmployeeId, currentYear, currentMonthNumber);
+        if (cancelled) return;
         
         const legacyJustifications: Justificativa[] = [];
         if (edits) {
@@ -180,6 +223,7 @@ export default function CartaoPonto() {
             currentYear,
             currentMonthNumber,
           );
+          if (cancelled) return;
           const activeClosure = closures.find((closure) => closure.status === 'closed');
           setAssinaturaExistente(activeClosure ? {
             closureId: activeClosure.id,
@@ -191,11 +235,14 @@ export default function CartaoPonto() {
             currentYear,
             currentMonthNumber,
           );
+          if (cancelled) return;
+          if (!timecard) throw new Error('Funcionário não encontrado para o cartão.');
           setCanonicalTimecard(timecard);
           setSchedule(timecard?.schedule);
           const occurrenceJustifications = (timecard?.rows || []).flatMap((row) =>
             (row.occurrences || [])
               .filter((occurrence) =>
+                row.justificativa?.tipo !== 'FALTA_INJUSTIFICADA' &&
                 ['leave', 'vacation', 'justification'].includes(
                   occurrence.occurrence_type,
                 ) && occurrence.minutes_credit === 0)
@@ -210,16 +257,24 @@ export default function CartaoPonto() {
             ...occurrenceJustifications,
           ]);
           const company = await getCompanyById(emp.empresa_id);
-          setCompanyName(company?.nome || '');
+          if (!cancelled) {
+            setCompanyName(company?.nome || '');
+            setLoadedScope(currentScope);
+          }
         }
       }
     };
-    loadData();
+    void loadData().catch((cause: unknown) => {
+      if (!cancelled) toast({ title: 'Não foi possível carregar o cartão', description: cause instanceof Error ? cause.message : 'Tente novamente.', variant: 'destructive' });
+    });
+    return () => { cancelled = true; };
   }, [
     currentMonthNumber,
     currentYear,
     employees,
     selectedEmployeeId,
+    toast,
+    currentScope,
   ]);
 
   const selectedEmployee = employees.find((e) => e.id === selectedEmployeeId);
@@ -260,12 +315,50 @@ export default function CartaoPonto() {
     if (currentIndex < employees.length - 1) setSelectedEmployeeId(employees[currentIndex + 1].id);
   };
 
+  const invalidateReturnedScope = (token: { scope: string }) => {
+    if (scopeTokenRef.current !== token && scopeTokenRef.current.scope === token.scope) {
+      setLoadedScope('');
+      setCanonicalTimecard(null);
+      toast({ title: 'Atualize o cartão', description: 'Uma operação anterior terminou após a troca de contexto. Recarregue para consultar os dados atuais.', variant: 'destructive' });
+    }
+  };
+
+  const refreshAfterMutation = async (token: { scope: string }) => {
+    if (scopeTokenRef.current !== token) { invalidateReturnedScope(token); return false; }
+    const sequence = ++refreshSequenceRef.current;
+    try {
+      const refreshed = await generateTimecard(selectedEmployeeId, currentYear, currentMonthNumber);
+      if (scopeTokenRef.current !== token) { invalidateReturnedScope(token); return false; }
+      if (!refreshed) throw new Error('Funcionário não encontrado para o cartão.');
+      if (sequence === refreshSequenceRef.current) setCanonicalTimecard(refreshed);
+      return true;
+    } catch {
+      if (scopeTokenRef.current !== token) { invalidateReturnedScope(token); return false; }
+      if (sequence === refreshSequenceRef.current) {
+        setCanonicalTimecard(null);
+        setLoadedScope('');
+        toast({ title: 'Alteração registrada', description: 'Não foi possível atualizar a prévia. Recarregue o cartão.', variant: 'destructive' });
+      }
+      return false;
+    }
+  };
+
+  const invalidateCompanyScope = (token: { scope: string }, affectedCompanyScope: string) => {
+    if (scopeTokenRef.current !== token && companyScopeRef.current === affectedCompanyScope) {
+      setLoadedScope('');
+      setCanonicalTimecard(null);
+      toast({ title: 'Atualize o cartão', description: 'O fechamento da empresa mudou durante a troca de contexto. Recarregue para consultar o período.', variant: 'destructive' });
+    }
+  };
+
   const handleSave = async () => {
     if (!selectedEmployeeId) { toast({ title: 'Erro', description: 'Selecione um funcionário primeiro.', variant: 'destructive' }); return; }
+    if (!cardReady || currentScopeRef.current !== currentScope) return;
     if (assinaturaExistente) {
       toast({ title: 'Período fechado', description: 'Não é possível editar um espelho já assinado.', variant: 'destructive' });
       return;
     }
+    const token = scopeTokenRef.current;
     
     const editsToSave: TimecardEdits = {
       employee_id: selectedEmployeeId,
@@ -279,19 +372,23 @@ export default function CartaoPonto() {
       updatedAt: new Date().toISOString(),
     };
     
-    await saveTimecardEdits(editsToSave);
-    setCanonicalTimecard(await generateTimecard(
-      selectedEmployeeId,
-      currentYear,
-      currentMonthNumber,
-    ));
-
-    toast({ title: 'Salvo com sucesso', description: 'As alterações do cartão ponto foram persistidas e propagarão para os relatórios.' });
+    try {
+      await saveTimecardEdits(editsToSave);
+    } catch (cause) {
+      toast({ title: 'Não foi possível salvar', description: cause instanceof Error ? cause.message : 'Verifique a gravação e tente novamente.', variant: 'destructive' });
+      return;
+    }
+    if (await refreshAfterMutation(token)) {
+      toast({ title: 'Salvo com sucesso', description: 'As alterações do cartão ponto foram persistidas e propagarão para os relatórios.' });
+    }
   };
 
   const handleExportCSV = async () => {
+    if (!cardReady) return;
+    const token = scopeTokenRef.current;
     try {
       await requireCommercialFeature('exportacao');
+    if (scopeTokenRef.current !== token) return;
     if (!selectedEmployeeId) return;
     await exportEspelhoCSV(selectedEmployeeId, currentDate.getMonth() + 1, currentDate.getFullYear(), gridRows);
     toast({ title: 'Exportado', description: 'Espelho exportado com sucesso.' });
@@ -299,7 +396,9 @@ export default function CartaoPonto() {
   };
 
   const handleClosePeriod = async () => {
-    if (!selectedEmployee) return;
+    if (!selectedEmployee || !cardReady) return;
+    const token = scopeTokenRef.current;
+    const affectedCompanyScope = companyScope;
     setClosingPeriod(true);
     try {
       const result = await closeCompanyPeriod(
@@ -307,11 +406,12 @@ export default function CartaoPonto() {
         currentDate.getFullYear(),
         currentDate.getMonth() + 1,
       );
-      setAssinaturaExistente({
+      if (scopeTokenRef.current === token) setAssinaturaExistente({
         closureId: result.closure.id,
         hash: result.snapshotHash,
         timestamp: result.closure.closed_at,
       });
+      else invalidateCompanyScope(token, affectedCompanyScope);
       toast({
         title: 'Período fechado',
         description: 'Regras, ocorrências, marcações e resultados foram congelados.',
@@ -328,14 +428,17 @@ export default function CartaoPonto() {
   };
 
   const handleReopenPeriod = async () => {
-    if (!assinaturaExistente) return;
+    if (!assinaturaExistente || !cardReady) return;
+    const token = scopeTokenRef.current;
+    const affectedCompanyScope = companyScope;
     const reason = window.prompt(
       'Justifique a reabertura (mínimo 20 caracteres). Esta ação será auditada:',
     );
     if (!reason) return;
     try {
       await reopenCompanyPeriod(assinaturaExistente.closureId, reason);
-      setAssinaturaExistente(null);
+      if (scopeTokenRef.current === token) setAssinaturaExistente(null);
+      else invalidateCompanyScope(token, affectedCompanyScope);
       toast({ title: 'Período reaberto', description: 'Alterações voltaram a ser permitidas.' });
     } catch (cause) {
       toast({
@@ -384,32 +487,20 @@ export default function CartaoPonto() {
   }, [manualEdits]);
 
   const addJustificativa = async (dateObj: string, tipo: JustificativaTipo) => {
-    if (!selectedEmployeeId || assinaturaExistente) return;
+    if (!selectedEmployeeId || !cardReady || assinaturaExistente) return;
+    const token = scopeTokenRef.current;
     try {
-      const occurrence = await createAttendanceOccurrence({
+      await createAttendanceOccurrence({
         employeeId: selectedEmployeeId,
         occurrenceType: OCCURRENCE_TYPE_BY_JUSTIFICATION[tipo],
         startsOn: dateObj,
         endsOn: dateObj,
         reason: JUSTIFICATIVAS_CONFIG[tipo].label,
-        status: 'approved',
+        status: 'pending',
         evidence: { source: 'timecard', justificationType: tipo },
       });
-      setJustificativas(prev => {
-        const filtered = prev.filter(j => j.dateObj !== dateObj);
-        return [...filtered, {
-          dateObj,
-          tipo,
-          occurrenceId: occurrence.id,
-          observacao: occurrence.reason,
-        }];
-      });
-      setCanonicalTimecard(await generateTimecard(
-        selectedEmployeeId,
-        currentYear,
-        currentMonthNumber,
-      ));
-      toast({ title: 'Ocorrência aprovada', description: `${JUSTIFICATIVAS_CONFIG[tipo].label} registrada com trilha de auditoria para ${format(parseISO(dateObj), 'dd/MM/yyyy')}.` });
+      await refreshAfterMutation(token);
+      toast({ title: 'Aguardando aprovação', description: `${JUSTIFICATIVAS_CONFIG[tipo].label} enviada para aprovação independente para ${format(parseISO(dateObj), 'dd/MM/yyyy')}.` });
     } catch (cause) {
       toast({
         title: 'Não foi possível registrar',
@@ -420,6 +511,8 @@ export default function CartaoPonto() {
   };
 
   const removeJustificativa = async (dateObj: string) => {
+    if (!cardReady || assinaturaExistente) return;
+    const token = scopeTokenRef.current;
     const justification = justificativas.find((item) => item.dateObj === dateObj);
     if (!justification) return;
     if (justification.occurrenceId) {
@@ -437,15 +530,10 @@ export default function CartaoPonto() {
         });
         return;
       }
-      setJustificativas(prev =>
-        prev.filter(j => j.occurrenceId !== justification.occurrenceId));
-      if (selectedEmployeeId) {
-        setCanonicalTimecard(await generateTimecard(
-          selectedEmployeeId,
-          currentYear,
-          currentMonthNumber,
-        ));
+      if (scopeTokenRef.current === token) {
+        setJustificativas(prev => prev.filter(j => j.occurrenceId !== justification.occurrenceId));
       }
+      await refreshAfterMutation(token);
     } else {
       setJustificativas(prev => prev.filter(j => j.dateObj !== dateObj));
     }
@@ -463,34 +551,20 @@ export default function CartaoPonto() {
       toast({ title: 'Erro', description: 'A data fim deve ser maior ou igual à data início.', variant: 'destructive' });
       return;
     }
-    if (!selectedEmployeeId || assinaturaExistente) return;
+    if (!selectedEmployeeId || !cardReady || assinaturaExistente) return;
+    const token = scopeTokenRef.current;
     const days = eachDayOfInterval({ start, end });
     try {
-      const occurrence = await createAttendanceOccurrence({
+      await createAttendanceOccurrence({
         employeeId: selectedEmployeeId,
         occurrenceType: OCCURRENCE_TYPE_BY_JUSTIFICATION[periodoTipo],
         startsOn: periodoInicio,
         endsOn: periodoFim,
         reason: periodoObs.trim() || JUSTIFICATIVAS_CONFIG[periodoTipo].label,
-        status: 'approved',
+        status: 'pending',
         evidence: { source: 'timecard', justificationType: periodoTipo },
       });
-      setJustificativas(prev => {
-        const datesSet = new Set(days.map(d => format(d, 'yyyy-MM-dd')));
-        const filtered = prev.filter(j => !datesSet.has(j.dateObj));
-        const newJusts: Justificativa[] = days.map(d => ({
-          dateObj: format(d, 'yyyy-MM-dd'),
-          tipo: periodoTipo,
-          observacao: occurrence.reason,
-          occurrenceId: occurrence.id,
-        }));
-        return [...filtered, ...newJusts];
-      });
-      setCanonicalTimecard(await generateTimecard(
-        selectedEmployeeId,
-        currentYear,
-        currentMonthNumber,
-      ));
+      await refreshAfterMutation(token);
     } catch (cause) {
       toast({
         title: 'Não foi possível registrar o período',
@@ -500,13 +574,15 @@ export default function CartaoPonto() {
       return;
     }
     toast({
-      title: 'Período registrado',
-      description: `${JUSTIFICATIVAS_CONFIG[periodoTipo].label} aplicada de ${format(start, 'dd/MM/yyyy')} a ${format(end, 'dd/MM/yyyy')} (${days.length} dias).`,
+      title: 'Período aguardando aprovação',
+      description: `${JUSTIFICATIVAS_CONFIG[periodoTipo].label} enviada para aprovação independente de ${format(start, 'dd/MM/yyyy')} a ${format(end, 'dd/MM/yyyy')} (${days.length} dias).`,
     });
-    setPeriodoDialogOpen(false);
-    setPeriodoInicio('');
-    setPeriodoFim('');
-    setPeriodoObs('');
+    if (scopeTokenRef.current === token) {
+      setPeriodoDialogOpen(false);
+      setPeriodoInicio('');
+      setPeriodoFim('');
+      setPeriodoObs('');
+    }
   };
 
   const getJustificativa = useCallback((dateObj: string) => justificativas.find(j => j.dateObj === dateObj), [justificativas]);
@@ -528,13 +604,14 @@ export default function CartaoPonto() {
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-slate-200 bg-slate-50">
           <div className="flex items-center gap-2"><Grid3X3 className="w-5 h-5 text-slate-600" /><h1 className="text-sm font-bold text-slate-700 uppercase tracking-wide">Cartão Ponto</h1></div>
           <div className="flex items-center gap-1 flex-wrap">
-            <Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3" onClick={handleSave} title="Salvar alterações"><Save className="w-4 h-4" /></Button>
+            <Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3" onClick={handleSave} disabled={!cardReady} title="Salvar alterações"><Save className="w-4 h-4" /></Button>
             {assinaturaExistente ? (
               <Button
                 variant="outline"
                 size="sm"
                 className="h-8 gap-1 border-amber-300 text-amber-700"
                 onClick={handleReopenPeriod}
+                disabled={!cardReady || closingPeriod}
                 title="Reabrir período fechado"
               >
                 <LockOpen className="h-4 w-4" />
@@ -546,7 +623,7 @@ export default function CartaoPonto() {
                 size="sm"
                 className="h-8 gap-1 border-emerald-300 text-emerald-700"
                 onClick={handleClosePeriod}
-                disabled={!selectedEmployee || closingPeriod}
+                disabled={!cardReady || closingPeriod}
                 title="Fechar período para toda a empresa"
               >
                 <LockKeyhole className="h-4 w-4" />
@@ -555,7 +632,7 @@ export default function CartaoPonto() {
                 </span>
               </Button>
             )}
-            <Button variant="outline" size="sm" className="h-8 px-3 gap-1 text-purple-700 border-purple-300 hover:bg-purple-50" onClick={() => { setPeriodoTipo('FERIAS'); setPeriodoInicio(format(monthStart, 'yyyy-MM-dd')); setPeriodoFim(format(monthEnd, 'yyyy-MM-dd')); setPeriodoDialogOpen(true); }} title="Registrar Férias/Afastamento em lote"><Plane className="w-4 h-4" /><span className="text-xs hidden sm:inline">Férias/Afast.</span></Button>
+            <Button variant="outline" size="sm" className="h-8 px-3 gap-1 text-purple-700 border-purple-300 hover:bg-purple-50" disabled={!cardReady} onClick={() => { setPeriodoTipo('FERIAS'); setPeriodoInicio(format(monthStart, 'yyyy-MM-dd')); setPeriodoFim(format(monthEnd, 'yyyy-MM-dd')); setPeriodoDialogOpen(true); }} title="Registrar Férias/Afastamento em lote"><Plane className="w-4 h-4" /><span className="text-xs hidden sm:inline">Férias/Afast.</span></Button>
           </div>
         </div>
         <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center gap-2 sm:gap-4 px-4 py-3 border-b border-slate-200 bg-white">
@@ -653,6 +730,8 @@ export default function CartaoPonto() {
                       {/* Data */}
                       <td className={cn('px-2 py-0.5 border-r border-slate-200 whitespace-nowrap font-medium', isDomingo ? 'text-red-600' : isHoliday ? 'text-red-500' : 'text-slate-700')}>
                         {format(parseISO(row.dateObj), 'dd/MM/yyyy')} - {row.weekday}
+                        {!!row.additionalPunches?.length && <div>Demais marcações: {row.additionalPunches.join(' · ')}</div>}
+                        {timecardReportNotes(row).map(note => <div className="text-red-700 whitespace-normal" key={note}>{note}</div>)}
                         {isHoliday && <span className="ml-1 text-[9px] text-red-400">({row.specialDayName})</span>}
                         {justificativa && (
                           <Badge variant="outline" className={cn('ml-1 text-[8px] px-1 py-0', JUSTIFICATIVAS_CONFIG[justificativa.tipo].color)}>

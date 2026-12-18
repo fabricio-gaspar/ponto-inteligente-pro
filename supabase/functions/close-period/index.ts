@@ -13,7 +13,7 @@ import type {
   TimecardEdits,
 } from "../_shared/domain-types.ts";
 import { monthBounds } from "../_shared/period-bounds.ts";
-import { workdayKey } from "../_shared/workday.ts";
+import { workdayKey, zonedCalendarDate } from "../_shared/workday.ts";
 import { readAllPages } from "../_shared/paginated-read.ts";
 import { authorizeUser, serviceClient } from "../_shared/access.ts";
 import {
@@ -78,6 +78,7 @@ Deno.serve(async (req) => {
     const parsed = z.object({
       action: z.enum([
         "status",
+        "reference-date",
         "close",
         "reopen",
         "journey-list",
@@ -113,12 +114,19 @@ Deno.serve(async (req) => {
     if (!body.organizationId || !body.action) {
       throw new HttpError(400, "Organização e ação são obrigatórias.");
     }
-    const access = await authorizeUser(req, body.organizationId, [
-      "owner",
-      "admin",
-      "manager",
-    ]);
+    const access = await authorizeUser(req, body.organizationId, body.action === "reference-date"
+      ? ["owner", "admin", "manager", "operator", "auditor"]
+      : ["owner", "admin", "manager"]);
     const supabase = serviceClient();
+
+    if (body.action === "reference-date") {
+      const { data: organization, error } = await supabase.from("organizations")
+        .select("timezone").eq("id", body.organizationId).single();
+      if (error) throw error;
+      const timezone = organization.timezone || "America/Sao_Paulo";
+      const generatedAt = new Date().toISOString();
+      return json(req, { timezone, asOfDate: zonedCalendarDate(generatedAt, timezone), generatedAt });
+    }
 
     if (body.action === "status") {
       if (!body.companyId) throw new HttpError(400, "Empresa obrigatória.");
@@ -216,6 +224,14 @@ Deno.serve(async (req) => {
       );
     }
 
+    const { data: sourceEvidenceRevision, error: revisionError } = await supabase.rpc(
+      "closure_evidence_revision", { p_org: body.organizationId },
+    );
+    if (revisionError) throw revisionError;
+    if (typeof sourceEvidenceRevision !== "string" || !/^(0|[1-9][0-9]*)$/.test(sourceEvidenceRevision)) {
+      throw new HttpError(503, "Não foi possível verificar as evidências do fechamento.");
+    }
+
     const employees = await readAllPages((from, to) =>
       supabase
         .from("employees")
@@ -270,7 +286,7 @@ Deno.serve(async (req) => {
       readAllPages((from, to) =>
         supabase.from("attendance_occurrences")
           .select(
-            "id, employee_id, occurrence_type, starts_on, ends_on, minutes_credit, reason, status, decided_at",
+            "id, employee_id, occurrence_type, starts_on, ends_on, minutes_credit, reason, status, decided_at, evidence",
           )
           .eq("organization_id", body.organizationId)
           .in("employee_id", employeeIds)
@@ -370,6 +386,23 @@ Deno.serve(async (req) => {
       ),
     ]);
     const timezone = organization.timezone || "America/Sao_Paulo";
+    const generatedAt = new Date().toISOString();
+    const asOfDate = zonedCalendarDate(generatedAt, timezone);
+    if (endsOn >= asOfDate) {
+      throw new HttpError(409, "A competência só pode ser fechada após o último dia, no fuso da organização.");
+    }
+    // Preserve only source fields needed to reproduce the calculation in snapshots.
+    const calculationOccurrences = (occurrences || []).map((occurrence) => {
+      const evidence = occurrence.evidence;
+      const source = evidence && typeof evidence === "object" && !Array.isArray(evidence)
+        ? evidence as Record<string, unknown> : {};
+      const safeEvidence = Object.fromEntries(
+        ["legacyTable", "legacyId", "justificationType"]
+          .filter((key) => typeof source[key] === "string")
+          .map((key) => [key, source[key]]),
+      );
+      return { ...occurrence, evidence: safeEvidence };
+    });
     const periodPunches = (punches || []).filter((punch) => {
       const day = workdayKey(punch.timestamp, timezone);
       return day >= startsOn && day <= endsOn;
@@ -398,13 +431,14 @@ Deno.serve(async (req) => {
           year,
           month,
           timezone,
+          asOfDate,
           punches: periodPunches.filter((punch) =>
             punch.employee_id === employee.id
           ) as Punch[],
           holidays: (holidays || []).filter((holiday) =>
             !holiday.empresa_id || holiday.empresa_id === body.companyId
           ) as Holiday[],
-          occurrences: (occurrences || []).filter((occurrence) =>
+          occurrences: calculationOccurrences.filter((occurrence) =>
             occurrence.employee_id === employee.id &&
             occurrence.status === "approved"
           ) as AttendanceOccurrence[],
@@ -471,10 +505,11 @@ Deno.serve(async (req) => {
       version: 3,
       journeyDays: confirmed,
       calculationSource: "server-shared-engine-v1",
+      sourceEvidenceRevision,
       organization: {
         id: organization.id,
         name: organization.nome,
-        timezone: organization.timezone,
+        timezone,
       },
       company: {
         id: company.id,
@@ -482,19 +517,23 @@ Deno.serve(async (req) => {
         document: company.cnpj,
       },
       period: { startsOn, endsOn },
-      generatedAt: new Date().toISOString(),
+      generatedAt,
+      asOfDate,
       employees: employees.map((employee) => ({
         employeeId: employee.id,
         name: employee.nome,
         registration: employee.matricula,
         payrollCode: employee.numero_folha,
+        cpf: employee.cpf,
+        admittedOn: employee.data_admissao,
+        departedOn: employee.data_demissao,
         scheduleId: employee.horario_id,
         rows: cardsByEmployee[employee.id].rows,
         summary: cardsByEmployee[employee.id].summary,
         punches: (fiscalPunches as { employee_id: string }[]).filter((punch) =>
           punch.employee_id === employee.id
         ),
-        occurrences: (occurrences || [])
+        occurrences: calculationOccurrences
           .filter((occurrence) => occurrence.employee_id === employee.id),
         edits: (edits || []).filter((edit) => edit.employee_id === employee.id),
       })),
