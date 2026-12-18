@@ -18,7 +18,7 @@ try {
       ('30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','A','2020-01-01','2024-01-01','Encerrado',false),
       ('30000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','B',NULL,NULL,NULL,false);
   `);
-  await db.exec(await readFile('supabase/migrations/20261218000000_employee_employment_history.sql', 'utf8'));
+  await db.exec(await readFile('supabase/migrations/20261218100000_employee_employment_history.sql', 'utf8'));
   const baseline = await db.sql`SELECT matricula, motivo_demissao, ativo, source FROM public.employee_employment_history ORDER BY matricula`;
   assert.deepEqual(baseline.rows, [
     { matricula: 'A', motivo_demissao: 'Encerrado', ativo: false, source: 'baseline' },

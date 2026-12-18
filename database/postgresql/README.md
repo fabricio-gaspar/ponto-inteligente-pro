@@ -12,7 +12,7 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `002-tables.sql` | 47 tabelas públicas, dois enums, sequência, restrições e índices |
 | `003-functions.sql` | 44 funções públicas, incluindo integridade de marcações e regras de jornada |
 | `004-security.sql` | RLS, 83 políticas públicas, 47 triggers públicos, grants e revokes |
-| `../../supabase/migrations/20261218000000_employee_employment_history.sql` | Histórico de vínculo, gatilho e proteção por organização |
+| `../../supabase/migrations/20261218100000_employee_employment_history.sql` | Histórico de vínculo, gatilho e proteção por organização |
 | `../../supabase/migrations/20261219000000_closure_consistency.sql` | Revisão transacional das evidências de jornada por organização |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
 
