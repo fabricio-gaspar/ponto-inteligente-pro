@@ -23,7 +23,7 @@ INSERT INTO public.schedules(id,numero,descricao,tipo,empresa_id,config,organiza
  ('50000000-0000-4000-8000-000000000001','1','Teste','SEMANAL','40000000-0000-4000-8000-000000000001','{}','20000000-0000-4000-8000-000000000001');
 INSERT INTO public.employees(id,nome,cpf,matricula,empresa_id,horario_id,organization_id,ativo,data_admissao,data_demissao,motivo_demissao) VALUES
  ('30000000-0000-4000-8000-000000000001','Teste','00000000000','QA-1','40000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',false,'2020-01-01','2024-01-01','Primeiro');
-\ir ../supabase/migrations/20261218000000_employee_employment_history.sql
+\ir ../supabase/migrations/20261218100000_employee_employment_history.sql
 DO $$ BEGIN
  IF NOT EXISTS (SELECT FROM public.employee_employment_history WHERE employee_id='30000000-0000-4000-8000-000000000001' AND source='baseline' AND data_demissao='2024-01-01' AND motivo_demissao='Primeiro') THEN
    RAISE EXCEPTION 'Migração não preservou desligamento existente';
