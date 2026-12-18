@@ -23,6 +23,7 @@ psql "$DATABASE_URL" \
   -f "$script_dir/001-compatibility.sql" \
   -f "$script_dir/002-tables.sql" \
   -f "$script_dir/003-functions.sql" \
-  -f "$script_dir/004-security.sql"
+  -f "$script_dir/004-security.sql" \
+  -f "$script_dir/../../supabase/migrations/20261218000000_employee_employment_history.sql"
 
 printf 'Estrutura instalada. Execute verify.sql para validar a instalação.\n'

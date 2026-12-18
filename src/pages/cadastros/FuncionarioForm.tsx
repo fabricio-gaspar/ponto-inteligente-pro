@@ -335,7 +335,7 @@ export default function FuncionarioForm() {
         observacoes: formData.observacoes || null,
         matricula: formData.matricula || formData.numero_folha,
         facial_enabled: formData.foto_base64 ? formData.facial_enabled : false,
-        ativo: formData.ativo,
+        ativo: formData.data_demissao ? false : formData.ativo,
         // Dados Adicionais
         endereco: formData.endereco || null,
         bairro: formData.bairro || null,

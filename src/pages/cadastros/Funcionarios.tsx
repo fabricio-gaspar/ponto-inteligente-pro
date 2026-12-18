@@ -22,6 +22,8 @@ import { Users, Plus, Search, Pencil, UserMinus, Camera } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useOrganization } from '@/contexts/OrganizationContext';
+import { EmploymentHistory } from '@/components/EmploymentHistory';
+import { employeeStatus } from '@/services/employeeStatus';
 
 interface EmployeeRow {
   id: string;
@@ -32,6 +34,7 @@ interface EmployeeRow {
   departamento: string | null;
   facial_enabled: boolean;
   ativo: boolean;
+  data_demissao: string | null;
 }
 
 export default function Funcionarios() {
@@ -39,13 +42,14 @@ export default function Funcionarios() {
   const [employees, setEmployees] = useState<EmployeeRow[]>([]);
   const [companies, setCompanies] = useState<{ id: string; nome: string }[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [historyEmployee, setHistoryEmployee] = useState<EmployeeRow | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const { toast } = useToast();
   const { activeOrganizationId } = useOrganization();
 
   const loadData = useCallback(async () => {
     const [empRes, compRes] = await Promise.all([
-      supabase.from('employees').select('id, nome, cpf, matricula, empresa_id, departamento, facial_enabled, ativo').eq('organization_id', activeOrganizationId!).order('nome'),
+      supabase.from('employees').select('id, nome, cpf, matricula, empresa_id, departamento, facial_enabled, ativo, data_demissao').eq('organization_id', activeOrganizationId!).order('nome'),
       supabase.from('companies').select('id, nome').eq('organization_id', activeOrganizationId!).order('nome'),
     ]);
     setEmployees(empRes.data || []);
@@ -61,13 +65,13 @@ export default function Funcionarios() {
   const [dismissReason, setDismissReason] = useState('');
 
   const handleDismiss = async () => {
-    const { error } = await supabase.from('employees').update({
+    const { data, error } = await supabase.from('employees').update({
       ativo: false,
       data_demissao: dismissDate,
       motivo_demissao: dismissReason || 'Sem motivo informado',
-    }).eq('organization_id', activeOrganizationId!).eq('id', dismissDialog.id);
-    if (error) {
-      toast({ title: 'Erro', description: error.message, variant: 'destructive' });
+    }).eq('organization_id', activeOrganizationId!).eq('id', dismissDialog.id).eq('ativo', true).select('id').maybeSingle();
+    if (error || !data) {
+      toast({ title: 'Erro', description: error?.message || 'Funcionário não encontrado ou já desligado.', variant: 'destructive' });
       return;
     }
     toast({ title: 'Funcionário dispensado', description: `${dismissDialog.nome} foi movido para Funcionários Demitidos.` });
@@ -97,8 +101,7 @@ export default function Funcionarios() {
       e.matricula.includes(searchTerm);
     const matchesStatus =
       filterStatus === 'all' ||
-      (filterStatus === 'ativo' && e.ativo) ||
-      (filterStatus === 'inativo' && !e.ativo);
+      filterStatus === employeeStatus(e);
     return matchesSearch && matchesStatus;
   });
 
@@ -137,6 +140,7 @@ export default function Funcionarios() {
                   <SelectItem value="all">Todos</SelectItem>
                   <SelectItem value="ativo">Ativos</SelectItem>
                   <SelectItem value="inativo">Inativos</SelectItem>
+                  <SelectItem value="desligado">Desligados</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -201,11 +205,12 @@ export default function Funcionarios() {
                             Ativo
                           </Badge>
                         ) : (
-                          <Badge variant="secondary">Inativo</Badge>
+                          <Badge variant="secondary">{employeeStatus(emp) === 'desligado' ? 'Desligado' : 'Inativo'}</Badge>
                         )}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
+                          <Button variant="ghost" size="sm" onClick={() => setHistoryEmployee(emp)}>Histórico</Button>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -236,6 +241,9 @@ export default function Funcionarios() {
         </Card>
       </div>
 
+      <Dialog open={Boolean(historyEmployee)} onOpenChange={open => { if (!open) setHistoryEmployee(null); }}>
+        <DialogContent><DialogHeader><DialogTitle>Histórico de {historyEmployee?.nome}</DialogTitle><DialogDescription>Alterações de vínculo registradas pelo sistema.</DialogDescription></DialogHeader>{historyEmployee && activeOrganizationId && <EmploymentHistory employeeId={historyEmployee.id} organizationId={activeOrganizationId} />}</DialogContent>
+      </Dialog>
       <Dialog open={dismissDialog.open} onOpenChange={(open) => { if (!open) setDismissDialog({ open: false, id: '', nome: '' }); }}>
         <DialogContent>
           <DialogHeader>

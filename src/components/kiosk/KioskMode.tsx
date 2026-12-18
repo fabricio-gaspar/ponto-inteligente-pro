@@ -495,7 +495,7 @@ export function KioskMode() {
                 <p>Número: {receipt.number}</p>
                 <p className="employee-home__receipt-note">Hash: {receipt.payloadHash}</p>
               </>
-            ) : <p>Registro salvo offline; o comprovante será emitido na sincronização.</p>}
+            ) : <p>Registro salvo offline. O comprovante está pendente de sincronização.</p>}
             {matchScore !== null && <p>Validação facial concluída</p>}
             <p className="employee-home__receipt-note">A tela volta ao início automaticamente em 15 segundos.</p>
           </section>
