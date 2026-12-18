@@ -53,6 +53,9 @@ Deno.serve(async (req) => {
       );
     }
     await authorizeUser(req, b.organizationId, ["owner", "admin", "manager"]);
+    if (b.format === "afd" || b.format === "aej") {
+      throw new HttpError(409, "Exportação fiscal indisponível: os leiautes e as assinaturas ainda exigem validação independente e certificado aplicável.");
+    }
     const db = serviceClient();
     const start = b.month + "-01";
     const end = new Date(
