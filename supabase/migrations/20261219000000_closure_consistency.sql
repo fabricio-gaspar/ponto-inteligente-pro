@@ -124,6 +124,10 @@ BEGIN
     SELECT pg_get_userbyid(proowner) INTO owner_name FROM pg_proc WHERE oid=inner_oid;
     EXECUTE format('ALTER FUNCTION %s OWNER TO %I',wrapper_oid::regprocedure,owner_name);
     EXECUTE format('GRANT USAGE ON SCHEMA timecard_private, period_closure_private TO %I',owner_name);
+    -- Existing fiscal implementation calls this helper as the original function owner.
+    IF to_regprocedure('fiscal_private.set_closure_punch_lock(uuid,uuid,date,date,text,boolean)') IS NOT NULL THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION fiscal_private.set_closure_punch_lock(uuid,uuid,date,date,text,boolean) TO %I',owner_name);
+    END IF;
     -- Remove the new function's default grants, including custom default ACLs.
     FOR entry IN SELECT DISTINCT grantee FROM pg_proc p, LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=wrapper_oid AND grantee<>p.proowner LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %s',wrapper_oid::regprocedure, CASE WHEN entry.grantee=0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(entry.grantee)) END);
