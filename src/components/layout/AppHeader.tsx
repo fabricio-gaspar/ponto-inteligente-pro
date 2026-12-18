@@ -69,7 +69,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
   };
 
   return (
-    <header className="h-12 bg-card border-b border-border flex items-center justify-between px-4 sticky top-0 z-40">
+    <header className="h-16 shrink-0 bg-card border-b border-border flex items-center justify-between gap-3 px-4 lg:px-6 sticky top-0 z-40">
       <div className="flex items-center gap-3">
         {showMenuButton && (
           <Button variant="ghost" size="icon" onClick={onMenuToggle} className="lg:hidden">
@@ -78,12 +78,12 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
         )}
         <div className="hidden sm:flex flex-col">
           <span className="text-sm font-semibold text-foreground leading-tight">{config.systemTitle}</span>
-          <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Gestão de jornada</span>
+          <span className="text-xs text-muted-foreground">Gestão de jornada</span>
         </div>
       </div>
 
       <div className="flex items-center gap-2">
-        <div className="font-mono text-xl font-semibold text-primary tracking-wider">
+        <div className="text-base tabular-nums font-semibold text-primary">
           {formatTime(currentTime)}
         </div>
       </div>

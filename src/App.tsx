@@ -9,6 +9,7 @@ import { OrganizationProvider } from "@/contexts/OrganizationContext";
 import { PortalProvider } from "@/contexts/PortalContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { TerminalRouteGate } from "@/components/auth/TerminalRouteGate";
+import { TenantEntry } from "@/components/auth/TenantEntry";
 
 const Auth = lazy(() => import("./pages/Auth"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
@@ -101,6 +102,8 @@ const App = () => (
           <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/terminal" element={<Terminal />} />
+            <Route path="/quiosque/:slug" element={<Terminal />} />
+            <Route path="/empresa/:slug" element={<TenantEntry />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/auth/reset-password" element={<ResetPassword />} />
             <Route path="/master/login" element={<MasterLogin />} />

@@ -14,8 +14,8 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public';
-  IF actual <> 46 THEN
-    RAISE EXCEPTION 'Esperadas 46 funções públicas; encontradas %', actual;
+  IF actual <> 50 THEN
+    RAISE EXCEPTION 'Esperadas 50 funções públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual

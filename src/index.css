@@ -59,13 +59,13 @@
     --radius: 0.5rem;
 
     /* Sidebar - Clean White */
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 222 47% 11%;
-    --sidebar-primary: 210 10% 26%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 210 40% 96%;
-    --sidebar-accent-foreground: 222 47% 11%;
-    --sidebar-border: 220 13% 91%;
+    --sidebar-background: 210 9% 15%;
+    --sidebar-foreground: 210 14% 90%;
+    --sidebar-primary: 0 0% 100%;
+    --sidebar-primary-foreground: 210 9% 15%;
+    --sidebar-accent: 210 8% 27%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 210 7% 28%;
     --sidebar-ring: 210 10% 26%;
 
     /* Kiosk mode */
@@ -172,7 +172,7 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
 }
 

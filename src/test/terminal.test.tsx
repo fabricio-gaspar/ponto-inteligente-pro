@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Terminal from '@/pages/Terminal';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const mocks=vi.hoisted(()=>({invoke:vi.fn(),getSession:vi.fn(),signOut:vi.fn(),mode:false}));
 vi.mock('@/services/terminalClient',()=>({terminalClient:{functions:{invoke:mocks.invoke}}}));
@@ -16,6 +16,21 @@ const ok=(data:unknown)=>({data,error:null});
 const fail=(status:number,code?:string)=>({data:null,error:{context:new Response(JSON.stringify({error:'Erro de teste',code}),{status})}});
 beforeEach(()=>{mocks.mode=false;mocks.invoke.mockReset();mocks.getSession.mockReset();mocks.signOut.mockReset();sessionStorage.clear();Object.defineProperty(navigator,'onLine',{configurable:true,value:true});Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop:vi.fn()}]})}});});
 afterEach(()=>{cleanup();sessionStorage.clear();});
+it('recusa usar um aparelho vinculado ao abrir o endereço de outra empresa',async()=>{
+  mocks.invoke.mockResolvedValue(ok({...config,organizationSlug:'empresa-a'}));
+  render(<MemoryRouter initialEntries={['/quiosque/empresa-b']}><Routes><Route path="/quiosque/:slug" element={<Terminal/>}/></Routes></MemoryRouter>);
+  expect(await screen.findByText('Endereço indisponível')).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Registrar ponto'})).not.toBeInTheDocument();
+});
+it('envia o identificador da empresa junto ao código de vinculação',async()=>{
+  mocks.getSession.mockResolvedValue({data:{session:null}});
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?(mocks.invoke.mock.calls.some(call=>call[1].body.action==='pair')?ok({...config,organizationSlug:'empresa-a'}):fail(401)):ok({paired:true}));
+  render(<MemoryRouter initialEntries={['/quiosque/empresa-a']}><Routes><Route path="/quiosque/:slug" element={<Terminal/>}/></Routes></MemoryRouter>);
+  fireEvent.change(await screen.findByLabelText('Código de vinculação'),{target:{value:'1234'}});
+  fireEvent.click(screen.getByRole('button',{name:'Vincular aparelho'}));
+  expect(await screen.findByRole('button',{name:'Registrar ponto'})).toBeInTheDocument();
+  expect(mocks.invoke.mock.calls.find(call=>call[1].body.action==='pair')?.[1].body).toMatchObject({slug:'empresa-a'});
+});
 it('vincula o aparelho e encerra a sessão administrativa local',async()=>{
   mocks.getSession.mockResolvedValue({data:{session:{}}});mocks.signOut.mockResolvedValue({error:null});
   mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?(mocks.mode?ok(config):mocks.invoke.mock.calls.filter(call=>call[1].body.action==='pair').length?ok(config):fail(401)):ok({paired:true}));

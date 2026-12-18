@@ -1,0 +1,15 @@
+.tenant-access { color: #20262c; font-family: var(--font-sans, Inter, system-ui, sans-serif); }
+.tenant-access__intro h3 { font-size: 1rem; font-weight: 700; margin: 0; }
+.tenant-access__intro p { color: #606a73; font-size: .85rem; line-height: 1.5; margin: .35rem 0 1rem; }
+.tenant-access__items { display: grid; gap: .7rem; }
+.tenant-access__item { display: flex; gap: .8rem; align-items: flex-start; padding: .9rem; border: 1px solid #d5d9dd; border-radius: .75rem; background: #fafbfc; }
+.tenant-access__icon { display: grid; flex: 0 0 2.4rem; height: 2.4rem; place-items: center; background: #e7e9eb; color: #343b42; border-radius: .6rem; }
+.tenant-access__body { display: grid; gap: .15rem; min-width: 0; flex: 1; }
+.tenant-access__body strong { font-size: .875rem; }
+.tenant-access__body span { color: #606a73; font-size: .75rem; }
+.tenant-access__body input { width: 100%; margin-top: .4rem; padding: .5rem .6rem; border: 1px solid #d4d8dc; border-radius: .4rem; background: white; color: #343b42; font-size: .75rem; }
+.tenant-access__actions { display: flex; gap: .35rem; }
+.tenant-access__actions button,.tenant-access__actions a { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; min-height: 2.3rem; padding: 0 .65rem; border: 1px solid #cbd0d4; border-radius: .45rem; color: #343b42; background: white; font-size: .75rem; font-weight: 600; }
+.tenant-access__actions :focus-visible { outline: 3px solid #858f98; outline-offset: 2px; }
+.tenant-access__status { min-height: 1em; margin: .5rem 0 0; color: #4e5962; font-size: .75rem; }
+@media (max-width: 650px) { .tenant-access__item { flex-wrap: wrap; } .tenant-access__body { flex-basis: calc(100% - 3.3rem); } .tenant-access__actions { margin-left: 3.2rem; } }

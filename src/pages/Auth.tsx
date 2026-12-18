@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { tenantPath, validTenantSlug } from '@/services/tenantLinks';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,10 +21,13 @@ export default function Auth() {
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  const requested = new URLSearchParams(location.search).get('empresa') || undefined;
+  const destination = validTenantSlug(requested) ? tenantPath(requested, 'gestao') : '/dashboard';
   const { user } = useAuth();
 
   if (user) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={destination} replace />;
   }
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -37,7 +41,7 @@ export default function Auth() {
     if (error) {
       toast({ title: 'Erro ao entrar', description: error.message, variant: 'destructive' });
     } else {
-      navigate('/dashboard', { replace: true });
+      navigate(destination, { replace: true });
     }
   };
 
@@ -68,14 +72,7 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[hsl(220,18%,14%)] relative overflow-hidden">
-      {/* Subtle background pattern */}
-      <div className="absolute inset-0 opacity-5">
-        <div className="absolute inset-0" style={{
-          backgroundImage: 'radial-gradient(circle at 25% 25%, hsl(187 52% 55% / 0.15) 0%, transparent 50%), radial-gradient(circle at 75% 75%, hsl(187 52% 55% / 0.1) 0%, transparent 50%)',
-        }} />
-      </div>
-
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[#f2f4f5] relative overflow-hidden">
       <div className="relative z-10 w-full max-w-[400px] px-4 space-y-6">
         {/* Logo area */}
         <div className="flex flex-col items-center gap-3">
@@ -83,13 +80,13 @@ export default function Auth() {
             <Clock className="w-9 h-9 text-primary-foreground" />
           </div>
           <div className="text-center">
-            <h1 className="text-xl font-semibold text-white tracking-wide">PontoWeb Pro</h1>
-            <p className="text-[11px] text-white/40 uppercase tracking-[0.2em] mt-1">Gestão Digital de Jornada</p>
+            <h1 className="text-xl font-semibold text-[#20262c] tracking-wide">PontoWeb Pro</h1>
+            <p className="text-sm text-[#68747e] mt-1">Gestão de jornada</p>
           </div>
         </div>
 
         {/* Card */}
-        <div className="bg-white rounded shadow-2xl overflow-hidden">
+        <div className="bg-white border border-[#d7dce0] rounded-2xl shadow-sm overflow-hidden">
           <Tabs defaultValue="login">
             {/* Tab header */}
             <div className="border-b border-border">
@@ -113,7 +110,7 @@ export default function Auth() {
             <TabsContent value="login" className="mt-0">
               <form onSubmit={handleLogin} className="p-6 space-y-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="login-email" className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Email</Label>
+                  <Label htmlFor="login-email" className="text-sm font-medium text-foreground">Email</Label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                     <Input
@@ -123,12 +120,12 @@ export default function Auth() {
                       value={loginEmail}
                       onChange={e => setLoginEmail(e.target.value)}
                       required
-                      className="pl-10 h-9 text-sm"
+                      className="pl-10 h-11 text-sm"
                     />
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="login-password" className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Senha</Label>
+                  <Label htmlFor="login-password" className="text-sm font-medium text-foreground">Senha</Label>
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                     <Input
@@ -138,11 +135,11 @@ export default function Auth() {
                       value={loginPassword}
                       onChange={e => setLoginPassword(e.target.value)}
                       required
-                      className="pl-10 h-9 text-sm"
+                      className="pl-10 h-11 text-sm"
                     />
                   </div>
                 </div>
-                <Button type="submit" className="w-full h-9 text-[13px] font-medium" disabled={loading}>
+                <Button type="submit" className="w-full h-11 text-sm font-semibold" disabled={loading}>
                   {loading ? 'Entrando...' : 'Entrar'}
                 </Button>
                 <button
@@ -166,7 +163,7 @@ export default function Auth() {
                         placeholder="Digite seu email"
                         value={resetEmail}
                         onChange={e => setResetEmail(e.target.value)}
-                        className="pl-10 h-9 text-sm"
+                        className="pl-10 h-11 text-sm"
                       />
                     </div>
                     <div className="flex gap-2">
@@ -209,7 +206,7 @@ export default function Auth() {
             <TabsContent value="signup" className="mt-0">
               <form onSubmit={handleSignup} className="p-6 space-y-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="signup-nome" className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Nome Completo</Label>
+                  <Label htmlFor="signup-nome" className="text-sm font-medium text-foreground">Nome Completo</Label>
                   <div className="relative">
                     <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                     <Input
@@ -218,12 +215,12 @@ export default function Auth() {
                       value={signupNome}
                       onChange={e => setSignupNome(e.target.value)}
                       required
-                      className="pl-10 h-9 text-sm"
+                      className="pl-10 h-11 text-sm"
                     />
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="signup-email" className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Email</Label>
+                  <Label htmlFor="signup-email" className="text-sm font-medium text-foreground">Email</Label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                     <Input
@@ -233,12 +230,12 @@ export default function Auth() {
                       value={signupEmail}
                       onChange={e => setSignupEmail(e.target.value)}
                       required
-                      className="pl-10 h-9 text-sm"
+                      className="pl-10 h-11 text-sm"
                     />
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="signup-password" className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Senha</Label>
+                  <Label htmlFor="signup-password" className="text-sm font-medium text-foreground">Senha</Label>
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                     <Input
@@ -249,11 +246,11 @@ export default function Auth() {
                       onChange={e => setSignupPassword(e.target.value)}
                       required
                       minLength={10}
-                      className="pl-10 h-9 text-sm"
+                      className="pl-10 h-11 text-sm"
                     />
                   </div>
                 </div>
-                <Button type="submit" className="w-full h-9 text-[13px] font-medium" disabled={loading}>
+                <Button type="submit" className="w-full h-11 text-sm font-semibold" disabled={loading}>
                   {loading ? 'Criando conta...' : 'Criar Conta'}
                 </Button>
                 <p className="text-[11px] text-center text-muted-foreground">
@@ -265,8 +262,8 @@ export default function Auth() {
         </div>
 
         {/* Footer */}
-        <p className="text-center text-[10px] text-white/30">
-          v2.0 • Lovable Cloud
+        <p className="text-center text-xs text-[#68747e]">
+          WF Digital · Gestão de jornada
         </p>
       </div>
     </div>

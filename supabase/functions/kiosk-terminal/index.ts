@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
   try {
     requirePost(req);
     const parsed = z.discriminatedUnion("action", [
-      z.object({ action: z.literal("pair"), code: z.string().max(64) }),
+      z.object({ action: z.literal("pair"), code: z.string().max(64), slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80).optional() }),
       z.object({ action: z.literal("status") }),
       z.object({
         action: z.literal("today"),
@@ -55,10 +55,13 @@ Deno.serve(async (req) => {
         throw new HttpError(400, "Código inválido ou expirado.");
       }
       const secret = hex(crypto.getRandomValues(new Uint8Array(32)));
-      const { data, error } = await client.rpc("claim_kiosk_pairing", {
+      const args = {
         p_hash: await digest(code),
         p_secret_hash: await digest(secret),
-      });
+      };
+      const { data, error } = body.slug
+        ? await client.rpc("claim_kiosk_pairing_for_tenant", { ...args, p_slug: body.slug })
+        : await client.rpc("claim_kiosk_pairing", args);
       if (error || !data?.public_id) {
         throw new HttpError(400, "Código inválido ou expirado.");
       }
@@ -86,7 +89,7 @@ Deno.serve(async (req) => {
         "id",
         device.companyId,
       ).eq("organization_id", device.organizationId).maybeSingle(),
-      client.from("organizations").select("id,nome,status,timezone").eq(
+      client.from("organizations").select("id,nome,slug,status,timezone").eq(
         "id",
         device.organizationId,
       ).maybeSingle(),
@@ -105,6 +108,7 @@ Deno.serve(async (req) => {
         companyId: device.companyId,
         companyName: company.nome,
         organizationName: organization.nome,
+        organizationSlug: organization.slug,
         timezone: zone,
         registrationRequired,
         biometricsRequired,

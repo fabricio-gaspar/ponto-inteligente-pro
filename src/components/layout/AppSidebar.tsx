@@ -161,7 +161,7 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
       collapsed ? "w-16" : "w-64"
     )}>
       {/* Logo */}
-      <div className="flex items-center h-14 px-4 border-b border-sidebar-border">
+      <div className="flex items-center h-16 px-4 border-b border-sidebar-border">
         <Link to="/" aria-label="Ir para a página inicial" className="flex items-center gap-3 min-w-0">
           {config.logo ? (
             <img src={config.logo} alt="Logo" className="h-9 w-auto max-w-[140px] rounded object-contain" />
@@ -172,8 +172,8 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
               </div>
               {!collapsed && (
                 <div className="flex flex-col min-w-0">
-                  <span className="font-semibold text-foreground text-[13px] truncate">{config.systemTitle}</span>
-                  <span className="text-[9px] text-muted-foreground uppercase tracking-wider">Gestão de jornada</span>
+                  <span className="font-semibold text-sidebar-foreground text-[13px] truncate">{config.systemTitle}</span>
+                  <span className="text-[10px] text-sidebar-foreground/60">Gestão de jornada</span>
                 </div>
               )}
             </>
@@ -187,7 +187,7 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
         <div key={section.title || 'inicio'} className={cn(section.title && 'mt-3')}>
           {section.title && (collapsed
             ? <div className="mx-3 mb-2 border-t border-sidebar-border" aria-hidden="true" />
-            : <p className="px-5 pb-1 text-[10px] font-semibold text-foreground/50">{section.title}</p>)}
+            : <p className="px-5 pb-1 text-[10px] font-semibold text-sidebar-foreground/50">{section.title}</p>)}
         <ul className="space-y-px px-2">
           {section.items.map((item) => (
             <li key={item.title}>
@@ -197,15 +197,15 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
                     "flex items-center w-full gap-3 px-3 py-2.5 text-[13px] font-normal rounded-md transition-colors",
                     "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isParentActive(item.children)
-                      ? "text-primary font-medium"
-                      : "text-foreground/70"
+                      ? "text-sidebar-primary font-medium"
+                      : "text-sidebar-foreground/70"
                   )}>
-                    <item.icon className="w-[18px] h-[18px] flex-shrink-0 text-foreground/50" />
+                    <item.icon className="w-[18px] h-[18px] flex-shrink-0 text-sidebar-foreground/50" />
                     {!collapsed && (
                       <>
                         <span className="flex-1 text-left">{item.title}</span>
                         <ChevronDown className={cn(
-                          "w-4 h-4 text-foreground/40 transition-transform duration-200",
+                          "w-4 h-4 text-sidebar-foreground/40 transition-transform duration-200",
                           openMenus.includes(item.title) && "rotate-180"
                         )} />
                       </>
@@ -222,13 +222,13 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
                             "flex items-center gap-2 pl-10 pr-3 py-2 text-[13px] rounded-md transition-colors",
                             "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             isActive(child.href)
-                              ? "text-primary font-medium bg-sidebar-accent"
-                              : "text-foreground/60"
+                              ? "text-sidebar-primary font-medium bg-sidebar-accent"
+                              : "text-sidebar-foreground/60"
                           )}
                         >
                           <ChevronRight className={cn(
                             "w-3 h-3 flex-shrink-0",
-                            isActive(child.href) ? "text-primary" : "text-foreground/30"
+                            isActive(child.href) ? "text-sidebar-primary" : "text-sidebar-foreground/30"
                           )} />
                           <span>{child.title}</span>
                         </Link>
@@ -246,13 +246,13 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
                     "relative flex items-center gap-3 px-3 py-2.5 text-[13px] font-normal rounded-md transition-colors",
                     "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isActive(item.href || '')
-                      ? "text-primary font-medium bg-sidebar-accent"
-                      : "text-foreground/70"
+                      ? "text-sidebar-primary font-medium bg-sidebar-accent"
+                      : "text-sidebar-foreground/70"
                   )}
                 >
                   <item.icon className={cn(
                     "w-[18px] h-[18px] flex-shrink-0",
-                    isActive(item.href || '') ? "text-primary" : "text-foreground/50"
+                    isActive(item.href || '') ? "text-sidebar-primary" : "text-sidebar-foreground/50"
                   )} />
                   {!collapsed && <span>{item.title}</span>}
                 </Link>
@@ -266,16 +266,16 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
 
       {/* Footer */}
       <div className="border-t border-sidebar-border p-2">
-        <Link to="/ajuda" aria-label={collapsed ? 'Ajuda' : undefined} title={collapsed ? 'Ajuda' : undefined} className="flex items-center gap-3 px-3 py-2 text-[13px] text-foreground/60 hover:bg-sidebar-accent rounded-md transition-colors">
+        <Link to="/ajuda" aria-label={collapsed ? 'Ajuda' : undefined} title={collapsed ? 'Ajuda' : undefined} className="flex items-center gap-3 px-3 py-2 text-[13px] text-sidebar-foreground/60 hover:bg-sidebar-accent rounded-md transition-colors">
           <HelpCircle className="w-[18px] h-[18px]" />
           {!collapsed && <span>Ajuda</span>}
         </Link>
-        <button onClick={handleSignOut} aria-label={collapsed ? 'Sair' : undefined} title={collapsed ? 'Sair' : undefined} className="flex items-center gap-3 px-3 py-2 text-[13px] w-full hover:bg-sidebar-accent rounded-md transition-colors text-destructive/70">
+        <button onClick={handleSignOut} aria-label={collapsed ? 'Sair' : undefined} title={collapsed ? 'Sair' : undefined} className="flex items-center gap-3 px-3 py-2 text-[13px] w-full hover:bg-sidebar-accent rounded-md transition-colors text-red-300">
           <LogOut className="w-[18px] h-[18px]" />
           {!collapsed && <span>Sair</span>}
         </button>
         {!collapsed && (
-          <p className="text-[10px] text-muted-foreground px-3 pt-1">v1.0.0 • Edição Comercial</p>
+          <p className="text-[10px] text-sidebar-foreground/60 px-3 pt-1">v1.0.0 • Edição Comercial</p>
         )}
       </div>
     </aside>

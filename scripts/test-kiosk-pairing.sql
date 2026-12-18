@@ -1,11 +1,13 @@
 -- Synthetic pairing and punches in a disposable validation database only.
 DO $$
 DECLARE f record; admin_id uuid:='10000000-0000-4000-8000-000000000001'; wrong_admin uuid:='10000000-0000-4000-8000-000000000002';
-  result jsonb;device_id uuid; first_punch jsonb; second_punch jsonb;stamp timestamptz:='2030-02-02 10:00:00-03';key text:=gen_random_uuid()::text;
+  result jsonb;device_id uuid; tenant_slug text; first_punch jsonb; second_punch jsonb;stamp timestamptz:='2030-02-02 10:00:00-03';key text:=gen_random_uuid()::text;
 BEGIN
   SELECT * INTO STRICT f FROM punch_fixture;
   ASSERT NOT has_function_privilege('authenticated','public.create_kiosk_pairing(uuid,uuid,text,text,uuid)','execute');
   ASSERT NOT has_function_privilege('anon','public.claim_kiosk_pairing(text,text)','execute');
+  ASSERT NOT has_function_privilege('anon','public.claim_kiosk_pairing_for_tenant(text,text,text)','execute');
+  ASSERT NOT has_function_privilege('authenticated','public.claim_kiosk_pairing_for_tenant(text,text,text)','execute');
   ASSERT NOT has_function_privilege('authenticated','public.record_terminal_punch(uuid,uuid,timestamptz,text,double precision,double precision,text,uuid)','execute');
   BEGIN
     PERFORM public.create_kiosk_pairing(f.organization_id,f.empresa_id,'Terminal teste',repeat('a',64),wrong_admin);
@@ -22,7 +24,13 @@ BEGIN
     PERFORM public.claim_kiosk_pairing(repeat('c',64),repeat('b',64));
     RAISE EXCEPTION 'Código incorreto aceito';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-  result:=public.claim_kiosk_pairing(repeat('a',64),repeat('b',64));
+  SELECT slug INTO STRICT tenant_slug FROM public.organizations WHERE id=f.organization_id;
+  BEGIN
+    PERFORM public.claim_kiosk_pairing_for_tenant(repeat('a',64),repeat('b',64),'outra-empresa');
+    RAISE EXCEPTION 'Código de outra organização aceito';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  ASSERT (SELECT consumed_at IS NULL FROM kiosk_private.pairings WHERE code_hash=repeat('a',64));
+  result:=public.claim_kiosk_pairing_for_tenant(repeat('a',64),repeat('b',64),tenant_slug);
   SELECT id INTO STRICT device_id FROM public.kiosk_devices WHERE public_id=(result->>'public_id')::uuid;
   ASSERT result->>'organization_id'=f.organization_id::text AND result->>'company_id'=f.empresa_id::text;
   ASSERT (SELECT secret_hash=repeat('b',64) AND status='active' FROM public.kiosk_devices WHERE id=device_id);

@@ -13,7 +13,7 @@
 .face-capture__header h2 { margin: 0; color: #fff; font-size: clamp(1.25rem, 4.5vw, 1.6rem); font-weight: 700; line-height: 1.2; }
 .face-capture__header p { margin: 5px 0 0; color: #c5c9cf; font-size: .95rem; line-height: 1.4; }
 .face-capture__close { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid #717781; border-radius: 50%; background: #252a31; color: white; cursor: pointer; }
-.face-capture__close:focus-visible { outline: 3px solid #ff843e; outline-offset: 3px; }
+.face-capture__close:focus-visible { outline: 3px solid #c6ccd1; outline-offset: 3px; }
 .face-capture__preview { height: min(58vh, 570px); height: min(58svh, 570px); min-height: 240px; overflow: hidden; border: 1px solid #535c67; border-radius: 20px; background: #050608; }
 .face-capture__preview video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .face-capture__guidance { padding: 16px 3px 0; text-align: center; }
