@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAppearanceConfig, type AppearanceConfig } from '@/hooks/useAppearanceConfig';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -9,12 +10,6 @@ import { Separator } from '@/components/ui/separator';
 import { Palette, Save, Sun, Moon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
-interface AparenciaConfigData {
-  primaryColor: string;
-  darkMode: boolean;
-  fontSize: 'small' | 'medium' | 'large';
-}
-
 const colorPresets = [
   { label: 'Azul (Padrão)', value: '217 91% 60%' },
   { label: 'Verde', value: '142 76% 36%' },
@@ -24,39 +19,18 @@ const colorPresets = [
   { label: 'Ciano', value: '190 95% 39%' },
 ];
 
-const defaultConfig: AparenciaConfigData = {
-  primaryColor: '217 91% 60%',
-  darkMode: true,
-  fontSize: 'medium',
-};
-
 export default function AparenciaConfig() {
-  const [config, setConfig] = useState<AparenciaConfigData>(defaultConfig);
+  const { config: saved, save, hasOrganization } = useAppearanceConfig();
+  const [config, setConfig] = useState<AppearanceConfig>(saved);
   const { toast } = useToast();
-
-  useEffect(() => {
-    const saved = localStorage.getItem('pontowebpro_aparencia_config');
-    if (saved) setConfig({ ...defaultConfig, ...JSON.parse(saved) });
-  }, []);
-
+  useEffect(() => { setConfig(saved); }, [saved]);
   const handleSave = () => {
-    localStorage.setItem('pontowebpro_aparencia_config', JSON.stringify(config));
-
-    // Apply primary color
-    document.documentElement.style.setProperty('--primary', config.primaryColor);
-
-    // Apply font size
-    const sizes = { small: '14px', medium: '16px', large: '18px' };
-    document.documentElement.style.fontSize = sizes[config.fontSize];
-
-    // Apply dark/light mode
-    if (config.darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+    try {
+      save(config);
+      toast({ title: 'Aparência atualizada', description: 'Preferência aplicada neste navegador para a organização selecionada.' });
+    } catch (cause) {
+      toast({ title: 'Não foi possível salvar', description: cause instanceof Error ? cause.message : 'Tente novamente.', variant: 'destructive' });
     }
-
-    toast({ title: 'Aparência atualizada', description: 'As alterações visuais foram aplicadas.' });
   };
 
   return (
@@ -65,9 +39,9 @@ export default function AparenciaConfig() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground">Aparência</h1>
-            <p className="text-muted-foreground">Personalize as cores e o tema do sistema</p>
+            <p className="text-muted-foreground">Personalize as cores e o tema neste navegador para a organização selecionada.</p>
           </div>
-          <Button onClick={handleSave}><Save className="w-4 h-4 mr-2" />Aplicar</Button>
+          <Button disabled={!hasOrganization} onClick={handleSave}><Save className="w-4 h-4 mr-2" />Aplicar</Button>
         </div>
 
         <Separator />

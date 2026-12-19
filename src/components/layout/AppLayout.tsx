@@ -4,12 +4,14 @@ import { AppSidebar } from './AppSidebar';
 import { AppHeader } from './AppHeader';
 import { PanelLeftClose, PanelLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useApplyAppearance } from '@/hooks/useAppearanceConfig';
 
 interface AppLayoutProps {
   children: React.ReactNode;
 }
 
 export function AppLayout({ children }: AppLayoutProps) {
+  useApplyAppearance();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
