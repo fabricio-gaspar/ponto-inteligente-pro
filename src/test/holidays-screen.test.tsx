@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({ organization: 'a', get: vi.fn(), create: vi.fn
 vi.mock('@/components/layout', () => ({ AppLayout: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock('@/contexts/OrganizationContext', () => ({ useOrganization: () => ({ activeOrganizationId: state.organization }) }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: state.toast }) }));
-vi.mock('@/services/databaseService', () => ({ getHolidays: state.get, createHoliday: state.create, updateHoliday: state.update, deleteHoliday: state.remove }));
+vi.mock('@/services/databaseService', () => ({ getHolidays: state.get, getCompanies: async () => [], createHoliday: state.create, updateHoliday: state.update, deleteHoliday: state.remove }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); state.organization = 'a'; });
 
 it('não rotula datas não classificadas como nacionais nem oferece tipo que não é salvo', async () => {

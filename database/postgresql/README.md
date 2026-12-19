@@ -15,9 +15,10 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `../../supabase/migrations/20261218100000_employee_employment_history.sql` | Histórico de vínculo, gatilho e proteção por organização |
 | `../../supabase/migrations/20261219000000_closure_consistency.sql` | Revisão transacional das evidências de jornada por organização |
 | `../../supabase/migrations/20261224000000_attendance_credit_policy.sql` | Validação das escolhas de abono em justificativas |
+| `../../supabase/migrations/20261225000000_holiday_automation.sql` | Geração prospectiva de datas fixas de feriados |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
 
-Com a migração de histórico, a instalação final contém 48 tabelas, 46 funções, 143 índices, 60 triggers e 84 políticas públicas.
+Com as migrações incluídas, a instalação final contém 48 tabelas e 51 funções públicas, 143 índices, 60 triggers e 84 políticas públicas.
 
 A estrutura foi extraída por definições de catálogo do banco atual, sem exportar seus registros. A origem usa PostgreSQL 17.6.
 

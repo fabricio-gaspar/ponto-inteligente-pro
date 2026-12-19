@@ -17,13 +17,14 @@ Deno.serve(async (req) => {
   const service = serviceClient();
   const billing = await service.rpc("master_run_billing_automation");
   const alerts = await service.rpc("master_run_operational_alerts");
-  if (billing.error || alerts.error) {
+  const holidays = await service.rpc("sync_fixed_holidays");
+  if (billing.error || alerts.error || holidays.error) {
     return new Response("Não foi possível executar todas as tarefas.", {
       status: 500,
     });
   }
   return new Response(
-    JSON.stringify({ billing: billing.data, alerts: alerts.data }),
+    JSON.stringify({ billing: billing.data, alerts: alerts.data, holidays: holidays.data }),
     {
       status: 200,
       headers: {

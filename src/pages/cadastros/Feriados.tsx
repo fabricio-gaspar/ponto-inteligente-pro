@@ -32,13 +32,14 @@ import { Label } from '@/components/ui/label';
 import { CalendarDays, Plus, Search, Pencil, Trash2, Loader2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { getHolidays, createHoliday, updateHoliday, deleteHoliday } from '@/services/databaseService';
+import { getHolidays, getCompanies, createHoliday, updateHoliday, deleteHoliday } from '@/services/databaseService';
 import { Holiday } from '@/types';
 import { useToast } from '@/hooks/use-toast';
 import { useOrganization } from '@/contexts/OrganizationContext';
 
 export default function Feriados() {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [companyNames, setCompanyNames] = useState<Record<string, string>>({});
   const [loadedOrganizationId, setLoadedOrganizationId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -60,8 +61,8 @@ export default function Feriados() {
     if (!activeOrganizationId) { setLoading(false); return; }
     setLoading(true);
     try {
-      const data = await getHolidays();
-      if (version === loadVersion.current) { setHolidays(data); setLoadedOrganizationId(activeOrganizationId); }
+      const [data, companies] = await Promise.all([getHolidays(), getCompanies()]);
+      if (version === loadVersion.current) { setHolidays(data); setCompanyNames(Object.fromEntries(companies.map(company => [company.id, company.nome]))); setLoadedOrganizationId(activeOrganizationId); }
     } catch (error) {
       if (version === loadVersion.current) toast({
         title: 'Erro',
@@ -176,7 +177,7 @@ export default function Feriados() {
           <div>
             <h1 className="text-2xl font-bold text-foreground">Feriados</h1>
             <p className="text-muted-foreground">
-              Cadastre as datas de feriado aplicáveis à organização. Confirme feriados locais e pontos facultativos antes do cadastro.
+              Datas fixas nacionais são geradas para estabelecimentos brasileiros ativos, junto com 9 de julho em SP e 16 de agosto em São Roque. Confira e cadastre os demais feriados locais e móveis.
             </p>
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
@@ -294,7 +295,7 @@ export default function Feriados() {
                         </TableCell>
                         <TableCell>{holiday.descricao}</TableCell>
                         <TableCell>
-                          {holiday.empresa_id ? 'Estabelecimento específico' : 'Toda a organização'}
+                          {holiday.empresa_id ? companyNames[holiday.empresa_id] || 'Estabelecimento não disponível' : 'Toda a organização'}
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">

@@ -334,4 +334,33 @@ await database.exec(await readFile(resolve('scripts/test-journey-days.sql'), 'ut
 console.log('biometric references, fiscal evidence and journey revisions validated');
 await database.exec(await readFile(resolve('scripts/test-kiosk-pairing.sql'), 'utf8'));
 console.log('one-use device pairing and atomic terminal punches validated');
+// Calendar generation uses future dates, respects company scope and manual removal.
+await database.exec(`BEGIN;
+ UPDATE public.companies SET pais='Brasil', estado='SP', cidade='São Roque' WHERE organization_id='${orgA}';
+ UPDATE public.companies SET pais='Outro país' WHERE organization_id='${orgB}';
+ INSERT INTO public.holidays(organization_id, data, descricao)
+ VALUES ('${orgA}', make_date(extract(year from now() AT TIME ZONE 'America/Sao_Paulo')::int + 1, 5, 1), 'Feriado manual');
+ INSERT INTO public.period_closures(organization_id,company_id,starts_on,ends_on,status,snapshot,snapshot_hash,rules_snapshot,closed_by)
+ SELECT '${orgA}', id, make_date(extract(year from now() AT TIME ZONE 'America/Sao_Paulo')::int + 1, 1, 1),
+   make_date(extract(year from now() AT TIME ZONE 'America/Sao_Paulo')::int + 1, 1, 31), 'closed', '{}', 'teste', '{}', '${userA}'
+ FROM public.companies WHERE organization_id='${orgA}' LIMIT 1;`);
+const access = await database.sql`SELECT has_function_privilege('authenticated','public.sync_fixed_holidays()','EXECUTE') AS authenticated, has_function_privilege('service_role','public.sync_fixed_holidays()','EXECUTE') AS worker`;
+assert.deepEqual(access.rows[0], { authenticated: false, worker: true });
+const firstCalendar = await database.sql`SELECT public.sync_fixed_holidays() AS result`;
+assert.ok(firstCalendar.rows[0].result.created > 0);
+const generated = await database.query(`SELECT h.id,h.data::text,h.descricao FROM public.holidays h JOIN holiday_private.generated_dates g ON g.holiday_id=h.id WHERE h.organization_id=$1::uuid`, [orgA]);
+assert.ok(generated.rows.some(row => row.data.endsWith('-07-09')));
+assert.ok(generated.rows.some(row => row.data.endsWith('-08-16')));
+const nextCalendarYear = (await database.sql`SELECT (extract(year from now() AT TIME ZONE 'America/Sao_Paulo')::int + 1)::text AS year`).rows[0].year;
+assert.equal(generated.rows.filter(row => row.data === `${nextCalendarYear}-05-01`).length, 0, 'Duplicate manual holiday');
+assert.equal(generated.rows.filter(row => row.data === `${nextCalendarYear}-01-01`).length, 0, 'Generated holiday in closed period');
+assert.equal((await database.query('SELECT count(*)::int AS n FROM public.holidays WHERE organization_id=$1::uuid', [orgB])).rows[0].n, 0);
+assert.equal((await database.sql`SELECT public.sync_fixed_holidays() AS result`).rows[0].result.created, 0);
+const target = generated.rows.find(row => row.data.endsWith('-12-25'));
+assert.ok(target);
+await database.query('DELETE FROM public.holidays WHERE id=$1::uuid', [target.id]);
+assert.equal((await database.sql`SELECT public.sync_fixed_holidays() AS result`).rows[0].result.created, 0);
+assert.equal((await database.query('SELECT count(*)::int AS n FROM public.holidays WHERE id=$1::uuid', [target.id])).rows[0].n, 0);
+await database.exec('ROLLBACK');
+console.log('future holiday generation, company scope, idempotency and manual removal validated');
 await database.close();
