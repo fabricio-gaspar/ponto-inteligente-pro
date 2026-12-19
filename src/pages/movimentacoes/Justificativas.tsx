@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,10 +15,11 @@ import {
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { FileText, Plus, Search, CheckCircle, XCircle, Clock, Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { FileText, Plus, Search, CheckCircle, XCircle, Clock, Pencil, Trash2 } from 'lucide-react';
 import { getEmployees } from '@/services/databaseService';
 import { Employee } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import { useOrganization } from '@/contexts/OrganizationContext';
 import {
   cancelAttendanceOccurrence,
   createAttendanceOccurrence,
@@ -48,6 +49,11 @@ export default function Justificativas() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingJustificativa, setEditingJustificativa] = useState<Justificativa | null>(null);
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
+  const [loadedOrganizationId, setLoadedOrganizationId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const loadVersion = useRef(0);
 
   const [formData, setFormData] = useState({
     funcionario_id: '',
@@ -58,16 +64,19 @@ export default function Justificativas() {
     observacao: '',
   });
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
+    const version = ++loadVersion.current;
+    setEmployees([]); setJustificativas([]); setLoadError(false);
+    if (!activeOrganizationId) { setLoading(false); return; }
+    setLoading(true);
+    try {
     const [emps, occurrences] = await Promise.all([
       getEmployees(),
       listAttendanceOccurrences({ types: ['justification', 'leave', 'vacation'] }),
     ]);
+    if (version !== loadVersion.current) return;
     setEmployees(emps);
+    setLoadedOrganizationId(activeOrganizationId);
     const names = Object.fromEntries(emps.map((employee) => [employee.id, employee.nome]));
     const statusLabel: Record<string, string> = {
       pending: 'PENDENTE',
@@ -95,7 +104,19 @@ export default function Justificativas() {
           : null,
       };
     }));
-  };
+    } catch {
+      if (version === loadVersion.current) setLoadError(true);
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
+    }
+  }, [activeOrganizationId]);
+
+  useEffect(() => {
+    const versionRef = loadVersion;
+    setIsDialogOpen(false); setEditingJustificativa(null);
+    void loadData();
+    return () => { versionRef.current++; };
+  }, [loadData]);
 
   const resetForm = () => {
     setFormData({ funcionario_id: '', motivo: '', data_inicio: '', data_fim: '', status: 'PENDENTE', observacao: '' });
@@ -144,6 +165,11 @@ export default function Justificativas() {
       },
     };
 
+    if (formData.data_fim < formData.data_inicio) {
+      toast({ title: 'Período inválido', description: 'A data final deve ser igual ou posterior à inicial.', variant: 'destructive' });
+      return;
+    }
+    try {
     if (editingJustificativa) {
       await updateAttendanceOccurrence(editingJustificativa.id, payload);
       toast({ title: 'Justificativa atualizada', description: 'A justificativa foi atualizada com sucesso.' });
@@ -152,26 +178,31 @@ export default function Justificativas() {
       toast({ title: 'Justificativa registrada', description: 'A justificativa foi registrada com sucesso.' });
     }
 
-    loadData();
+    void loadData();
     setIsDialogOpen(false);
     resetForm();
+    } catch {
+      toast({ title: 'Não foi possível salvar', description: 'Confira os dados e tente novamente.', variant: 'destructive' });
+    }
   };
 
   const handleDelete = async (id: string) => {
     const reason = window.prompt('Informe o motivo do cancelamento (mínimo 10 caracteres):');
     if (!reason) return;
-    await cancelAttendanceOccurrence(id, reason);
-    loadData();
+    try { await cancelAttendanceOccurrence(id, reason);
+    void loadData();
     toast({ title: 'Justificativa cancelada', description: 'O histórico foi preservado para auditoria.' });
+    } catch { toast({ title: 'Não foi possível cancelar', variant: 'destructive' }); }
   };
 
   const handleChangeStatus = async (id: string, status: string) => {
-    await decideAttendanceOccurrence(
+    try { await decideAttendanceOccurrence(
       id,
       status === 'APROVADO' ? 'approved' : 'rejected',
     );
-    loadData();
+    void loadData();
     toast({ title: status === 'APROVADO' ? 'Justificativa aprovada' : 'Justificativa rejeitada', description: `A justificativa foi ${status === 'APROVADO' ? 'aprovada' : 'rejeitada'} com sucesso.` });
+    } catch { toast({ title: 'Não foi possível alterar a situação', variant: 'destructive' }); }
   };
 
   const getStatusBadge = (status: string) => {
@@ -183,9 +214,9 @@ export default function Justificativas() {
     }
   };
 
-  const formatDate = (date: string) => new Date(date).toLocaleDateString('pt-BR');
+  const formatDate = (date: string) => date.split('-').reverse().join('/');
 
-  const filteredJustificativas = justificativas.filter((j) => {
+  const filteredJustificativas = (loadedOrganizationId === activeOrganizationId ? justificativas : []).filter((j) => {
     const matchesSearch = j.funcionario.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStatus = filterStatus === 'all' || j.status === filterStatus;
     return matchesSearch && matchesStatus;
@@ -198,8 +229,9 @@ export default function Justificativas() {
           <div>
             <h1 className="text-2xl font-bold text-foreground">Justificativas</h1>
             <p className="text-muted-foreground">Gerencie as justificativas de ausência dos funcionários</p>
+            <p className="text-sm text-muted-foreground">A aprovação de uma justificativa com abono integral afeta todos os dias do período informado.</p>
           </div>
-          <Dialog open={isDialogOpen} onOpenChange={(open) => { setIsDialogOpen(open); if (!open) resetForm(); }}>
+          <Dialog open={isDialogOpen && loadedOrganizationId === activeOrganizationId} onOpenChange={(open) => { setIsDialogOpen(open); if (!open) resetForm(); }}>
             <DialogTrigger asChild>
               <Button onClick={() => handleOpenDialog()}><Plus className="w-4 h-4 mr-2" />Nova Justificativa</Button>
             </DialogTrigger>
@@ -211,7 +243,7 @@ export default function Justificativas() {
                   <Select value={formData.funcionario_id} onValueChange={(value) => setFormData({ ...formData, funcionario_id: value })}>
                     <SelectTrigger><SelectValue placeholder="Selecione o funcionário" /></SelectTrigger>
                     <SelectContent>
-                      {employees.filter(e => e.ativo).map((emp) => (<SelectItem key={emp.id} value={emp.id}>{emp.nome}</SelectItem>))}
+                      {(loadedOrganizationId === activeOrganizationId ? employees : []).filter(e => e.ativo).map((emp) => (<SelectItem key={emp.id} value={emp.id}>{emp.nome}</SelectItem>))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -229,7 +261,8 @@ export default function Justificativas() {
                   <div className="space-y-2"><Label>Data Fim</Label><Input type="date" value={formData.data_fim} onChange={(e) => setFormData({ ...formData, data_fim: e.target.value })} /></div>
                 </div>
                 <div className="space-y-2"><Label>Observação</Label><Textarea placeholder="Descreva o motivo da ausência..." rows={3} value={formData.observacao} onChange={(e) => setFormData({ ...formData, observacao: e.target.value })} /></div>
-                <div className="space-y-2"><Label>Anexo (opcional)</Label><Input type="file" /></div>
+                <p className="text-sm text-muted-foreground">O envio de anexos não está disponível nesta tela.</p>
+                <p className="text-sm text-muted-foreground">Ao aprovar uma justificativa cadastrada aqui, a ausência prevista para os dias informados será abonada integralmente. Confira o período antes da aprovação.</p>
                 <div className="flex justify-end gap-2 pt-4">
                   <Button variant="outline" onClick={() => { setIsDialogOpen(false); resetForm(); }}>Cancelar</Button>
                   <Button onClick={handleSave}>Salvar</Button>
@@ -258,6 +291,7 @@ export default function Justificativas() {
             </div>
           </CardHeader>
           <CardContent>
+            {loadError && <div role="alert" className="mb-4 text-sm text-destructive">Não foi possível carregar as justificativas. <Button variant="link" onClick={() => void loadData()}>Tentar novamente</Button></div>}
             <Table>
               <TableHeader>
                 <TableRow>
@@ -271,7 +305,7 @@ export default function Justificativas() {
               </TableHeader>
               <TableBody>
                 {filteredJustificativas.length === 0 ? (
-                  <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8"><FileText className="w-12 h-12 mx-auto mb-2 opacity-20" />Nenhuma justificativa encontrada</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8"><FileText className="w-12 h-12 mx-auto mb-2 opacity-20" />{loading ? 'Carregando justificativas...' : loadError ? 'Consulta indisponível.' : 'Nenhuma justificativa encontrada'}</TableCell></TableRow>
                 ) : (
                   filteredJustificativas.map((just) => (
                     <TableRow key={just.id}>
