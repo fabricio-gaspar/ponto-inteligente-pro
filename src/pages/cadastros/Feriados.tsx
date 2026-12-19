@@ -179,7 +179,7 @@ export default function Feriados() {
           <div>
             <h1 className="text-2xl font-bold text-foreground">Feriados</h1>
             <p className="text-muted-foreground">
-              Datas fixas nacionais são geradas para estabelecimentos brasileiros ativos, junto com 9 de julho em SP e 16 de agosto em São Roque. Confira e cadastre os demais feriados locais e móveis.
+              Datas fixas nacionais são geradas para estabelecimentos brasileiros ativos, junto com 9 de julho em SP e 16 de agosto em São Roque. Para São Roque, as datas móveis confirmadas de 2027 também são geradas. Confira os demais feriados locais e móveis.
             </p>
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {

@@ -29,6 +29,7 @@ psql "$DATABASE_URL" \
   -f "$script_dir/../../supabase/migrations/20261219000000_closure_consistency.sql" \
   -f "$script_dir/../../supabase/migrations/20261221000000_tenant_kiosk_pairing.sql" \
   -f "$script_dir/../../supabase/migrations/20261224000000_attendance_credit_policy.sql" \
-  -f "$script_dir/../../supabase/migrations/20261225000000_holiday_automation.sql"
+  -f "$script_dir/../../supabase/migrations/20261225000000_holiday_automation.sql" \
+  -f "$script_dir/../../supabase/migrations/20261226000000_sao_roque_2027_holidays.sql"
 
 printf 'Estrutura instalada. Execute verify.sql para validar a instalação.\n'

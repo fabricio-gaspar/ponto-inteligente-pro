@@ -352,6 +352,10 @@ const generated = await database.query(`SELECT h.id,h.data::text,h.descricao FRO
 assert.ok(generated.rows.some(row => row.data.endsWith('-07-09')));
 assert.ok(generated.rows.some(row => row.data.endsWith('-08-16')));
 const nextCalendarYear = (await database.sql`SELECT (extract(year from now() AT TIME ZONE 'America/Sao_Paulo')::int + 1)::text AS year`).rows[0].year;
+if (nextCalendarYear === '2027') {
+  assert.ok(generated.rows.some(row => row.data === '2027-03-26' && row.descricao === 'Sexta-feira Santa'));
+  assert.ok(generated.rows.some(row => row.data === '2027-05-27' && row.descricao === 'Corpus Christi'));
+}
 assert.equal(generated.rows.filter(row => row.data === `${nextCalendarYear}-05-01`).length, 0, 'Duplicate manual holiday');
 assert.equal(generated.rows.filter(row => row.data === `${nextCalendarYear}-01-01`).length, 0, 'Generated holiday in closed period');
 assert.equal((await database.query('SELECT count(*)::int AS n FROM public.holidays WHERE organization_id=$1::uuid', [orgB])).rows[0].n, 0);
