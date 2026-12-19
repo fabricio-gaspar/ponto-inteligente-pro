@@ -66,5 +66,6 @@ export function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) 
     }
   }
 
-  return <>{children}</>;
+  // A new organization must never reuse the previous page's in-memory data or forms.
+  return <React.Fragment key={activeOrganization.id}>{children}</React.Fragment>;
 }

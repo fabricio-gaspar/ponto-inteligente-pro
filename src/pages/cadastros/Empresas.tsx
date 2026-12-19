@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -36,32 +36,41 @@ export default function Empresas() {
   const [searchTerm, setSearchTerm] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const { toast } = useToast();
   const { activeOrganizationId } = useOrganization();
+  const [loadedOrganizationId, setLoadedOrganizationId] = useState<string | null>(null);
+  const loadVersion = useRef(0);
 
   const loadCompanies = useCallback(async () => {
+    const version = ++loadVersion.current;
+    setCompanies([]);
+    setLoadError(false);
+    if (!activeOrganizationId) { setLoading(false); return; }
     setLoading(true);
     try {
       const data = await getCompanies();
-      setCompanies(data);
+      if (version === loadVersion.current) { setCompanies(data); setLoadedOrganizationId(activeOrganizationId); }
     } catch (error) {
-      console.error('Error loading companies:', error);
-      toast({
+      if (version === loadVersion.current) { setLoadError(true); toast({
         title: 'Erro',
         description: 'Falha ao carregar empresas.',
         variant: 'destructive',
-      });
+      }); }
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
-  }, [toast]);
+  }, [toast, activeOrganizationId]);
 
   useEffect(() => {
+    const versionRef = loadVersion;
+    setDeleteId(null);
     void loadCompanies();
-  }, [activeOrganizationId, loadCompanies]);
+    return () => { versionRef.current++; };
+  }, [loadCompanies]);
 
   const handleDelete = async () => {
-    if (!deleteId) return;
+    if (!deleteId || loadedOrganizationId !== activeOrganizationId) return;
 
     try {
       // Verificar se há funcionários vinculados
@@ -70,31 +79,31 @@ export default function Empresas() {
 
       if (hasEmployees) {
         toast({
-          title: 'Não é possível excluir',
-          description: 'Esta empresa possui funcionários vinculados. Remova ou transfira os funcionários primeiro.',
+          title: 'Não é possível desativar',
+          description: 'Esta empresa possui funcionários vinculados. Regularize os vínculos antes de continuar.',
           variant: 'destructive',
         });
         setDeleteId(null);
         return;
       }
 
-      await deleteCompany(deleteId);
+      if (!await deleteCompany(deleteId)) throw new Error('Empresa não encontrada.');
       toast({
-        title: 'Empresa excluída',
-        description: 'A empresa foi excluída com sucesso.',
+        title: 'Empresa desativada',
+        description: 'A empresa foi desativada. O histórico foi preservado.',
       });
       loadCompanies();
     } catch (error) {
       toast({
         title: 'Erro',
-        description: 'Não foi possível excluir a empresa.',
+        description: 'Não foi possível desativar a empresa.',
         variant: 'destructive',
       });
     }
     setDeleteId(null);
   };
 
-  const filteredCompanies = companies.filter(
+  const filteredCompanies = (loadedOrganizationId === activeOrganizationId ? companies : []).filter(
     (c) =>
       c.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
       c.cnpj.includes(searchTerm)
@@ -130,6 +139,7 @@ export default function Empresas() {
             </div>
           </CardHeader>
           <CardContent>
+            {loadError && <div role="alert" className="mb-3 text-sm text-destructive">Não foi possível carregar as empresas. <Button variant="link" onClick={() => void loadCompanies()}>Tentar novamente</Button></div>}
             {loading ? (
               <div className="flex justify-center py-8">
                 <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -154,7 +164,7 @@ export default function Empresas() {
                         className="text-center text-muted-foreground py-8"
                       >
                         <Building2 className="w-12 h-12 mx-auto mb-2 opacity-20" />
-                        Nenhuma empresa encontrada
+                        {loadError ? 'Consulta indisponível.' : 'Nenhuma empresa encontrada'}
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -186,6 +196,7 @@ export default function Empresas() {
                             <Button 
                               variant="ghost" 
                               size="icon"
+                              aria-label={`Editar ${company.nome}`}
                               onClick={() => navigate(`/cadastros/empresas/${company.id}`)}
                             >
                               <Pencil className="w-4 h-4" />
@@ -193,6 +204,7 @@ export default function Empresas() {
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`Desativar ${company.nome}`}
                               onClick={() => setDeleteId(company.id)}
                             >
                               <Trash2 className="w-4 h-4 text-destructive" />
@@ -213,15 +225,15 @@ export default function Empresas() {
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
+            <AlertDialogTitle>Confirmar desativação</AlertDialogTitle>
             <AlertDialogDescription>
-              Tem certeza que deseja excluir esta empresa? Esta ação não pode ser desfeita.
+              Deseja desativar esta empresa? Os dados existentes serão preservados.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={(e) => { e.preventDefault(); handleDelete(); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              Excluir
+              Desativar
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

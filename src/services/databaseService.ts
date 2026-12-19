@@ -150,10 +150,10 @@ export const updateCompany = async (id: string, data: Partial<Company>): Promise
 };
 
 export const deleteCompany = async (id: string): Promise<boolean> => {
-  const { error } = await supabase.from('companies').update({ ativo: false })
-    .eq('organization_id', requireActiveOrganizationId()).eq('id', id);
+  const { data, error } = await supabase.from('companies').update({ ativo: false })
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id).select('id').maybeSingle();
   if (error) throw error;
-  return true;
+  return Boolean(data);
 };
 
 // ============= SCHEDULES =============
@@ -189,10 +189,10 @@ export const updateSchedule = async (id: string, data: Partial<Schedule>): Promi
 };
 
 export const deleteSchedule = async (id: string): Promise<boolean> => {
-  const { error } = await supabase.from('schedules').update({ desativado: true })
-    .eq('organization_id', requireActiveOrganizationId()).eq('id', id);
+  const { data, error } = await supabase.from('schedules').update({ desativado: true })
+    .eq('organization_id', requireActiveOrganizationId()).eq('id', id).select('id').maybeSingle();
   if (error) throw error;
-  return true;
+  return Boolean(data);
 };
 
 // ============= DEPARTAMENTOS =============

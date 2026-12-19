@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,7 @@ import { Label } from '@/components/ui/label';
 import { getSchedules, deleteSchedule } from '@/services/databaseService';
 import { Schedule } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 const TIPO_LABELS: Record<string, string> = {
   'SEMANAL': 'Semanal',
@@ -50,27 +51,38 @@ export default function Horarios() {
   const [filterTipo, setFilterTipo] = useState<string>('todos');
   const [filterDesativado, setFilterDesativado] = useState<string>('todos');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
+  const [loadedOrganizationId, setLoadedOrganizationId] = useState<string | null>(null);
+  const loadVersion = useRef(0);
 
   const loadSchedules = useCallback(async () => {
+    const version = ++loadVersion.current;
+    setSchedules([]);
+    setLoadError(false);
+    if (!activeOrganizationId) { setLoading(false); return; }
     setLoading(true);
     try {
       const data = await getSchedules();
-      setSchedules(data);
+      if (version === loadVersion.current) { setSchedules(data); setLoadedOrganizationId(activeOrganizationId); }
     } catch (error) {
-      console.error('Error loading schedules:', error);
-      toast({
+      if (version === loadVersion.current) { setLoadError(true); toast({
         title: 'Erro',
         description: 'Não foi possível carregar os horários.',
         variant: 'destructive',
-      });
+      }); }
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
-  }, [toast]);
+  }, [toast, activeOrganizationId]);
 
   useEffect(() => {
+    const versionRef = loadVersion;
+    setSelectedIds(new Set());
+    setCurrentPage(1);
     void loadSchedules();
+    return () => { versionRef.current++; };
   }, [loadSchedules]);
 
   const handleSelectAll = (checked: boolean) => {
@@ -92,23 +104,15 @@ export default function Horarios() {
   };
 
   const handleDeleteSelected = async () => {
-    if (selectedIds.size === 0) return;
-    if (window.confirm(`Tem certeza que deseja excluir ${selectedIds.size} horário(s)?`)) {
-      try {
-        await Promise.all(Array.from(selectedIds).map(id => deleteSchedule(id)));
-        toast({
-          title: 'Horários excluídos',
-          description: `${selectedIds.size} horário(s) excluído(s) com sucesso.`,
-        });
-        setSelectedIds(new Set());
-        loadSchedules();
-      } catch (error) {
-        toast({
-          title: 'Erro',
-          description: 'Não foi possível excluir os horários.',
-          variant: 'destructive',
-        });
-      }
+    if (loadedOrganizationId !== activeOrganizationId || selectedIds.size === 0) return;
+    if (window.confirm(`Deseja desativar ${selectedIds.size} horário(s)? Os registros serão preservados.`)) {
+      const results = await Promise.allSettled(Array.from(selectedIds).map(id => deleteSchedule(id)));
+      const failed = results.filter(result => result.status === 'rejected' || !result.value).length;
+      toast({ title: failed ? 'Desativação parcialmente concluída' : 'Horários desativados',
+        description: `${results.length - failed} desativado(s); ${failed} não puderam ser desativados.`,
+        ...(failed ? { variant: 'destructive' as const } : {}) });
+      setSelectedIds(new Set());
+      void loadSchedules();
     }
   };
 
@@ -121,7 +125,7 @@ export default function Horarios() {
     }
   };
 
-  const filteredSchedules = schedules
+  const filteredSchedules = (loadedOrganizationId === activeOrganizationId ? schedules : [])
     .filter((s) => {
       const matchesSearch =
         s.descricao.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -181,6 +185,7 @@ export default function Horarios() {
               variant="outline" 
               size="icon" 
               className="h-8 w-8 border-muted-foreground/30"
+              aria-label="Filtrar horários"
               onClick={() => setIsFilterOpen(true)}
             >
               <Filter className="w-4 h-4" />
@@ -188,6 +193,7 @@ export default function Horarios() {
             <Button 
               size="icon" 
               className="h-8 w-8 bg-emerald-500 hover:bg-emerald-600 text-white"
+              aria-label="Novo horário"
               onClick={() => navigate('/cadastros/horarios/novo')}
             >
               <Plus className="w-4 h-4" />
@@ -195,6 +201,7 @@ export default function Horarios() {
             <Button 
               size="icon" 
               className="h-8 w-8 bg-red-500 hover:bg-red-600 text-white"
+              aria-label="Desativar horários selecionados"
               onClick={handleDeleteSelected}
               disabled={selectedIds.size === 0}
             >
@@ -235,6 +242,7 @@ export default function Horarios() {
 
         {/* Tabela */}
         <div className="flex-1 overflow-auto">
+          {loadError && <div role="alert" className="p-3 text-sm text-destructive">Não foi possível carregar os horários. <Button variant="link" onClick={() => void loadSchedules()}>Tentar novamente</Button></div>}
           {loading ? (
             <div className="flex justify-center py-8">
               <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -280,7 +288,7 @@ export default function Horarios() {
                   <TableRow>
                     <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
                       <Clock className="w-10 h-10 mx-auto mb-2 opacity-20" />
-                      Nenhum horário encontrado
+                      {loadError ? 'Consulta indisponível.' : 'Nenhum horário encontrado'}
                     </TableCell>
                   </TableRow>
                 ) : (

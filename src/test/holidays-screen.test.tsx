@@ -32,3 +32,11 @@ it('descarta resposta atrasada da organização anterior', async () => {
   await waitFor(() => expect(screen.queryByText('Empresa A')).not.toBeInTheDocument());
   expect(screen.getByText('Empresa B')).toBeInTheDocument();
 });
+
+it('distingue falha de consulta de uma lista vazia e permite tentar novamente', async () => {
+  state.get.mockRejectedValueOnce(new Error('indisponível')).mockResolvedValueOnce([]);
+  render(<Feriados />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os feriados');
+  fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  expect(await screen.findByText('Nenhum feriado encontrado')).toBeInTheDocument();
+});

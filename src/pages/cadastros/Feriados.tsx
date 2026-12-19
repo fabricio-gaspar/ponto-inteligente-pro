@@ -46,6 +46,7 @@ export default function Feriados() {
   const [editingHoliday, setEditingHoliday] = useState<Holiday | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({
     data: '',
@@ -58,17 +59,18 @@ export default function Feriados() {
   const loadHolidays = useCallback(async () => {
     const version = ++loadVersion.current;
     setHolidays([]);
+    setLoadError(false);
     if (!activeOrganizationId) { setLoading(false); return; }
     setLoading(true);
     try {
       const [data, companies] = await Promise.all([getHolidays(), getCompanies()]);
       if (version === loadVersion.current) { setHolidays(data); setCompanyNames(Object.fromEntries(companies.map(company => [company.id, company.nome]))); setLoadedOrganizationId(activeOrganizationId); }
     } catch (error) {
-      if (version === loadVersion.current) toast({
+      if (version === loadVersion.current) { setLoadError(true); toast({
         title: 'Erro',
         description: 'Erro ao carregar feriados.',
         variant: 'destructive',
-      });
+      }); }
     } finally {
       if (version === loadVersion.current) setLoading(false);
     }
@@ -262,6 +264,7 @@ export default function Feriados() {
             </div>
           </CardHeader>
           <CardContent>
+            {loadError && <div role="alert" className="mb-3 text-sm text-destructive">Não foi possível carregar os feriados. <Button variant="link" onClick={() => void loadHolidays()}>Tentar novamente</Button></div>}
             {loading ? (
               <div className="flex justify-center py-8">
                 <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -284,7 +287,7 @@ export default function Feriados() {
                         className="text-center text-muted-foreground py-8"
                       >
                         <CalendarDays className="w-12 h-12 mx-auto mb-2 opacity-20" />
-                        Nenhum feriado encontrado
+                        {loadError ? 'Consulta indisponível.' : 'Nenhum feriado encontrado'}
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -302,6 +305,7 @@ export default function Feriados() {
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`Editar ${holiday.descricao} em ${formatDate(holiday.data)}`}
                               onClick={() => handleOpenDialog(holiday)}
                             >
                               <Pencil className="w-4 h-4" />
@@ -309,6 +313,7 @@ export default function Feriados() {
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`Excluir ${holiday.descricao} em ${formatDate(holiday.data)}`}
                               onClick={() => setDeleteId(holiday.id)}
                             >
                               <Trash2 className="w-4 h-4 text-destructive" />
