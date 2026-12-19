@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,24 +28,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { CalendarDays, Plus, Search, Pencil, Trash2, Loader2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { getHolidays, createHoliday, updateHoliday, deleteHoliday } from '@/services/databaseService';
 import { Holiday } from '@/types';
 import { useToast } from '@/hooks/use-toast';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 export default function Feriados() {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [loadedOrganizationId, setLoadedOrganizationId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingHoliday, setEditingHoliday] = useState<Holiday | null>(null);
@@ -55,32 +49,41 @@ export default function Feriados() {
   const [formData, setFormData] = useState({
     data: '',
     descricao: '',
-    tipo: 'NACIONAL',
   });
   const { toast } = useToast();
+  const { activeOrganizationId } = useOrganization();
+  const loadVersion = useRef(0);
 
   const loadHolidays = useCallback(async () => {
+    const version = ++loadVersion.current;
+    setHolidays([]);
+    if (!activeOrganizationId) { setLoading(false); return; }
     setLoading(true);
     try {
       const data = await getHolidays();
-      setHolidays(data);
+      if (version === loadVersion.current) { setHolidays(data); setLoadedOrganizationId(activeOrganizationId); }
     } catch (error) {
-      toast({
+      if (version === loadVersion.current) toast({
         title: 'Erro',
         description: 'Erro ao carregar feriados.',
         variant: 'destructive',
       });
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
-  }, [toast]);
+  }, [toast, activeOrganizationId]);
 
   useEffect(() => {
+    const versionRef = loadVersion;
+    setIsDialogOpen(false);
+    setDeleteId(null);
+    setEditingHoliday(null);
     void loadHolidays();
+    return () => { versionRef.current++; };
   }, [loadHolidays]);
 
   const resetForm = () => {
-    setFormData({ data: '', descricao: '', tipo: 'NACIONAL' });
+    setFormData({ data: '', descricao: '' });
     setEditingHoliday(null);
   };
 
@@ -90,7 +93,6 @@ export default function Feriados() {
       setFormData({
         data: holiday.data,
         descricao: holiday.descricao,
-        tipo: 'NACIONAL',
       });
     } else {
       resetForm();
@@ -123,7 +125,7 @@ export default function Feriados() {
       }
       setIsDialogOpen(false);
       resetForm();
-      loadHolidays();
+      void loadHolidays();
     } catch (error) {
       toast({
         title: 'Erro',
@@ -144,7 +146,7 @@ export default function Feriados() {
         title: 'Feriado excluído',
         description: 'O feriado foi excluído com sucesso.',
       });
-      loadHolidays();
+      void loadHolidays();
     } catch (error) {
       toast({
         title: 'Erro',
@@ -157,13 +159,13 @@ export default function Feriados() {
 
   const formatDate = (dateStr: string) => {
     try {
-      return format(parseISO(dateStr), "dd 'de' MMMM", { locale: ptBR });
+      return format(parseISO(dateStr), "dd 'de' MMMM 'de' yyyy", { locale: ptBR });
     } catch {
       return dateStr;
     }
   };
 
-  const filteredHolidays = holidays
+  const filteredHolidays = (loadedOrganizationId === activeOrganizationId ? holidays : [])
     .filter((h) => h.descricao.toLowerCase().includes(searchTerm.toLowerCase()))
     .sort((a, b) => a.data.localeCompare(b.data));
 
@@ -174,7 +176,7 @@ export default function Feriados() {
           <div>
             <h1 className="text-2xl font-bold text-foreground">Feriados</h1>
             <p className="text-muted-foreground">
-              Gerencie os feriados nacionais, estaduais e municipais
+              Cadastre as datas de feriado aplicáveis à organização. Confirme feriados locais e pontos facultativos antes do cadastro.
             </p>
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => {
@@ -218,25 +220,7 @@ export default function Feriados() {
                     required
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="tipo">Tipo</Label>
-                  <Select
-                    value={formData.tipo}
-                    onValueChange={(value) =>
-                      setFormData({ ...formData, tipo: value })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="NACIONAL">Nacional</SelectItem>
-                      <SelectItem value="ESTADUAL">Estadual</SelectItem>
-                      <SelectItem value="MUNICIPAL">Municipal</SelectItem>
-                      <SelectItem value="FACULTATIVO">Ponto Facultativo</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                <p className="text-sm text-muted-foreground">{editingHoliday?.empresa_id ? 'Este feriado permanece vinculado ao estabelecimento original.' : 'A data será considerada feriado para toda a organização.'} O sistema não classifica pontos facultativos separadamente.</p>
                 <div className="flex justify-end gap-2 pt-4">
                   <Button
                     type="button"
@@ -287,7 +271,7 @@ export default function Feriados() {
                   <TableRow>
                     <TableHead>Data</TableHead>
                     <TableHead>Descrição</TableHead>
-                    <TableHead>Tipo</TableHead>
+                    <TableHead>Aplicação</TableHead>
                     <TableHead className="w-[100px]">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -310,7 +294,7 @@ export default function Feriados() {
                         </TableCell>
                         <TableCell>{holiday.descricao}</TableCell>
                         <TableCell>
-                          <Badge variant="outline">Nacional</Badge>
+                          {holiday.empresa_id ? 'Estabelecimento específico' : 'Toda a organização'}
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">
