@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,6 +42,9 @@ export default function Abonos() {
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingAbono, setEditingAbono] = useState<Abono | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [saving, setSaving] = useState(false);
   const { toast } = useToast();
 
   const [formData, setFormData] = useState({
@@ -52,11 +55,10 @@ export default function Abonos() {
     motivo: '',
   });
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
+    try {
     const [emps, occurrences] = await Promise.all([
       getEmployees(),
       listAttendanceOccurrences({ types: ['absence_credit', 'manual_adjustment'] }),
@@ -76,7 +78,17 @@ export default function Abonos() {
         horas: `${String(Math.floor(occurrence.minutes_credit / 60)).padStart(2, '0')}:${String(occurrence.minutes_credit % 60).padStart(2, '0')}`,
         motivo: occurrence.reason,
       })));
-  };
+    } catch {
+      setLoadError(true);
+      toast({ title: 'Erro ao carregar abonos', description: 'Não foi possível carregar os dados. Tente novamente.', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const resetForm = () => {
     setFormData({ funcionario_id: '', tipo: 'ABONO', data: '', horas: '', motivo: '' });
@@ -99,6 +111,10 @@ export default function Abonos() {
       return;
     }
     const [hours, minutes] = formData.horas.split(':').map(Number);
+    if (!Number.isFinite(hours) || !Number.isFinite(minutes) || hours * 60 + minutes <= 0) {
+      toast({ title: 'Horas inválidas', description: 'Informe uma duração maior que zero.', variant: 'destructive' });
+      return;
+    }
     const payload = {
       employeeId: formData.funcionario_id,
       occurrenceType: formData.tipo === 'COMPENSACAO'
@@ -112,6 +128,8 @@ export default function Abonos() {
       evidence: { source: 'rh', subtype: formData.tipo },
     };
 
+    setSaving(true);
+    try {
     if (editingAbono) {
       await updateAttendanceOccurrence(editingAbono.id, payload);
       toast({ title: 'Abono atualizado', description: 'O abono foi atualizado com sucesso.' });
@@ -120,17 +138,26 @@ export default function Abonos() {
       toast({ title: 'Abono registrado', description: 'O abono foi registrado com sucesso.' });
     }
 
-    loadData();
+    await loadData();
     setIsDialogOpen(false);
     resetForm();
+    } catch (error) {
+      toast({ title: 'Erro ao salvar', description: error instanceof Error ? error.message : 'Não foi possível salvar o abono.', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
     const reason = window.prompt('Informe o motivo do cancelamento (mínimo 10 caracteres):');
     if (!reason) return;
-    await cancelAttendanceOccurrence(id, reason);
-    loadData();
-    toast({ title: 'Abono cancelado', description: 'O histórico foi preservado para auditoria.' });
+    try {
+      await cancelAttendanceOccurrence(id, reason);
+      await loadData();
+      toast({ title: 'Abono cancelado', description: 'O histórico foi preservado para auditoria.' });
+    } catch (error) {
+      toast({ title: 'Erro ao cancelar', description: error instanceof Error ? error.message : 'Não foi possível cancelar o abono.', variant: 'destructive' });
+    }
   };
 
   const filteredAbonos = abonos.filter((a) => a.funcionario.toLowerCase().includes(searchTerm.toLowerCase()));
@@ -145,7 +172,7 @@ export default function Abonos() {
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => { setIsDialogOpen(open); if (!open) resetForm(); }}>
             <DialogTrigger asChild>
-              <Button onClick={() => handleOpenDialog()}><Plus className="w-4 h-4 mr-2" />Novo Abono</Button>
+              <Button onClick={() => handleOpenDialog()} disabled={loading || loadError}><Plus className="w-4 h-4 mr-2" />Novo Abono</Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader><DialogTitle>{editingAbono ? 'Editar Abono/Compensação' : 'Registrar Abono/Compensação'}</DialogTitle></DialogHeader>
@@ -176,7 +203,7 @@ export default function Abonos() {
                 <div className="space-y-2"><Label>Motivo</Label><Textarea placeholder="Descreva o motivo..." rows={3} value={formData.motivo} onChange={(e) => setFormData({ ...formData, motivo: e.target.value })} /></div>
                 <div className="flex justify-end gap-2 pt-4">
                   <Button variant="outline" onClick={() => { setIsDialogOpen(false); resetForm(); }}>Cancelar</Button>
-                  <Button onClick={handleSave}>Salvar</Button>
+                  <Button onClick={handleSave} disabled={saving}>{saving ? 'Salvando…' : 'Salvar'}</Button>
                 </div>
               </div>
             </DialogContent>
@@ -191,6 +218,7 @@ export default function Abonos() {
             </div>
           </CardHeader>
           <CardContent>
+            {loadError && <div role="alert" className="mb-4">Não foi possível carregar os abonos. <Button variant="outline" onClick={() => void loadData()}>Tentar novamente</Button></div>}
             <Table>
               <TableHeader>
                 <TableRow>
@@ -204,19 +232,19 @@ export default function Abonos() {
               </TableHeader>
               <TableBody>
                 {filteredAbonos.length === 0 ? (
-                  <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8"><Gift className="w-12 h-12 mx-auto mb-2 opacity-20" />Nenhum abono encontrado</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8"><Gift className="w-12 h-12 mx-auto mb-2 opacity-20" />{loading ? 'Carregando abonos…' : loadError ? 'Dados indisponíveis.' : 'Nenhum abono encontrado'}</TableCell></TableRow>
                 ) : (
                   filteredAbonos.map((abono) => (
                     <TableRow key={abono.id}>
                       <TableCell className="font-medium">{abono.funcionario}</TableCell>
                       <TableCell><Badge variant={abono.tipo === 'ABONO' ? 'default' : 'secondary'}>{abono.tipo === 'ABONO' ? 'Abono' : 'Compensação'}</Badge></TableCell>
-                      <TableCell>{new Date(abono.data).toLocaleDateString('pt-BR')}</TableCell>
+                      <TableCell>{abono.data.split('-').reverse().join('/')}</TableCell>
                       <TableCell>{abono.horas}</TableCell>
                       <TableCell>{abono.motivo}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(abono)}><Pencil className="w-4 h-4" /></Button>
-                          <Button variant="ghost" size="icon" onClick={() => handleDelete(abono.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                          <Button variant="ghost" size="icon" aria-label={`Editar abono de ${abono.funcionario}`} onClick={() => handleOpenDialog(abono)}><Pencil className="w-4 h-4" /></Button>
+                          <Button variant="ghost" size="icon" aria-label={`Cancelar abono de ${abono.funcionario}`} onClick={() => handleDelete(abono.id)}><Trash2 className="w-4 h-4 text-destructive" /></Button>
                         </div>
                       </TableCell>
                     </TableRow>

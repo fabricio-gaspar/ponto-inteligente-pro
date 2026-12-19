@@ -7,13 +7,14 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Clock, Settings, Monitor, Grid3X3, Plus, Minus, Calendar, Loader2 } from 'lucide-react';
+import { Clock, Grid3X3, Plus, Minus, Loader2 } from 'lucide-react';
 import { getScheduleById, createSchedule, updateSchedule } from '@/services/databaseService';
 import { Schedule, ScheduleDayConfig, ScheduleType, isScheduleWeekConfig, isScheduleMonthlyConfig, HorasExtrasConfig, defaultHorasExtrasConfig } from '@/types';
 import { HorasExtrasConfigDialog } from '@/components/horarios';
 import ScheduleTemplatePicker from '@/components/horarios/ScheduleTemplatePicker';
 import type { ScheduleTemplate, ScheduleCycleDay } from '@/services/scheduleTemplates';
 import { useToast } from '@/hooks/use-toast';
+import { format, isValid, parse } from 'date-fns';
 
 const DIAS_SEMANA = [
   { value: 1, label: 'Segunda-feira' }, { value: 2, label: 'Terça-feira' }, { value: 3, label: 'Quarta-feira' },
@@ -94,9 +95,12 @@ export default function HorarioForm() {
   const updateDayConfig = (diaIndex: number, field: keyof ScheduleDayConfig, value: string | number | boolean) => {
     setDiasConfig(prev => {
       const newConfig = [...prev]; newConfig[diaIndex] = { ...newConfig[diaIndex], [field]: value };
+      if (field === 'is_extra') {
+        newConfig[diaIndex].carga = value === true ? '00:00' : calculateDayCarga(newConfig[diaIndex]);
+      }
       if (['entrada1', 'saida1', 'entrada2', 'saida2'].includes(field as string)) {
         const day = newConfig[diaIndex];
-        if (!day.is_extra && day.entrada1 && day.saida1) { newConfig[diaIndex].carga = calculateDayCarga(day); }
+        if (!day.is_extra) { newConfig[diaIndex].carga = calculateDayCarga(day); }
       }
       return newConfig;
     });
@@ -110,7 +114,7 @@ export default function HorarioForm() {
         newConfig[index].carga = value === true ? '00:00' : calculateCicloCarga(newConfig[index]);
       }
       if (['entrada1', 'saida1', 'entrada2', 'saida2'].includes(field as string)) {
-        if (!newConfig[index].is_folga && newConfig[index].entrada1 && newConfig[index].saida1) { newConfig[index].carga = calculateCicloCarga(newConfig[index]); }
+        if (!newConfig[index].is_folga) { newConfig[index].carga = calculateCicloCarga(newConfig[index]); }
       }
       return newConfig;
     });
@@ -184,6 +188,13 @@ export default function HorarioForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formData.tipo === 'CICLICO') {
+      const parsed = parse(formData.dataBase, 'dd/MM/yyyy', new Date());
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(formData.dataBase) || !isValid(parsed) || format(parsed, 'dd/MM/yyyy') !== formData.dataBase) {
+        toast({ title: 'Data base inválida', description: 'Informe uma data existente no formato DD/MM/AAAA.', variant: 'destructive' });
+        return;
+      }
+    }
     setIsLoading(true);
     try {
       let config: any;
@@ -212,9 +223,7 @@ export default function HorarioForm() {
         <div className="flex items-center justify-between border-b bg-card px-4 py-2.5">
           <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-muted-foreground" /><h1 className="text-sm font-semibold text-foreground uppercase tracking-wide">HORÁRIO</h1></div>
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30"><Settings className="w-4 h-4" /></Button>
-            <Button variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30"><Monitor className="w-4 h-4" /></Button>
-            <Button type="button" variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30" onClick={() => setHorasExtrasDialogOpen(true)} title="Configurações de Horas Extras"><Grid3X3 className="w-4 h-4" /></Button>
+            <Button type="button" variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30" onClick={() => setHorasExtrasDialogOpen(true)} aria-label="Configurações de horas extras" title="Configurações de Horas Extras"><Grid3X3 className="w-4 h-4" /></Button>
           </div>
         </div>
         <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-hidden">
@@ -223,7 +232,7 @@ export default function HorarioForm() {
             <div className="grid grid-cols-[100px_1fr] gap-2 items-center max-w-lg"><Label className="text-right text-xs">Descrição <span className="text-red-500">★</span></Label><Input value={formData.descricao} onChange={(e) => setFormData({ ...formData, descricao: e.target.value })} placeholder="HORARIO - 08:00 as 18:00" className="h-8 text-xs" required /></div>
             <div className="grid grid-cols-[100px_1fr] gap-2 items-center max-w-lg"><Label className="text-right text-xs">Tipo de Horário <span className="text-red-500">★</span></Label><Select value={formData.tipo} onValueChange={(v) => setFormData({ ...formData, tipo: v as ScheduleType })}><SelectTrigger className="h-8 max-w-[280px] text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="SEMANAL">Semanal</SelectItem><SelectItem value="CICLICO">Escala Cíclica</SelectItem><SelectItem value="MENSAL">Escala Mensal</SelectItem></SelectContent></Select></div>
             <ScheduleTemplatePicker onApply={applyTemplate} />
-            {formData.tipo === 'CICLICO' && (<div className="grid grid-cols-[100px_1fr] gap-2 items-center max-w-lg"><Label className="text-right text-xs">Data Base <span className="text-red-500">★</span></Label><div className="flex items-center gap-1"><Input value={formData.dataBase} onChange={(e) => setFormData({ ...formData, dataBase: e.target.value })} className="h-8 w-28 text-xs" placeholder="01/11/2025" /><Button type="button" variant="outline" size="icon" className="h-8 w-8"><Calendar className="w-4 h-4" /></Button><div className="ml-auto flex gap-1"><Button type="button" variant="outline" size="icon" className="h-8 w-8" onClick={addCiclo}><Plus className="w-4 h-4" /></Button><Button type="button" variant="outline" size="icon" className="h-8 w-8" onClick={removeCiclo} disabled={ciclosConfig.length <= 1}><Minus className="w-4 h-4" /></Button></div></div></div>)}
+            {formData.tipo === 'CICLICO' && (<div className="grid grid-cols-[100px_1fr] gap-2 items-center max-w-lg"><Label htmlFor="schedule-base-date" className="text-right text-xs">Data Base <span className="text-red-500">★</span></Label><div className="flex items-center gap-1"><Input id="schedule-base-date" value={formData.dataBase} onChange={(e) => setFormData({ ...formData, dataBase: e.target.value })} className="h-8 w-28 text-xs" placeholder="01/11/2025" /><div className="ml-auto flex gap-1"><Button type="button" variant="outline" size="icon" className="h-8 w-8" onClick={addCiclo} aria-label="Adicionar dia ao ciclo"><Plus className="w-4 h-4" /></Button><Button type="button" variant="outline" size="icon" className="h-8 w-8" onClick={removeCiclo} disabled={ciclosConfig.length <= 1} aria-label="Remover último dia do ciclo"><Minus className="w-4 h-4" /></Button></div></div></div>)}
           </div>
           <div className="flex-1 overflow-auto p-4 pt-0">
             {formData.tipo === 'SEMANAL' && (
