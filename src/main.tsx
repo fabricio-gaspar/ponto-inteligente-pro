@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import "./portal-design.css";
 import { RuntimeErrorBoundary } from "@/components/system/RuntimeErrorBoundary";
 import { initializeServiceWorker } from "@/services/serviceWorker";
 

@@ -1,3 +1,4 @@
+import { safeBrandImage } from '@/services/brandImage';
 import { toast as exportToast } from 'sonner';
 const reportExportError = (cause: unknown) => exportToast.error(cause instanceof Error ? cause.message : 'Exportação não realizada.');
 import { requireCommercialFeature } from '@/services/commercialAccessService';
@@ -184,7 +185,7 @@ function EspelhoOrganizacao() {
           <div className="bg-white text-black p-6 rounded-lg shadow-sm border print:shadow-none print:border-none print:p-4">
             <div className="flex items-start justify-between border-b-2 border-black pb-3 mb-4">
               <div className="flex items-center gap-4">
-                {(company?.logotipo_base64 || systemConfig.logo) ? (<img src={company?.logotipo_base64 || systemConfig.logo!} alt={`Logo ${company?.nome}`} className="w-16 h-16 object-contain rounded border" />) : (<div className="w-16 h-16 bg-muted flex items-center justify-center rounded border"><span className="text-xs text-muted-foreground font-bold">LOGO</span></div>)}
+                {(safeBrandImage(company?.logotipo_base64) || systemConfig.logo) ? (<img src={safeBrandImage(company?.logotipo_base64) || systemConfig.logo!} alt={`Logo ${company?.nome}`} className="w-16 h-16 object-contain rounded border" />) : (<div className="w-16 h-16 bg-muted flex items-center justify-center rounded border"><span className="text-xs text-muted-foreground font-bold">LOGO</span></div>)}
                 <div><h1 className="text-xl font-bold uppercase tracking-wide">CARTÃO PONTO</h1><p className="text-sm text-muted-foreground">{timecard.employee.departamento || 'DEPARTAMENTO'}</p></div>
               </div>
               <div className="text-right text-xs">

@@ -1,3 +1,4 @@
+import { isBrandImageFile, safeBrandImage } from '@/services/brandImage';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
@@ -185,6 +186,11 @@ export default function EmpresaForm() {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!isBrandImageFile(file)) {
+      toast({ title: 'Formato não permitido', description: 'Selecione uma imagem PNG, JPG ou WebP.', variant: 'destructive' });
+      e.target.value = '';
+      return;
+    }
 
     if (file.size > 1024 * 1024) {
       toast({
@@ -197,7 +203,12 @@ export default function EmpresaForm() {
 
     const reader = new FileReader();
     reader.onload = (event) => {
-      handleChange('logotipo_base64', event.target?.result as string);
+      const logo = safeBrandImage(event.target?.result);
+      if (!logo) {
+        toast({ title: 'Imagem inválida', description: 'Selecione um arquivo PNG, JPG ou WebP válido.', variant: 'destructive' });
+        return;
+      }
+      handleChange('logotipo_base64', logo);
     };
     reader.readAsDataURL(file);
   };

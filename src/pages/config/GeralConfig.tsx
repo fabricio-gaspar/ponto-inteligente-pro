@@ -1,3 +1,4 @@
+import { isBrandImageFile, safeBrandImage } from '@/services/brandImage';
 import React, { useState, useEffect, useRef } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
@@ -30,13 +31,23 @@ export default function GeralConfig() {
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!isBrandImageFile(file)) {
+      toast({ title: 'Formato não permitido', description: 'Selecione uma imagem PNG, JPG ou WebP.', variant: 'destructive' });
+      e.target.value = '';
+      return;
+    }
     if (file.size > 500 * 1024) {
       toast({ title: 'Arquivo muito grande', description: 'A logo deve ter no máximo 500KB.', variant: 'destructive' });
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      setLocalConfig(p => ({ ...p, logo: reader.result as string }));
+      const logo = safeBrandImage(reader.result);
+      if (!logo) {
+        toast({ title: 'Imagem inválida', description: 'Selecione um arquivo PNG, JPG ou WebP válido.', variant: 'destructive' });
+        return;
+      }
+      setLocalConfig(p => ({ ...p, logo }));
     };
     reader.readAsDataURL(file);
   };
@@ -70,7 +81,7 @@ export default function GeralConfig() {
                   )}
                 </div>
                 <div className="space-y-2">
-                  <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
+                  <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleLogoUpload} />
                   <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
                     <ImagePlus className="w-4 h-4 mr-2" />Enviar Logo
                   </Button>
@@ -79,7 +90,7 @@ export default function GeralConfig() {
                       <Trash2 className="w-4 h-4 mr-2" />Remover
                     </Button>
                   )}
-                  <p className="text-xs text-muted-foreground">PNG, JPG ou SVG. Máx 500KB.</p>
+                  <p className="text-xs text-muted-foreground">PNG, JPG ou WebP. Máx 500KB.</p>
                 </div>
               </div>
             </CardContent>

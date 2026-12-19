@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useOrganization } from '@/contexts/OrganizationContext';
+import { safeBrandImage } from '@/services/brandImage';
 
 interface SystemConfig {
   systemTitle: string;
@@ -24,7 +25,9 @@ function readConfig(organizationId: string | null): SystemConfig {
   if (!organizationId) return defaultConfig;
   try {
     const saved = localStorage.getItem(configKey(organizationId));
-    return saved ? { ...defaultConfig, ...JSON.parse(saved) } : defaultConfig;
+    if (!saved) return defaultConfig;
+    const parsed = { ...defaultConfig, ...JSON.parse(saved) };
+    return { ...parsed, logo: safeBrandImage(parsed.logo) };
   } catch {
     return defaultConfig;
   }

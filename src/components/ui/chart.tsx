@@ -37,7 +37,7 @@ const ChartContainer = React.forwardRef<
   }
 >(({ id, className, children, config, ...props }, ref) => {
   const uniqueId = React.useId();
-  const chartId = `chart-${id || uniqueId.replace(/:/g, "")}`;
+  const chartId = `chart-${(id || uniqueId).replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   return (
     <ChartContext.Provider value={{ config }}>
@@ -58,33 +58,24 @@ const ChartContainer = React.forwardRef<
 });
 ChartContainer.displayName = "Chart";
 
+// Chart identifiers and colors are interpolated into CSS, so accept only CSS values
+// that cannot introduce selectors, declarations or HTML.
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
-  const colorConfig = Object.entries(config).filter(([_, config]) => config.theme || config.color);
-
-  if (!colorConfig.length) {
-    return null;
-  }
-
-  return (
-    <style
-      dangerouslySetInnerHTML={{
-        __html: Object.entries(THEMES)
-          .map(
-            ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
-${colorConfig
-  .map(([key, itemConfig]) => {
-    const color = itemConfig.theme?.[theme as keyof typeof itemConfig.theme] || itemConfig.color;
-    return color ? `  --color-${key}: ${color};` : null;
-  })
-  .join("\n")}
-}
-`,
-          )
-          .join("\n"),
-      }}
-    />
-  );
+  if (!/^[a-zA-Z0-9_-]+$/.test(id)) return null;
+  const safeColor = (value: string | undefined) => value && (
+    /^#[0-9a-fA-F]{3,8}$/.test(value) ||
+    /^(?:rgb|hsl)a?\([\d\s.,%/]+\)$/.test(value) ||
+    /^var\(--[a-zA-Z0-9_-]+\)$/.test(value)
+  ) ? value : null;
+  const rules = Object.entries(THEMES).map(([theme, prefix]) => {
+    const declarations = Object.entries(config).flatMap(([key, item]) => {
+      if (!/^[a-zA-Z0-9_-]+$/.test(key)) return [];
+      const color = safeColor(item.theme?.[theme as keyof typeof THEMES] || item.color);
+      return color ? [`--color-${key}: ${color};`] : [];
+    });
+    return declarations.length ? `${prefix} [data-chart="${id}"] { ${declarations.join(' ')} }` : '';
+  }).filter(Boolean).join('\n');
+  return rules ? <style>{rules}</style> : null;
 };
 
 const ChartTooltip = RechartsPrimitive.Tooltip;

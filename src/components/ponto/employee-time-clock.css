@@ -103,3 +103,24 @@
 .employee-clock-card__step-time { margin-top: 3px; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .employee-clock-card__hint { margin: 0 0 20px; color: #595959; font-size: 14px; line-height: 1.4; }
 .employee-clock-card__action { position: relative; z-index: 1; }
+
+.employee-clock-card {
+  --employee-clock-orange: #343c44;
+  --employee-clock-ink: #242a30;
+  border: 1px solid #d2d8dd;
+  border-top: 4px solid #343c44;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 3px 10px #242a300a;
+}
+.employee-clock-card__lines { display: none; }
+.employee-clock-card__content { padding: clamp(18px, 4vw, 32px); }
+.employee-clock-card__time { font-size: clamp(60px, 17vw, 104px); }
+.employee-clock-card__status { color: #454f58; font-size: 16px; }
+.employee-clock-card__timeline { margin-bottom: 22px; }
+.employee-clock-card__hint { color: #56616b; }
+@media (max-width: 360px) {
+  .employee-clock-card__content { padding: 16px 10px; }
+  .employee-clock-card__label { font-size: 12px; }
+  .employee-clock-card__step-time { font-size: 15px; }
+}

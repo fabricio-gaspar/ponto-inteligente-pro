@@ -1,0 +1,56 @@
+/* Shared visual language for the management portal and its standalone screens. */
+.manager-shell {
+  --portal-ink: #242a30;
+  --portal-muted: #56616b;
+  --portal-line: #d8dde1;
+  --portal-canvas: #f1f3f5;
+  --portal-graphite: #343c44;
+  background: var(--portal-canvas);
+}
+.manager-shell .manager-content {
+  min-width: 0;
+  padding: clamp(16px, 2.2vw, 32px);
+  scrollbar-gutter: stable;
+}
+.manager-shell header {
+  box-shadow: 0 1px 3px #20262c0a;
+}
+.manager-shell main :where(h1, h2, h3) {
+  color: var(--portal-ink);
+  overflow-wrap: anywhere;
+}
+.manager-shell main :where(h1) {
+  letter-spacing: -.035em;
+}
+.manager-shell main :where(table) {
+  font-variant-numeric: tabular-nums;
+}
+.manager-shell main :where(th) {
+  color: var(--portal-muted);
+  font-weight: 650;
+}
+.manager-shell main :where(tbody tr:hover) {
+  background: #e9edf0;
+}
+.manager-shell :where(button, a, input, select, textarea, [role="tab"]):focus-visible {
+  outline: 2px solid #647482;
+  outline-offset: 3px;
+}
+.manager-shell aside :where(button, a):focus-visible {
+  outline-color: #c5d1da;
+}
+@media (max-width: 640px) {
+  .manager-shell .manager-content { padding: 16px 12px; scrollbar-gutter: auto; }
+  .manager-shell [role="tablist"] {
+    max-width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: thin;
+  }
+  .manager-shell [role="tab"] { flex-shrink: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .manager-shell *, .master-app *, .employee-home * {
+    scroll-behavior: auto !important;
+  }
+}

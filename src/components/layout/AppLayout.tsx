@@ -16,7 +16,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-background">
+    <div className="manager-shell flex h-screen w-full overflow-hidden bg-background">
       {/* Sidebar - Desktop */}
       <div className={cn(
         "hidden lg:block transition-all duration-300",
@@ -67,7 +67,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         </Button>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-auto p-4 lg:p-6">
+        <main className="manager-content flex-1 overflow-auto p-4 lg:p-6">
           {children}
         </main>
       </div>

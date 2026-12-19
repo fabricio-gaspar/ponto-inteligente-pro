@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
 
 .employee-home {
   --employee-orange: #434b53;
@@ -8,7 +8,7 @@
   min-height: 100dvh;
   background: #f5f6f7;
   color: var(--employee-ink);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
 }
 
 .employee-home__content {
@@ -58,3 +58,18 @@
 .employee-home__navigation-item.is-active > svg { color: var(--employee-orange); }
 .employee-home button:focus-visible { outline: 3px solid #30363c; outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .employee-home__register { transition: none; } }
+
+/* The shared terminal keeps the primary action readable at arm's length. */
+.employee-home { background: #f1f3f5; --employee-ink: #242a30; --employee-muted: #56616b; --employee-orange: #343c44; }
+.employee-home__content { width: min(100%, 680px); padding: max(22px, env(safe-area-inset-top)) clamp(16px, 4vw, 32px) max(24px, env(safe-area-inset-bottom)); }
+.employee-home__header { padding-bottom: 16px; border-bottom: 1px solid #d5dade; }
+.employee-home__brand-name { letter-spacing: -.035em; }
+.employee-home__greeting { margin: 20px 0 18px; }
+.employee-home__register { min-height: 58px; border-radius: 12px; font-size: 20px; }
+.employee-home__location { font-size: 15px; margin-top: 16px; }
+.employee-home:has(.employee-home__navigation) .employee-home__content { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+@media (min-width: 600px) {
+  .employee-home__content { padding-top: max(32px, env(safe-area-inset-top)); }
+  .employee-home__greeting { margin: 26px 0 22px; }
+  .employee-home__greeting h1 { font-size: 32px; }
+}

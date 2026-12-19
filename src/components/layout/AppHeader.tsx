@@ -46,9 +46,6 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
     };
   }, []);
 
-  const formatDate = (date: Date) =>
-    date.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
-
   const formatTime = (date: Date) =>
     date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
@@ -72,7 +69,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
     <header className="h-16 shrink-0 bg-card border-b border-border flex items-center justify-between gap-3 px-4 lg:px-6 sticky top-0 z-40">
       <div className="flex items-center gap-3">
         {showMenuButton && (
-          <Button variant="ghost" size="icon" onClick={onMenuToggle} className="lg:hidden">
+          <Button aria-label="Abrir menu" variant="ghost" size="icon" onClick={onMenuToggle} className="lg:hidden">
             <Menu className="h-5 w-5" />
           </Button>
         )}
@@ -83,7 +80,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
       </div>
 
       <div className="flex items-center gap-2">
-        <div className="text-base tabular-nums font-semibold text-primary">
+        <div className="hidden sm:block text-base tabular-nums font-semibold text-primary" aria-label="Horário atual">
           {formatTime(currentTime)}
         </div>
       </div>

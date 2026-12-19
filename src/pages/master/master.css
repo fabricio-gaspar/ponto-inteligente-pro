@@ -110,3 +110,52 @@
 @media (max-width: 760px) { .master-sidebar { position: static; width: 100%; padding: 14px 16px 8px; }.master-sidebar .master-brand { padding: 0; }.master-sidebar__label,.master-sidebar__footer { display: none; }.master-nav { display: flex; gap: 4px; overflow-x: auto; margin-top: 15px; padding-bottom: 5px; }.master-nav__item { min-height: 38px; flex: 0 0 auto; gap: 7px; padding: 0 10px; font-size: 11px; }.master-nav__item > svg:last-child { display: none; }.master-workspace { margin-left: 0; }.master-topbar { min-height: 60px; padding: 0 18px; }.master-topbar__right { gap: 7px !important; }.master-online,.master-user { display: none; }.master-content { padding: 24px 16px; }.master-page-heading { align-items: flex-start; flex-direction: column; margin-bottom: 20px; }.master-overview-grid { grid-template-columns: 1fr; }.master-panel { padding: 18px; }.master-list-top { align-items: stretch; flex-direction: column; gap: 15px; }.master-search { width: 100%; }.master-login { grid-template-columns: 1fr; }.master-login__visual { display: none; }.master-login__form-wrap { min-height: 100vh; }.master-login__heading { margin-top: 45px; } }
 @media (max-width: 420px) { .master-kpis { grid-template-columns: 1fr 1fr; gap: 10px; }.master-kpis--three { grid-template-columns: 1fr; }.master-kpi { padding: 14px; }.master-kpi__top { align-items: flex-start; font-size: 10px; }.master-kpi__top .master-icon { width: 31px; height: 31px; flex-basis: 31px; }.master-kpi > strong { font-size: 20px; }.master-form-row { grid-template-columns: 1fr; }.master-content__footer { flex-direction: column; gap: 5px; } }
 @media (prefers-reduced-motion: reduce) { .master-loading span { animation: none; }.master-button,.master-nav__item { transition: none; } }
+
+/* Shared graphite hierarchy, with semantic colors reserved for status. */
+.master-app, .master-login, .master-access, .master-wait {
+  --master-orange: #3d454d;
+  --master-ink: #242a30;
+  --master-muted: #56616b;
+  --master-border: #d8dde1;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+}
+.master-app { background: #f1f3f5; }
+.master-sidebar { background: #282e34; }
+.master-nav__item { position: relative; }
+.master-nav__item.is-active { background: #414b54; box-shadow: none; }
+.master-nav__item.is-active::before {
+  position: absolute; left: 0; top: 10px; bottom: 10px;
+  width: 3px; border-radius: 3px; background: #d7e0e7; content: '';
+}
+.master-content { padding-top: clamp(24px, 3vw, 42px); }
+.master-page-heading h1 { font-weight: 750; }
+.master-kpi, .master-panel { border-color: #d8dde1; box-shadow: 0 2px 5px #242a3008; }
+.master-kpi > p, .master-panel__heading > div > span, .master-list-top p,
+.master-cell-small, .master-client-cell small, .master-alert-list p,
+.master-panel__foot, .master-user small { color: #596570; font-size: 12px; }
+.master-panel__heading h2, .master-list-top h2 { font-size: 18px; }
+.master-button, .master-form input, .master-form select, .master-form textarea { font-size: 14px; }
+.master-button--primary { background: #343c44; }
+.master-button--small { font-size: 12px; }
+.master-form label { font-size: 13px; }
+.master-form input, .master-form select { min-height: 44px; }
+.master-form small, .master-form-note, .master-form-error { font-size: 12px; }
+.master-table th { font-size: 12px; letter-spacing: 0; color: #56616b; }
+.master-table td, .master-client-cell strong { font-size: 13px; }
+.master-table tbody tr:hover { background: #f4f6f7; }
+.master-status { font-size: 12px; }
+.master-search input { font-size: 14px; }
+.master-app :where(a, button, input, select, textarea):focus-visible,
+.master-dialog :where(button, input, select, textarea):focus-visible,
+.master-login :where(button, input, a):focus-visible {
+  outline: 2px solid #647482; outline-offset: 3px;
+}
+.master-sidebar :where(a, button):focus-visible { outline-color: #d7e0e7; }
+@media (max-width: 760px) {
+  .master-sidebar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .master-sidebar__footer { display: block; margin: 0; grid-column: 2; grid-row: 1; }
+  .master-sidebar__security { display: none; }
+  .master-nav { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+  .master-content { padding: 22px 14px; }
+  .master-dialog { max-width: calc(100vw - 24px); }
+}
