@@ -25,6 +25,15 @@ describe('integridade da evidência de cartão', () => {
     expect(row.folga).toBe(false);
     expect(row.tipoExtra).toBe('UTIL');
   });
+  it('identifica feriado da empresa e classifica as horas trabalhadas', async () => {
+    const data = input();
+    data.holidays = [{ id: 'holiday', data: '2026-11-30', empresa_id: 'company', descricao: 'Feriado de teste' }];
+    data.punches = ['08:00','12:00','13:00','17:00'].map((clock, index) => ({ id: String(index), timestamp: `2026-11-30T${clock}:00-03:00`, employee_id: 'employee' } as never));
+    const row = (await calculateTimecard(data)).rows.find(row => row.dateObj === '2026-11-30');
+    expect(row?.tipoExtra).toBe('FERIADO');
+    expect(row?.ex100).toBe('08:00');
+    expect(row?.faltas).toBe('');
+  });
   it('ocorrência pendente não abona faltas no cálculo compartilhado', async () => {
     const data = input(); data.punches = [];
     data.occurrences = [{ status: 'pending', starts_on: '2026-11-30', ends_on: '2026-11-30', occurrence_type: 'leave', minutes_credit: 0 } as never];
