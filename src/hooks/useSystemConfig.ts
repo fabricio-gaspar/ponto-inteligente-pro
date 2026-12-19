@@ -52,6 +52,9 @@ export function useSystemConfig() {
 
   const updateConfig = (updates: Partial<SystemConfig>) => {
     if (!activeOrganizationId) throw new Error('Selecione uma organização antes de salvar.');
+    if (updates.logo != null && !safeBrandImage(updates.logo)) {
+      throw new Error('Selecione uma imagem PNG, JPG ou WebP válida.');
+    }
     const newConfig = { ...readConfig(activeOrganizationId), ...updates };
     localStorage.setItem(configKey(activeOrganizationId), JSON.stringify(newConfig));
     setState({ organizationId: activeOrganizationId, config: newConfig });
