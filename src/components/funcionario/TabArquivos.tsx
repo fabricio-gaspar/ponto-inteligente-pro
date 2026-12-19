@@ -1,3 +1,4 @@
+import { DOCUMENT_MIME_EXTENSIONS, documentUploadExtension } from '@/services/documentUploadPolicy';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -107,7 +108,7 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
 
       if (selectedFile) {
         setUploading(true);
-        const ext = selectedFile.name.split('.').pop();
+        const ext = documentUploadExtension(selectedFile);
         const path = `${activeOrganizationId}/${employeeId}/${crypto.randomUUID()}.${ext}`;
         const { error: uploadError } = await supabase.storage
           .from('employee-documents')
@@ -267,7 +268,7 @@ export function TabArquivos({ employeeId }: TabArquivosProps) {
             </div>
             <div>
               <Label>Arquivo</Label>
-              <Input type="file" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
+              <Input type="file" accept={Object.keys(DOCUMENT_MIME_EXTENSIONS).join(',')} onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
             </div>
           </div>
           <DialogFooter>

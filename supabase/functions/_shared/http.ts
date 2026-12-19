@@ -1,3 +1,5 @@
+import { allowedOrigin, configuredOrigins } from "./origin-policy.ts";
+
 const commonHeaders = {
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-device-id, x-device-secret, x-portal-token",
@@ -5,23 +7,8 @@ const commonHeaders = {
   "Vary": "Origin",
 };
 
-function configuredOrigins(): string[] {
-  return (Deno.env.get("PUBLIC_APP_URL") || "")
-    .split(",")
-    .map((value) => value.trim().replace(/\/$/, ""))
-    .filter(Boolean);
-}
-
-// Origens confiáveis por padrão (preview/publicação Lovable e desenvolvimento local).
-const DEFAULT_ORIGIN_PATTERNS: RegExp[] = [
-  /^https:\/\/([a-z0-9-]+\.)*lovable\.app$/i,
-  /^https:\/\/([a-z0-9-]+\.)*lovableproject\.com$/i,
-  /^http:\/\/localhost(:\d+)?$/i,
-  /^http:\/\/127\.0\.0\.1(:\d+)?$/i,
-];
-
-function isDefaultAllowedOrigin(origin: string): boolean {
-  return DEFAULT_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin));
+function applicationOrigins(): string[] {
+  return configuredOrigins(Deno.env.get("PUBLIC_APP_URL"));
 }
 
 export function requestOrigin(req: Request): string | null {
@@ -31,14 +18,14 @@ export function requestOrigin(req: Request): string | null {
 export function isAllowedOrigin(req: Request): boolean {
   const origin = requestOrigin(req);
   if (!origin) return true;
-  return configuredOrigins().includes(origin) || isDefaultAllowedOrigin(origin);
+  return allowedOrigin(origin, applicationOrigins());
 }
 
 export function corsHeaders(req: Request): HeadersInit {
   const origin = requestOrigin(req);
   const allowed = origin && isAllowedOrigin(req)
     ? origin
-    : configuredOrigins()[0] || "";
+    : "";
   return {
     ...commonHeaders,
     ...(allowed ? { "Access-Control-Allow-Origin": allowed } : {}),

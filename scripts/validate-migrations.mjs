@@ -31,7 +31,9 @@ await database.exec(`
   CREATE TABLE storage.buckets (
     id text PRIMARY KEY,
     name text NOT NULL,
-    public boolean NOT NULL DEFAULT false
+    public boolean NOT NULL DEFAULT false,
+    file_size_limit bigint,
+    allowed_mime_types text[]
   );
   CREATE TABLE storage.objects (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -367,4 +369,22 @@ assert.equal((await database.sql`SELECT public.sync_fixed_holidays() AS result`)
 assert.equal((await database.query('SELECT count(*)::int AS n FROM public.holidays WHERE id=$1::uuid', [target.id])).rows[0].n, 0);
 await database.exec('ROLLBACK');
 console.log('future holiday generation, company scope, idempotency and manual removal validated');
+// The login reservation is private and enforces a bounded attempt window.
+const loginHash = 'a'.repeat(64);
+for (let i = 0; i < 5; i++) {
+  const result = await database.query('SELECT public.reserve_portal_login_attempt($1) AS id', [loginHash]);
+  assert.ok(result.rows[0].id);
+}
+const exhausted = await database.query('SELECT public.reserve_portal_login_attempt($1) AS id', [loginHash]);
+assert.equal(exhausted.rows[0].id, null);
+const reservationGrants = await database.query("SELECT has_function_privilege('anon','public.reserve_portal_login_attempt(text)','EXECUTE') AS anon, has_function_privilege('authenticated','public.reserve_portal_login_attempt(text)','EXECUTE') AS authenticated, has_function_privilege('service_role','public.reserve_portal_login_attempt(text)','EXECUTE') AS service");
+assert.deepEqual(reservationGrants.rows[0], { anon: false, authenticated: false, service: true });
+console.log('private portal login reservation and attempt limit validated');
+
+const documentBucket = await database.query("SELECT file_size_limit::text AS size, allowed_mime_types FROM storage.buckets WHERE id='employee-documents'");
+assert.equal(documentBucket.rows[0].size, '20971520');
+assert.ok(documentBucket.rows[0].allowed_mime_types.includes('application/pdf'));
+assert.ok(!documentBucket.rows[0].allowed_mime_types.includes('text/html'));
+console.log('private document upload limits validated');
+
 await database.close();

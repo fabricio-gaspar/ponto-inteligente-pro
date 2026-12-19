@@ -227,19 +227,14 @@ Deno.serve(async (req) => {
       await requirePaidFeature(organization.id, "portal");
 
       const identifierHash = await sha256(`${organization.id}|${identifier}`);
-      const since = new Date(Date.now() - 15 * 60_000).toISOString();
-      const { count: recentFailures } = await supabase
-        .from("portal_login_attempts")
-        .select("id", { count: "exact", head: true })
-        .eq("identifier_hash", identifierHash)
-        .eq("succeeded", false)
-        .gte("attempted_at", since);
-      if ((recentFailures || 0) >= 5) {
-        throw new HttpError(
-          429,
-          "Muitas tentativas. Aguarde 15 minutos.",
-          "RATE_LIMITED",
-        );
+      // Reserve before bcrypt so concurrent requests share the same limit.
+      const { data: attemptId, error: reservationError } = await supabase.rpc(
+        "reserve_portal_login_attempt",
+        { p_identifier_hash: identifierHash },
+      );
+      if (reservationError) throw new HttpError(503, "Não foi possível validar o acesso agora.");
+      if (!attemptId) {
+        throw new HttpError(429, "Muitas tentativas. Aguarde 15 minutos.", "RATE_LIMITED");
       }
 
       const { data: employee } = await supabase
@@ -284,11 +279,11 @@ Deno.serve(async (req) => {
         }
       }
 
-      await supabase.from("portal_login_attempts").insert({
-        identifier_hash: identifierHash,
-        source_ip: sourceIp(req),
-        succeeded: authenticated,
-      });
+      // Record the outcome even when credentials are invalid. Forwarded IP is
+      // diagnostic metadata and must not be used as an authorization signal.
+      const { error: attemptError } = await supabase.from("portal_login_attempts")
+        .update({ succeeded: authenticated, source_ip: sourceIp(req) }).eq("id", attemptId);
+      if (attemptError) throw new HttpError(503, "Não foi possível validar o acesso agora.");
       if (!employee || !authenticated) {
         throw new HttpError(401, "Credenciais inválidas.");
       }
@@ -299,7 +294,7 @@ Deno.serve(async (req) => {
 
       const token = randomToken();
       const expiresAt = new Date(Date.now() + 8 * 60 * 60_000);
-      await supabase.from("employee_portal_sessions").insert({
+      const { error: sessionError } = await supabase.from("employee_portal_sessions").insert({
         organization_id: organization.id,
         employee_id: employee.id,
         token_hash: await sha256(token),
@@ -307,6 +302,7 @@ Deno.serve(async (req) => {
         ip: sourceIp(req),
         user_agent: req.headers.get("user-agent"),
       });
+      if (sessionError) throw new HttpError(503, "Não foi possível iniciar a sessão.");
       const { data: company } = await supabase
         .from("companies").select("nome").eq("id", employee.empresa_id)
         .maybeSingle();
