@@ -24,12 +24,15 @@ psql "$DATABASE_URL" \
   -f "$script_dir/002-tables.sql" \
   -f "$script_dir/003-functions.sql" \
   -f "$script_dir/004-security.sql" \
+  -f "$script_dir/../../supabase/migrations/20261128160537_fiscal_punch_evidence.sql" \
+  -f "$script_dir/../../supabase/migrations/20261128163826_aej_dsr_banco_horas.sql" \
   -f "$script_dir/../../supabase/migrations/20261217140000_kiosk_terminal_pairing.sql" \
   -f "$script_dir/../../supabase/migrations/20261218100000_employee_employment_history.sql" \
   -f "$script_dir/../../supabase/migrations/20261219000000_closure_consistency.sql" \
   -f "$script_dir/../../supabase/migrations/20261221000000_tenant_kiosk_pairing.sql" \
   -f "$script_dir/../../supabase/migrations/20261224000000_attendance_credit_policy.sql" \
   -f "$script_dir/../../supabase/migrations/20261225000000_holiday_automation.sql" \
-  -f "$script_dir/../../supabase/migrations/20261226000000_sao_roque_2027_holidays.sql"
+  -f "$script_dir/../../supabase/migrations/20261226000000_sao_roque_2027_holidays.sql" \
+  -f "$script_dir/../../supabase/migrations/20261227000000_hour_bank_balance.sql"
 
 printf 'Estrutura instalada. Execute verify.sql para validar a instalação.\n'

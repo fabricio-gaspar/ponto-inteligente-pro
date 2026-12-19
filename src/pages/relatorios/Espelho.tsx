@@ -20,6 +20,7 @@ import { exportEspelhoCSV } from '@/services/exportService';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
 import { getPeriodClosureStatus } from '@/services/periodClosureService';
 import { useOrganization } from '@/contexts/OrganizationContext';
+import { HourBankSummary } from '@/components/ponto/HourBankSummary';
 
 
 export default function Espelho() {
@@ -28,12 +29,13 @@ export default function Espelho() {
 }
 
 function EspelhoOrganizacao() {
+  const { activeOrganizationId, canManage } = useOrganization();
   const location = useLocation();
   const requestedEmployeeId = (location.state as { employeeId?: string } | null)?.employeeId;
   const [selectedEmployee, setSelectedEmployee] = useState<string>('');
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-  const [isClosed, setIsClosed] = useState(false);
+  const [isClosed, setIsClosed] = useState<boolean | null>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [timecard, setTimecard] = useState<TimecardResult | null>(null);
@@ -85,18 +87,18 @@ function EspelhoOrganizacao() {
   }, [selectedEmployee, selectedMonth, selectedYear]);
 
   const currentEmployee = employees.find(e => e.id === selectedEmployee);
-  const company = companies.find(c => c.id === currentEmployee?.empresa_id) || companies[0];
+  const company = companies.find(c => c.id === currentEmployee?.empresa_id);
 
   useEffect(() => {
-    if (!company?.id) {
-      setIsClosed(false);
-      return;
-    }
+    let cancelled = false;
+    setIsClosed(null);
+    if (!company?.id) return;
     getPeriodClosureStatus(company.id, selectedYear, selectedMonth)
-      .then((closures) => setIsClosed(closures.some((closure) => closure.status === 'closed')))
-      .catch(() => setIsClosed(false));
+      .then((closures) => { if (!cancelled) setIsClosed(closures.some((closure) => closure.status === 'closed')); })
+      .catch(() => { if (!cancelled) setIsClosed(null); });
+    return () => { cancelled = true; };
   }, [company?.id, selectedMonth, selectedYear]);
-  
+
   const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
   const formatDateWithWeekday = (dateStr: string) => {
@@ -139,7 +141,7 @@ function EspelhoOrganizacao() {
         <div className="flex items-center justify-between print:hidden">
           <div><h1 className="text-2xl font-bold text-foreground">Espelho de Jornada</h1><p className="text-muted-foreground text-sm">Documento para conferência e fechamento interno</p></div>
           <div className="flex items-center gap-2">
-            {isClosed ? (
+            {isClosed === null ? <Badge variant="outline">Estado do fechamento indisponível</Badge> : isClosed ? (
               <Badge variant="outline" className="bg-success/10 text-success border-success"><CheckCircle2 className="w-3 h-3 mr-1" />Período fechado</Badge>
             ) : (
               <Badge variant="outline"><LockKeyhole className="w-3 h-3 mr-1" />Prévia não fechada</Badge>
@@ -151,11 +153,11 @@ function EspelhoOrganizacao() {
 
         <Card className="print:hidden">
           <CardContent className="pt-4">
-            <div className="flex flex-wrap gap-4 items-end">
+            <div className="flex flex-wrap gap-4 items-end [&>div]:min-w-0">
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">Funcionário</label>
                 <Select value={selectedEmployee} onValueChange={setSelectedEmployee}>
-                  <SelectTrigger className="w-[280px]"><SelectValue placeholder="Selecione um funcionário" /></SelectTrigger>
+                  <SelectTrigger className="w-full min-w-0 sm:w-[280px]"><SelectValue placeholder="Selecione um funcionário" /></SelectTrigger>
                   <SelectContent>{employees.map(emp => (<SelectItem key={emp.id} value={emp.id}><span className="flex items-center gap-2"><User className="w-4 h-4" />{emp.nome}</span></SelectItem>))}</SelectContent>
                 </Select>
               </div>
@@ -270,6 +272,11 @@ function EspelhoOrganizacao() {
               </table>
             </div>
 
+            {canManage && activeOrganizationId && currentEmployee && <HourBankSummary
+              key={[activeOrganizationId, currentEmployee.id, selectedYear, selectedMonth].join('/')}
+              scope={{ organizationId: activeOrganizationId, companyId: currentEmployee.empresa_id,
+                employeeId: currentEmployee.id, startsOn: selectedYear + '-' + String(selectedMonth).padStart(2, '0') + '-01',
+                endsOn: selectedYear + '-' + String(selectedMonth).padStart(2, '0') + '-' + String(lastDay).padStart(2, '0') }} />}
             <div className="mt-6 pt-4 border-t-2 border-black">
               <div className="grid grid-cols-2 gap-8 text-sm">
                 <div className="space-y-6">

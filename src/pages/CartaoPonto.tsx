@@ -23,6 +23,7 @@ import { generateTimecard, type TimecardResult } from '@/services/timecardServic
 import { timecardReportNotes } from '@/services/timecardReport';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { JourneyDayPanel } from '@/components/ponto/JourneyDayPanel';
+import { HourBankSummary } from '@/components/ponto/HourBankSummary';
 import { FuncionarioInfoCard } from '@/components/ponto/FuncionarioInfoCard';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -663,12 +664,17 @@ function CartaoPontoOrganizacao() {
         </div>
         {canManage && activeOrganizationId && selectedEmployee && canonicalTimecard?.employee.id === selectedEmployee.id
           && canonicalTimecard.year === currentYear && canonicalTimecard.month === currentMonthNumber && (
+          <>
+          <HourBankSummary key={'summary/' + [activeOrganizationId, selectedEmployee.id, currentYear, currentMonthNumber].join('/')}
+            scope={{ organizationId: activeOrganizationId, companyId: selectedEmployee.empresa_id, employeeId: selectedEmployee.id,
+              startsOn: format(monthStart, 'yyyy-MM-dd'), endsOn: format(monthEnd, 'yyyy-MM-dd') }} />
           <JourneyDayPanel key={[activeOrganizationId, selectedEmployee.id, currentYear, currentMonthNumber].join('/')}
             closed={Boolean(assinaturaExistente) || closingPeriod}
             rows={canonicalTimecard.rows.filter(r => (!selectedEmployee.data_admissao || r.dateObj >= selectedEmployee.data_admissao)
               && (!selectedEmployee.data_demissao || r.dateObj <= selectedEmployee.data_demissao))}
             scope={{ organizationId: activeOrganizationId, companyId: selectedEmployee.empresa_id, employeeId: selectedEmployee.id,
               startsOn: format(monthStart, 'yyyy-MM-dd'), endsOn: format(monthEnd, 'yyyy-MM-dd') }} />
+          </>
         )}
         {/* Print-only header with logo */}
         <div className="hidden print:block px-4 py-3 border-b-2 border-black">

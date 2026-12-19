@@ -50,6 +50,9 @@ export function indexJourneyDays(days: JourneyDay[], rows: DailyTotals[]) {
     ) {
       throw Error("Lançamento de jornada inválido.");
     }
+    if (day.used > 0 && (day.rest !== "none" || day.used > minutes(row.faltas))) {
+      throw Error("Compensação excede a ausência disponível no dia " + day.date + ".");
+    }
     for (const rubric of overtimeRubrics) {
       if (day[creditFields[rubric]] > minutes(row[rubric])) {
         throw Error(

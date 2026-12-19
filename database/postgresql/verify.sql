@@ -14,8 +14,8 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public';
-  IF actual <> 51 THEN
-    RAISE EXCEPTION 'Esperadas 51 funções públicas; encontradas %', actual;
+  IF actual <> 58 THEN
+    RAISE EXCEPTION 'Esperadas 58 funções públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -30,8 +30,8 @@ BEGIN
   FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND NOT t.tgisinternal;
-  IF actual <> 60 THEN
-    RAISE EXCEPTION 'Esperados 60 triggers públicos; encontrados %', actual;
+  IF actual <> 64 THEN
+    RAISE EXCEPTION 'Esperados 64 triggers públicos; encontrados %', actual;
   END IF;
 
   SELECT count(*) INTO actual

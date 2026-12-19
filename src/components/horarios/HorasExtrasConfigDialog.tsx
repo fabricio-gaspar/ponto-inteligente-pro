@@ -278,6 +278,7 @@ export default function HorasExtrasConfigDialog({
           Habilitar multiplicador de faixas em banco de horas
         </Label>
       </div>
+      <p className="text-xs text-muted-foreground">O banco atual usa lançamentos manuais em minutos, na proporção 1:1. Estas opções ficam salvas na configuração e não geram créditos automáticos.</p>
 
       <div className="flex items-center gap-3">
         <Checkbox

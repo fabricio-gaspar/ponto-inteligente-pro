@@ -12,14 +12,17 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `002-tables.sql` | 47 tabelas públicas, dois enums, sequência, restrições e índices |
 | `003-functions.sql` | 44 funções públicas, incluindo integridade de marcações e regras de jornada |
 | `004-security.sql` | RLS, 83 políticas públicas, 47 triggers públicos, grants e revokes |
+| `../../supabase/migrations/20261128160537_fiscal_punch_evidence.sql` | Evidências privadas de marcação |
+| `../../supabase/migrations/20261128163826_aej_dsr_banco_horas.sql` | Revisões de jornada, fechamento e banco |
 | `../../supabase/migrations/20261218100000_employee_employment_history.sql` | Histórico de vínculo, gatilho e proteção por organização |
 | `../../supabase/migrations/20261219000000_closure_consistency.sql` | Revisão transacional das evidências de jornada por organização |
 | `../../supabase/migrations/20261224000000_attendance_credit_policy.sql` | Validação das escolhas de abono em justificativas |
 | `../../supabase/migrations/20261225000000_holiday_automation.sql` | Geração prospectiva de datas fixas de feriados |
 | `../../supabase/migrations/20261226000000_sao_roque_2027_holidays.sql` | Datas móveis de São Roque em 2027 conforme calendário consultado |
+| `../../supabase/migrations/20261227000000_hour_bank_balance.sql` | Extrato e validação do saldo do banco de horas |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
 
-Com as migrações incluídas, a instalação final contém 48 tabelas e 51 funções públicas, 143 índices, 60 triggers e 84 políticas públicas.
+Com as migrações incluídas, a instalação final contém 48 tabelas e 58 funções públicas, 143 índices, 64 triggers e 84 políticas públicas.
 
 A estrutura foi extraída por definições de catálogo do banco atual, sem exportar seus registros. A origem usa PostgreSQL 17.6.
 

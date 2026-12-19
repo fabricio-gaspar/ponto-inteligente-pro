@@ -82,6 +82,7 @@ Deno.serve(async (req) => {
         "close",
         "reopen",
         "journey-list",
+        "bank-statement",
         "journey-save",
       ]),
       organizationId: z.guid(),
@@ -167,6 +168,14 @@ Deno.serve(async (req) => {
       p_start: startsOn,
       p_end: endsOn,
     };
+    if (body.action === "bank-statement") {
+      if (!body.employeeId) throw new HttpError(400, "Funcionário obrigatório.");
+      const { data, error } = await supabase.rpc("hour_bank_statement", {
+        ...scope, p_employee: body.employeeId,
+      });
+      if (error) throw new HttpError(400, error.message);
+      return json(req, data);
+    }
     if (body.action === "journey-list" || body.action === "journey-save") {
       if (!body.employeeId) {
         throw new HttpError(400, "Funcionário obrigatório.");
@@ -194,24 +203,9 @@ Deno.serve(async (req) => {
           "Confira a data, os minutos e a justificativa do lançamento.",
         );
       }
-      const { data, error } = await supabase.rpc("save_journey_day", {
-        p_org: body.organizationId,
-        p_company: body.companyId,
-        p_employee: body.employeeId,
-        p_date: day.date,
-        p_expected: day.revision,
-        p_rest: day.rest,
-        p_credit50: day.credit50,
-        p_credit70: day.credit70,
-        p_credit100: day.credit100,
-        p_used: day.used,
-        p_reason: day.reason,
-        p_actor: access.userId,
-      });
-      if (error) throw new HttpError(409, error.message);
-      return json(req, { revision: data });
+
     }
-    if (body.action !== "close") throw new HttpError(400, "Ação desconhecida.");
+    if (body.action !== "close" && body.action !== "journey-save") throw new HttpError(400, "Ação desconhecida.");
     const year = Number(startsOn.slice(0, 4));
     const month = Number(startsOn.slice(5, 7));
     const expectedPeriod = monthBounds(year, month);
@@ -348,7 +342,7 @@ Deno.serve(async (req) => {
       holidaysError || editsError || companyError || organizationError;
     if (evidenceError) throw evidenceError;
     if (
-      (occurrences || []).some((occurrence) => occurrence.status === "pending")
+      body.action === "close" && (occurrences || []).some((occurrence) => occurrence.status === "pending")
     ) {
       throw new HttpError(
         409,
@@ -388,7 +382,7 @@ Deno.serve(async (req) => {
     const timezone = organization.timezone || "America/Sao_Paulo";
     const generatedAt = new Date().toISOString();
     const asOfDate = zonedCalendarDate(generatedAt, timezone);
-    if (endsOn >= asOfDate) {
+    if (body.action === "close" && endsOn >= asOfDate) {
       throw new HttpError(409, "A competência só pode ser fechada após o último dia, no fuso da organização.");
     }
     // Preserve only source fields needed to reproduce the calculation in snapshots.
@@ -461,6 +455,29 @@ Deno.serve(async (req) => {
       })),
     );
 
+    if (body.action === "journey-save") {
+      const day = body.day!;
+      const card = cardsByEmployee[body.employeeId!];
+      const employee = employees.find((item) => item.id === body.employeeId);
+      if (!card || !employee || (employee.data_admissao && day.date < employee.data_admissao)
+        || (employee.data_demissao && day.date > employee.data_demissao)) {
+        throw new HttpError(422, "Vínculo indisponível na data informada.");
+      }
+      try {
+        indexJourneyDays([{ ...day, employeeId: body.employeeId! }], card.rows);
+      } catch (cause) {
+        throw new HttpError(422, cause instanceof Error ? cause.message : "Lançamento inválido.");
+      }
+      const { data, error } = await supabase.rpc("save_journey_day_checked", {
+        p_org: body.organizationId, p_company: body.companyId, p_employee: body.employeeId,
+        p_date: day.date, p_expected: day.revision, p_rest: day.rest,
+        p_credit50: day.credit50, p_credit70: day.credit70, p_credit100: day.credit100,
+        p_used: day.used, p_reason: day.reason, p_actor: access.userId,
+        p_source_revision: sourceEvidenceRevision,
+      });
+      if (error) throw new HttpError(409, error.message);
+      return json(req, { revision: data });
+    }
     const confirmed = journeyDays as JourneyDay[];
     const contracts = new Map(
       employees.map((employee) => [employee.id, employee]),

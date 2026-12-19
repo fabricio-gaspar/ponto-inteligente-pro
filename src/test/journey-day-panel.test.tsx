@@ -20,6 +20,7 @@ it('salva o crédito confirmado do cartão e exibe o movimento mensal', async ()
   let days: JourneyDay[] = [];
   invoke.mockImplementation(async (_, { body }) => {
     if (body.action === 'journey-list') return {data: days, error: null};
+    if (body.action === 'bank-statement') return {data: {opening: 0, credits: days.length ? 35 : 0, used: 0, closing: days.length ? 35 : 0, history: []}, error: null};
     expect(body).toMatchObject({...scope, action: 'journey-save', day: {date: row.dateObj, revision: 0, credit50: 35}});
     days = [{ ...body.day, revision: 1 }];
     return {data: {revision: 1}, error: null};
@@ -32,17 +33,17 @@ it('salva o crédito confirmado do cartão e exibe o movimento mensal', async ()
   expect(screen.getByText(/Saldo do mês 0h35/)).toBeInTheDocument();
 });
 it('mostra o mês fechado somente para consulta', async () => {
-  invoke.mockResolvedValue({data: [], error: null});
+  invoke.mockImplementation(async (_, {body}) => ({data: body.action === 'bank-statement' ? {opening: 0, credits: 0, used: 0, closing: 0, history: []} : [], error: null}));
   openPanel(true);
   expect(await screen.findByLabelText('Justificativa')).toBeDisabled();
   expect(screen.queryByRole('button', {name: 'Salvar lançamento'})).toBeNull();
 });
 it('impede crédito acima das extras do dia antes do envio', async () => {
-  invoke.mockResolvedValue({data: [], error: null});
+  invoke.mockImplementation(async (_, {body}) => ({data: body.action === 'bank-statement' ? {opening: 0, credits: 0, used: 0, closing: 0, history: []} : [], error: null}));
   openPanel();
   fireEvent.change(await screen.findByLabelText('Extra 50% para o banco (min)'), {target: {value: '91'}});
   fireEvent.change(screen.getByLabelText('Justificativa'), {target: {value: 'Revisão'}});
   fireEvent.click(screen.getByRole('button', {name: 'Salvar lançamento'}));
   expect(await screen.findByRole('alert')).toHaveTextContent('Crédito de banco excede');
-  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(invoke.mock.calls.filter(([, args]) => args.body.action === 'journey-save')).toHaveLength(0);
 });

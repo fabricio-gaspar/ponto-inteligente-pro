@@ -32,6 +32,28 @@ BEGIN
   ASSERT public.save_journey_day(f.organization_id,f.empresa_id,f.id,sunday,0,'dsr',0,0,0,0,'Escala',actor_id)=1;
   ASSERT public.save_journey_day(f.organization_id,f.empresa_id,f.id,sunday+1,0,'none',35,20,0,0,'Acordo',actor_id)=1;
   ASSERT public.save_journey_day(f.organization_id,f.empresa_id,f.id,sunday+2,0,'none',0,0,0,30,'Compensação',actor_id)=1;
+  ASSERT (public.hour_bank_statement(f.organization_id,f.empresa_id,f.id,sunday+2,sunday+2)->>'opening')::int=55;
+  ASSERT (public.hour_bank_statement(f.organization_id,f.empresa_id,f.id,sunday+2,sunday+2)->>'closing')::int=25;
+  ASSERT jsonb_array_length(public.hour_bank_statement(f.organization_id,f.empresa_id,f.id,sunday,end_day)->'history')=3;
+  BEGIN
+    PERFORM public.save_journey_day(f.organization_id,f.empresa_id,f.id,sunday+3,0,'none',0,0,0,26,'Saldo insuficiente',actor_id);
+    RAISE EXCEPTION 'Débito acima do saldo aceito';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    PERFORM public.save_journey_day(f.organization_id,f.empresa_id,f.id,sunday+1,1,'none',0,0,0,0,'Estorno sem saldo',actor_id);
+    RAISE EXCEPTION 'Estorno que invalida débito posterior aceito';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    PERFORM public.hour_bank_statement(other_org,f.empresa_id,f.id,start_day,end_day);
+    RAISE EXCEPTION 'Extrato de outra organização aceito';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  ASSERT NOT has_function_privilege('authenticated','public.hour_bank_statement(uuid,uuid,uuid,date,date)','execute');
+  BEGIN
+    PERFORM public.save_journey_day_checked(f.organization_id,f.empresa_id,f.id,sunday,0,'dsr',0,0,0,0,'Escala',actor_id,'999999999999');
+    RAISE EXCEPTION 'Evidência obsoleta aceita';
+  EXCEPTION WHEN serialization_failure THEN NULL; END;
+  ASSERT public.save_journey_day_checked(f.organization_id,f.empresa_id,f.id,sunday,0,'dsr',0,0,0,0,'Escala',actor_id,public.closure_evidence_revision(f.organization_id))=1;
+
   ASSERT public.journey_days(other_org,f.empresa_id,start_day,end_day)='[]';
   ASSERT public.journey_days(f.organization_id,f.empresa_id,end_day+1,end_day+30)='[]';
   ASSERT public.journey_days(f.organization_id,f.empresa_id,start_day,end_day,gen_random_uuid())='[]';
