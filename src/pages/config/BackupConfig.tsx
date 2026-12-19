@@ -16,20 +16,20 @@ import { downloadBlob } from '@/services/downloadBlob';
 import { requireCommercialFeature } from '@/services/commercialAccessService';
 
 interface DbStats {
-  employees: number;
-  companies: number;
-  punches: number;
-  schedules: number;
+  employees: number | null;
+  companies: number | null;
+  punches: number | null;
+  schedules: number | null;
 }
 
 export default function BackupConfig() {
   const [stats, setStats] = useState<DbStats>({
-    employees: 0,
-    companies: 0,
-    punches: 0,
-    schedules: 0,
+    employees: null,
+    companies: null,
+    punches: null,
+    schedules: null,
   });
-  const [syncPending, setSyncPending] = useState(0);
+  const [syncPending, setSyncPending] = useState<number | null>(null);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const { activeOrganizationId } = useOrganization();
@@ -37,7 +37,7 @@ export default function BackupConfig() {
 
   const loadStats = useCallback(async () => {
     if (!activeOrganizationId) return;
-    const [employees, companies, punches, schedules] = await Promise.all([
+    const results = await Promise.allSettled([
       supabase.from('employees').select('id', { count: 'exact', head: true })
         .eq('organization_id', activeOrganizationId),
       supabase.from('companies').select('id', { count: 'exact', head: true })
@@ -47,18 +47,15 @@ export default function BackupConfig() {
       supabase.from('schedules').select('id', { count: 'exact', head: true })
         .eq('organization_id', activeOrganizationId),
     ]);
-    setStats({
-      employees: employees.count || 0,
-      companies: companies.count || 0,
-      punches: punches.count || 0,
-      schedules: schedules.count || 0,
-    });
+    const count = (result: typeof results[number]): number | null =>
+      result.status === 'fulfilled' && !result.value.error ? result.value.count : null;
+    setStats({ employees: count(results[0]), companies: count(results[1]), punches: count(results[2]), schedules: count(results[3]) });
     try {
       const status = await getSyncStatus();
       setSyncPending(status.pending);
       setLastSync(status.lastSync || null);
     } catch {
-      setSyncPending(0);
+      setSyncPending(null);
       setLastSync(null);
     }
   }, [activeOrganizationId]);
@@ -140,7 +137,7 @@ export default function BackupConfig() {
               <CardContent className="flex items-center justify-between pt-6">
                 <div>
                   <p className="text-sm text-muted-foreground">{item.label}</p>
-                  <p className="text-3xl font-bold">{item.value.toLocaleString('pt-BR')}</p>
+                  <p className={item.value === null ? "text-base font-semibold" : "text-3xl font-bold"}>{item.value === null ? 'Indisponível' : item.value.toLocaleString('pt-BR')}</p>
                 </div>
                 <item.icon className="h-8 w-8 text-muted-foreground/40" />
               </CardContent>
@@ -158,13 +155,13 @@ export default function BackupConfig() {
           <CardContent className="space-y-3">
             <div className="flex items-center gap-3">
               <span className="text-sm text-muted-foreground">Marcações pendentes:</span>
-              <Badge variant={syncPending > 0 ? 'destructive' : 'secondary'}>
-                {syncPending}
+              <Badge variant={syncPending !== null && syncPending > 0 ? 'destructive' : 'secondary'}>
+                {syncPending === null ? 'indisponível' : syncPending}
               </Badge>
             </div>
             <p className="text-sm">
               Última sincronização:{' '}
-              {lastSync ? new Date(lastSync).toLocaleString('pt-BR') : 'não registrada'}
+              {syncPending === null ? 'indisponível' : lastSync ? new Date(lastSync).toLocaleString('pt-BR') : 'não registrada'}
             </p>
           </CardContent>
         </Card>
@@ -204,8 +201,8 @@ export default function BackupConfig() {
             <CardContent>
               <p className="text-sm text-muted-foreground">
                 Para evitar sobrescrita entre clientes e quebra da trilha de auditoria, a
-                restauração deve ser feita pelo backup gerenciado do Lovable Cloud, em ambiente
-                controlado e com validação prévia.
+                restauração deve ser feita a partir de um backup gerenciado e validado da infraestrutura
+                em uso, em ambiente controlado e com validação prévia.
               </p>
             </CardContent>
           </Card>

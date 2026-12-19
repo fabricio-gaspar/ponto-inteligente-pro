@@ -24,7 +24,7 @@ const integrations: IntegrationCard[] = [
     name: 'Supabase',
     description: 'PostgreSQL, autenticação, RLS, Storage e Edge Functions',
     status: 'active',
-    statusLabel: 'Base integrada',
+    statusLabel: 'Infraestrutura utilizada',
     icon: Database,
     details: 'A aplicação usa o Supabase como infraestrutura principal. A implantação de migrations e funções é controlada pelo pipeline de entrega.',
   },
@@ -33,7 +33,7 @@ const integrations: IntegrationCard[] = [
     name: 'AWS Face Liveness',
     description: 'Vivacidade e comparação facial 1:1 com decisão no servidor',
     status: 'configuration',
-    statusLabel: 'Requer segredos',
+    statusLabel: 'Verificação necessária',
     icon: ScanFace,
     details: 'A integração está implementada, mas somente fica operacional quando as credenciais, a região e a função IAM são configuradas no ambiente Supabase.',
   },
@@ -42,7 +42,7 @@ const integrations: IntegrationCard[] = [
     name: 'Folha de pagamento',
     description: 'Arquivos e APIs específicas por fornecedor de folha',
     status: 'planned',
-    statusLabel: 'Contmatic em homologação',
+    statusLabel: 'Requer homologação',
     icon: Cloud,
     details: 'O lote JSON da competência fechada é usado com a ferramenta de apontamentos para preencher a planilha original do Phoenix. A importação deve ser homologada e conferida pelo escritório.',
   },
@@ -68,7 +68,7 @@ export default function Integracoes() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Integrações</h1>
           <p className="text-muted-foreground">
-            Estado real dos serviços externos usados pelo estabelecimento
+            Informações sobre integrações e arquivos do estabelecimento
           </p>
         </div>
 
@@ -99,8 +99,8 @@ export default function Integracoes() {
             <div className="flex items-start gap-3">
               <Info className="mt-0.5 h-5 w-5 flex-shrink-0 text-primary" />
               <p className="text-sm text-muted-foreground">
-                Esta tela não simula ativações. Um serviço só é apresentado como
-                operacional depois de configurado e validado no ambiente.
+                Esta tela informa as integrações disponíveis, mas não verifica a conexão em tempo real.
+                Confirme a configuração e faça testes antes de utilizá-las.
               </p>
             </div>
           </CardContent>
