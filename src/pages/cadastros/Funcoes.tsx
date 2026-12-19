@@ -29,6 +29,7 @@ import {
   ChevronsRight,
   ArrowUpDown,
   Loader2,
+  Pencil,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -53,6 +54,8 @@ export default function Funcoes() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingFuncao, setEditingFuncao] = useState<Funcao | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [saving, setSaving] = useState(false);
   const { toast } = useToast();
   const { activeOrganizationId } = useOrganization();
 
@@ -66,6 +69,7 @@ export default function Funcoes() {
   // Load from Supabase
   const loadFuncoes = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const { data, error } = await supabase
         .from('funcoes')
@@ -85,6 +89,7 @@ export default function Funcoes() {
         setFuncoes(mappedData);
       }
     } catch (error) {
+      setLoadError(true);
       console.error('Erro ao carregar funções:', error);
       toast({
         title: 'Erro',
@@ -133,6 +138,8 @@ export default function Funcoes() {
     });
 
   const totalPages = Math.ceil(filteredFuncoes.length / parseInt(itemsPerPage));
+  useEffect(() => { setCurrentPage((page) => Math.min(page, Math.max(1, totalPages))); }, [totalPages]);
+
   const paginatedFuncoes = filteredFuncoes.slice(
     (currentPage - 1) * parseInt(itemsPerPage),
     currentPage * parseInt(itemsPerPage)
@@ -163,6 +170,8 @@ export default function Funcoes() {
     }
   };
 
+  useEffect(() => { setCurrentPage(1); }, [searchTerm, itemsPerPage]);
+
   const handleNew = () => {
     setEditingFuncao(null);
     setIsFormOpen(true);
@@ -174,34 +183,36 @@ export default function Funcoes() {
   };
 
   const handleDelete = async () => {
-    if (selectedIds.length === 0) return;
-    
+    if (selectedIds.length === 0 || saving) return;
+    if (!window.confirm(`Excluir ${selectedIds.length} funções selecionado(s)? Esta ação remove o cadastro da lista.`)) return;
+    setSaving(true);
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('funcoes')
         .delete()
         .eq('organization_id', activeOrganizationId!)
-        .in('id', selectedIds);
-        
+        .in('id', selectedIds)
+        .select('id');
       if (error) throw error;
-      
-      setSelectedIds([]);
-      loadFuncoes();
+      const removed = new Set((data || []).map((item) => item.id));
+      const notRemoved = selectedIds.filter((id) => !removed.has(id));
+      setSelectedIds(notRemoved);
+      await loadFuncoes();
       toast({
-        title: 'Funções excluídas',
-        description: `${selectedIds.length} função(ões) excluída(s) com sucesso.`,
+        title: notRemoved.length ? 'Exclusão parcial' : 'Funções excluídas',
+        description: `${removed.size} excluído(s); ${notRemoved.length} não puderam ser excluído(s).`,
+        ...(notRemoved.length ? { variant: 'destructive' as const } : {}),
       });
     } catch (error) {
       console.error('Erro ao excluir:', error);
-      toast({
-        title: 'Erro',
-        description: 'Não foi possível excluir as funções.',
-        variant: 'destructive',
-      });
+      toast({ title: 'Erro ao excluir', description: 'Não foi possível excluir os registros selecionados.', variant: 'destructive' });
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleSave = async () => {
+    if (saving) return;
     if (!formData.descricao.trim()) {
       toast({
         title: 'Erro',
@@ -211,19 +222,23 @@ export default function Funcoes() {
       return;
     }
 
+    setSaving(true);
     try {
       if (editingFuncao) {
         // Update
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('funcoes')
           .update({
             descricao: formData.descricao.toUpperCase(),
             cbo: formData.cbo
           })
           .eq('organization_id', activeOrganizationId!)
-          .eq('id', editingFuncao.id);
-          
+          .eq('id', editingFuncao.id)
+          .select('id')
+          .maybeSingle();
+
         if (error) throw error;
+        if (!data) throw new Error('Registro não encontrado ou sem permissão de alteração.');
         
         toast({
           title: 'Função atualizada',
@@ -250,7 +265,7 @@ export default function Funcoes() {
 
       setIsFormOpen(false);
       setEditingFuncao(null);
-      loadFuncoes();
+      await loadFuncoes();
     } catch (error) {
       console.error('Erro ao salvar:', error);
       toast({
@@ -258,6 +273,8 @@ export default function Funcoes() {
         description: 'Não foi possível salvar a função.',
         variant: 'destructive',
       });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -272,7 +289,7 @@ export default function Funcoes() {
       <AppLayout>
         <div className="h-full flex flex-col bg-white">
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50">
+          <div className="flex flex-wrap gap-2 items-center justify-between px-4 py-2 border-b border-slate-200 bg-slate-50">
             <div className="flex items-center gap-2">
               <Briefcase className="w-5 h-5 text-primary" />
               <h1 className="text-sm font-bold text-slate-700 uppercase tracking-wide">
@@ -285,6 +302,7 @@ export default function Funcoes() {
                 size="sm" 
                 className="h-8"
                 onClick={handleNew}
+                disabled={loading || loadError || saving}
               >
                 <Plus className="w-4 h-4 mr-1" />
                 Adicionar
@@ -294,7 +312,7 @@ export default function Funcoes() {
                 size="sm" 
                 className="h-8"
                 onClick={handleDelete}
-                disabled={selectedIds.length === 0}
+                disabled={selectedIds.length === 0 || loading || loadError || saving}
               >
                 <Trash2 className="w-4 h-4 mr-1" />
                 Excluir
@@ -303,8 +321,8 @@ export default function Funcoes() {
           </div>
 
           {/* Toolbar */}
-          <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-white">
-            <div className="flex items-center gap-4">
+          <div className="flex flex-wrap gap-2 items-center justify-between px-4 py-2 border-b border-slate-200 bg-white">
+            <div className="flex flex-wrap items-center gap-4">
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-500">Itens por página:</span>
                 <Select value={itemsPerPage} onValueChange={setItemsPerPage}>
@@ -325,6 +343,7 @@ export default function Funcoes() {
                   variant="outline"
                   size="sm"
                   className="h-7 w-7 p-0"
+                  aria-label="Primeira página"
                   onClick={() => setCurrentPage(1)}
                   disabled={currentPage === 1}
                 >
@@ -334,6 +353,7 @@ export default function Funcoes() {
                   variant="outline"
                   size="sm"
                   className="h-7 w-7 p-0"
+                  aria-label="Página anterior"
                   onClick={() => setCurrentPage(currentPage - 1)}
                   disabled={currentPage === 1}
                 >
@@ -346,6 +366,7 @@ export default function Funcoes() {
                   variant="outline"
                   size="sm"
                   className="h-7 w-7 p-0"
+                  aria-label="Próxima página"
                   onClick={() => setCurrentPage(currentPage + 1)}
                   disabled={currentPage >= totalPages}
                 >
@@ -355,6 +376,7 @@ export default function Funcoes() {
                   variant="outline"
                   size="sm"
                   className="h-7 w-7 p-0"
+                  aria-label="Última página"
                   onClick={() => setCurrentPage(totalPages)}
                   disabled={currentPage >= totalPages}
                 >
@@ -369,10 +391,13 @@ export default function Funcoes() {
                 placeholder="Pesquisar..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="h-7 w-48 pl-7 text-xs"
+                aria-label="Pesquisar funções"
+                className="h-7 w-48 max-w-full pl-7 text-xs"
               />
             </div>
           </div>
+
+          {loadError && <div role="alert" className="p-4">Não foi possível carregar os dados. <Button variant="outline" onClick={() => void loadFuncoes()}>Tentar novamente</Button></div>}
 
           {/* Table */}
           <div className="flex-1 overflow-auto">
@@ -386,6 +411,7 @@ export default function Funcoes() {
                   <TableRow className="bg-slate-100">
                     <TableHead className="w-10">
                       <Checkbox
+                        aria-label="Selecionar funções desta página"
                         checked={
                           paginatedFuncoes.length > 0 &&
                           paginatedFuncoes.every((f) => selectedIds.includes(f.id))
@@ -411,18 +437,18 @@ export default function Funcoes() {
                         <ArrowUpDown className="w-3 h-3" />
                       </div>
                     </TableHead>
-                    <TableHead>CBO</TableHead>
+                    <TableHead>CBO</TableHead><TableHead>Ações</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {paginatedFuncoes.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={4}
+                        colSpan={5}
                         className="text-center text-slate-500 py-8"
                       >
                         <Briefcase className="w-12 h-12 mx-auto mb-2 opacity-20" />
-                        Nenhuma função encontrada
+                        {loadError ? 'Não foi possível carregar os dados.' : 'Nenhuma função encontrada'}
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -437,6 +463,7 @@ export default function Funcoes() {
                       >
                         <TableCell>
                           <Checkbox
+                            aria-label={`Selecionar função ${funcao.descricao}`}
                             checked={selectedIds.includes(funcao.id)}
                             onCheckedChange={(checked) =>
                               handleSelectOne(funcao.id, checked as boolean)
@@ -446,6 +473,7 @@ export default function Funcoes() {
                         <TableCell className="font-medium">{funcao.codigo}</TableCell>
                         <TableCell>{funcao.descricao}</TableCell>
                         <TableCell>{funcao.cbo || '-'}</TableCell>
+                        <TableCell><Button variant="ghost" size="icon" aria-label={`Editar função ${funcao.descricao}`} disabled={loadError || saving} onClick={() => handleEdit(funcao)}><Pencil className="w-4 h-4" /></Button></TableCell>
                       </TableRow>
                     ))
                   )}
@@ -530,10 +558,10 @@ export default function Funcoes() {
         {/* Footer */}
         <div className="px-6 py-3 border-t border-slate-200 bg-slate-50">
           <div className="flex items-center gap-2">
-            <Button onClick={handleSave} className="px-6">
-              Salvar
+            <Button onClick={handleSave} disabled={saving} className="px-6">
+              {saving ? 'Salvando…' : 'Salvar'}
             </Button>
-            <Button variant="outline" onClick={handleCancel} className="px-6">
+            <Button variant="outline" onClick={handleCancel} disabled={saving} className="px-6">
               Cancelar
             </Button>
           </div>
