@@ -219,3 +219,22 @@
   .employee-directory-table td[colspan] { grid-column: 1 / -1; }
   .employee-directory-table td[data-label="Ações"] { padding-top: 8px; border-top: 1px solid hsl(var(--border)); }
 }
+.employee-directory-context { display: none; }
+@container (min-width: 701px) and (max-width: 1050px) {
+  .employee-directory-table { min-width: 0; }
+  .employee-directory-table th:nth-child(4),
+  .employee-directory-table th:nth-child(5),
+  .employee-directory-table td[data-label="Empresa"],
+  .employee-directory-table td[data-label="Departamento"] { display: none; }
+  .employee-directory-table td[data-label="Funcionário"] { min-width: 160px; max-width: 260px; }
+  .employee-directory-name { min-width: 0; }
+  .employee-directory-context {
+    display: block;
+    margin-top: 3px;
+    color: hsl(var(--muted-foreground));
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .employee-directory-table th:last-child,
+  .employee-directory-table td[data-label="Ações"] { position: static; box-shadow: none; }
+}

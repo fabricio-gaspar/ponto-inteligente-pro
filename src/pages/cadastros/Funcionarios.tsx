@@ -180,7 +180,13 @@ export default function Funcionarios() {
                               {getInitials(emp.nome)}
                             </AvatarFallback>
                           </Avatar>
-                          <span className="font-medium">{emp.nome}</span>
+                          <div className="employee-directory-name">
+                            <span className="font-medium">{emp.nome}</span>
+                            <small className="employee-directory-context">
+                              {getCompanyName(emp.empresa_id)}
+                              {emp.departamento ? ` · ${emp.departamento}` : ''}
+                            </small>
+                          </div>
                         </div>
                       </TableCell>
                       <TableCell data-label="Matrícula">{emp.matricula}</TableCell>
