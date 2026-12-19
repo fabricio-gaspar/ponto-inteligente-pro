@@ -37,42 +37,33 @@ export function AuditoriaIACard({
   };
 
   return (
-    <Card className="bg-[hsl(215_28%_17%)] border-l-4 border-l-primary text-white">
+    <Card className="audit-summary-card">
       <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-lg font-semibold flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-primary" />
-            Parecer de Auditoria
-          </CardTitle>
-          <Button
-            onClick={handleGerarParecer}
-            size="sm"
-            className="bg-primary hover:bg-primary/90"
-          >
-            <FileText className="mr-2 h-4 w-4" />
-            Gerar Parecer
+        <div className="audit-summary-card__heading">
+          <div className="audit-summary-card__title">
+            <span><ShieldCheck aria-hidden="true" size={20} /></span>
+            <div>
+              <CardTitle className="text-lg">Parecer de auditoria</CardTitle>
+              <p>Consolidação operacional das marcações</p>
+            </div>
+          </div>
+          <Button onClick={handleGerarParecer} size="sm">
+            <FileText aria-hidden="true" /> Gerar parecer
           </Button>
         </div>
       </CardHeader>
       <CardContent>
         {parecer ? (
-          <div className="space-y-2">
-            <p className="text-sm text-white/90 leading-relaxed">{parecer}</p>
-            <p className="text-xs text-white/50 mt-4">
-              Análise determinística • {new Date().toLocaleString('pt-BR')}
+          <div className="space-y-2" role="status">
+            <p className="text-sm text-foreground leading-relaxed">{parecer}</p>
+            <p className="text-xs text-muted-foreground">
+              Análise determinística · {new Date().toLocaleString('pt-BR')}
             </p>
           </div>
         ) : (
-          <div className="text-center py-4">
-            <p className="text-sm text-white/60">
-              Clique em "Gerar Parecer" para consolidar a análise operacional
-              do período.
-            </p>
-            <p className="text-xs text-white/40 mt-2">
-              O sistema consolidará marcações e ocorrências sem enviar dados
-              pessoais para serviços externos.
-            </p>
-          </div>
+          <p className="audit-summary-card__description">
+            Gere o resumo do período para revisão do RH. A análise usa os registros disponíveis neste painel.
+          </p>
         )}
       </CardContent>
     </Card>

@@ -3,10 +3,8 @@ import { Link } from 'react-router-dom';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { LayoutDashboard } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { MonitorSmartphone, Users, Clock, Calendar, BarChart3, RefreshCw, Wifi, WifiOff } from 'lucide-react';
-import { Separator } from '@/components/ui/separator';
 import { getEmployeesLight, getPunchesBetween } from '@/services/databaseService';
 import { Employee, Punch } from '@/types';
 import { getSyncStatus } from '@/services/offlineStorage';
@@ -95,22 +93,19 @@ const Dashboard = () => {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="workspace-page-heading">
           <div>
-            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-              <LayoutDashboard className="w-6 h-6" />Dashboard
-            </h1>
-            <p className="text-muted-foreground">Bem-vindo ao PontoWeb Pro</p>
+            <h1>Visão geral da jornada</h1>
+            <p>Acompanhe os registros e as pendências da empresa.</p>
           </div>
-          <Link to="/terminal">
+          <Link to="/config/rep">
             <Button size="lg" className="gap-2">
               <MonitorSmartphone className="h-5 w-5" />
-              <span className="hidden sm:inline">Abrir Quiosque</span>
+              <span>Configurar quiosque</span>
             </Button>
           </Link>
         </div>
 
-        <Separator />
 
         {loadState === 'loading' && <p role="status" className="rounded-lg border bg-card p-4">Carregando indicadores da empresa…</p>}
         {loadState === 'error' && <div role="alert" className="rounded-lg border p-4">Não foi possível carregar os indicadores. <Button variant="outline" onClick={()=>setReload(v=>v+1)}>Tentar novamente</Button></div>}

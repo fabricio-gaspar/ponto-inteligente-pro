@@ -81,6 +81,18 @@ const menuSections: MenuSection[] = [
 
 const matchesRoute = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
 
+export function workspaceLocation(path: string): { section: string; page: string } {
+  const entries = menuSections.flatMap(section => section.items.flatMap(item =>
+    item.children
+      ? item.children.map(child => ({ section: item.title, page: child.title, href: child.href }))
+      : item.href ? [{ section: section.title, page: item.title, href: item.href }] : []
+  ));
+  const match = entries.filter(item => matchesRoute(path, item.href))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  return match ? { section: match.section, page: match.page } : { section: 'Gestão', page: 'Área de trabalho' };
+}
+
+
 interface AppSidebarProps {
   collapsed?: boolean;
   onToggle?: () => void;
@@ -157,13 +169,13 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
 
   return (
     <aside className={cn(
-      "flex flex-col h-screen bg-sidebar border-r border-sidebar-border transition-all duration-300",
+      "manager-sidebar flex flex-col h-dvh bg-sidebar border-r border-sidebar-border transition-all duration-300",
       collapsed ? "w-16" : "w-64"
     )}>
       {/* Logo */}
       <div className="flex items-center h-16 px-4 border-b border-sidebar-border">
         <Link to="/" aria-label="Ir para a página inicial" className="flex items-center gap-3 min-w-0">
-          {config.logo ? (
+          {config.logo && !collapsed ? (
             <img src={config.logo} alt="Logo" className="h-9 w-auto max-w-[140px] rounded object-contain" />
           ) : (
             <>

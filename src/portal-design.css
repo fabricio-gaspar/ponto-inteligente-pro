@@ -16,7 +16,7 @@
   box-shadow: 0 1px 3px #20262c0a;
 }
 .manager-shell main :where(h1, h2, h3) {
-  color: var(--portal-ink);
+  color: hsl(var(--foreground));
   overflow-wrap: anywhere;
 }
 .manager-shell main :where(h1) {
@@ -53,4 +53,169 @@
   .manager-shell *, .master-app *, .employee-home * {
     scroll-behavior: auto !important;
   }
+}
+
+/* The workspace header identifies the company and the current area. */
+.workspace-header {
+  display: flex;
+  min-height: 72px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px clamp(16px, 2.2vw, 32px);
+  border-bottom: 1px solid var(--portal-line);
+  background: hsl(var(--card));
+}
+.workspace-header__context, .workspace-header__actions, .workspace-header__crumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.workspace-header__location { min-width: 0; }
+.workspace-header__crumb {
+  gap: 5px;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  line-height: 1.4;
+}
+.workspace-header__crumb span, .workspace-header__location strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-header__crumb svg { flex-shrink: 0; }
+.workspace-header__location strong {
+  display: block;
+  color: hsl(var(--foreground));
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.manager-sidebar nav a[aria-current="page"] {
+  box-shadow: inset 3px 0 0 #cbd5dd;
+}
+.manager-sidebar nav a, .manager-sidebar nav button { min-height: 42px; }
+.manager-mobile-sheet { background: hsl(var(--sidebar-background)); }
+.manager-mobile-sheet .manager-sidebar { width: 100%; }
+.manager-mobile-sheet .manager-sidebar > div:first-child { padding-right: 42px; }
+.manager-mobile-sheet > button { color: #e4e9ed; }
+.manager-shell main :where([role="tabpanel"]) { min-width: 0; }
+.manager-shell main :where([role="tablist"]) {
+  height: auto;
+  min-height: 42px;
+  justify-content: flex-start;
+}
+.manager-shell main :where([role="tab"]) { min-height: 34px; }
+@media (max-width: 640px) {
+  .workspace-header { min-height: 64px; padding: 6px 10px; gap: 5px; }
+  .workspace-header__context, .workspace-header__actions { gap: 4px; }
+  .workspace-header__crumb { font-size: 11px; }
+  .workspace-header__location strong { font-size: 14px; }
+}
+.workspace-page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--portal-line);
+}
+.workspace-page-heading h1 {
+  margin: 0;
+  font-size: clamp(25px, 2.5vw, 36px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.045em;
+}
+.workspace-page-heading p {
+  margin: 7px 0 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 15px;
+  line-height: 1.5;
+}
+@media (max-width: 640px) {
+  .workspace-page-heading { align-items: flex-start; }
+}
+
+.audit-summary-card { border-left: 3px solid hsl(var(--primary)); }
+.audit-summary-card__heading, .audit-summary-card__title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.audit-summary-card__heading { justify-content: space-between; flex-wrap: wrap; }
+.audit-summary-card__title > span {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 10px;
+  background: hsl(var(--secondary));
+  color: hsl(var(--foreground));
+}
+.audit-summary-card__title p, .audit-summary-card__description {
+  margin: 3px 0 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 14px;
+  line-height: 1.5;
+}
+.employee-directory-card { container-type: inline-size; }
+.employee-directory-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.employee-directory-filters > :first-child { min-width: min(100%, 230px); }
+.employee-directory-table { min-width: 880px; }
+.employee-directory-table th, .employee-directory-table td { padding: 12px 10px; }
+.employee-directory-table td { vertical-align: middle; }
+.employee-directory-table td[data-label="Funcionário"] { min-width: 190px; max-width: 270px; }
+.employee-directory-table td[data-label="Funcionário"] > div { align-items: center; }
+.employee-directory-table td[data-label="Funcionário"] .avatar,
+.employee-directory-table td[data-label="Funcionário"] > div > span:first-child { flex-shrink: 0; }
+.employee-directory-table td[data-label="Matrícula"],
+.employee-directory-table td[data-label="CPF"] { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.employee-directory-table th:last-child, .employee-directory-table td[data-label="Ações"] {
+  position: sticky;
+  right: 0;
+  background: hsl(var(--card));
+  box-shadow: -1px 0 0 hsl(var(--border));
+  white-space: nowrap;
+}
+.employee-directory-table th:last-child { background: hsl(var(--muted)); }
+@container (max-width: 700px) {
+  .employee-directory-card > div { padding-left: 14px; padding-right: 14px; }
+  .employee-directory-table { display: block; min-width: 0; }
+  .employee-directory-table thead { display: none; }
+  .employee-directory-table tbody { display: grid; gap: 12px; }
+  .employee-directory-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+    border: 1px solid hsl(var(--border));
+    border-radius: 12px;
+    gap: 10px;
+  }
+  .employee-directory-table td,
+  .employee-directory-table td[data-label="Ações"] {
+    display: block;
+    position: static;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    white-space: normal;
+    box-shadow: none;
+    overflow-wrap: anywhere;
+  }
+  .employee-directory-table td::before {
+    display: block;
+    margin-bottom: 3px;
+    color: hsl(var(--muted-foreground));
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .employee-directory-table td[data-label="Funcionário"],
+  .employee-directory-table td[data-label="Ações"],
+  .employee-directory-table td[colspan] { grid-column: 1 / -1; }
+  .employee-directory-table td[data-label="Ações"] { padding-top: 8px; border-top: 1px solid hsl(var(--border)); }
 }

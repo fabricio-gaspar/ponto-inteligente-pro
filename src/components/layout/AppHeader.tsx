@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Menu, Wifi, WifiOff, User, ChevronDown, LogOut, Settings, Building2 } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { workspaceLocation } from './AppSidebar';
+import { Menu, Wifi, WifiOff, User, ChevronDown, ChevronRight, LogOut, Settings, Building2, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -20,7 +21,6 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProps) {
-  const [currentTime, setCurrentTime] = useState(new Date());
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const { profile, role, signOut } = useAuth();
   const {
@@ -32,22 +32,19 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
   } = useOrganization();
   const { config } = useSystemConfig();
   const navigate = useNavigate();
+  const location = useLocation();
+  const currentPage = workspaceLocation(location.pathname);
 
   useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
-      clearInterval(timer);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
-
-  const formatTime = (date: Date) =>
-    date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   const roleLabels: Record<string, string> = {
     admin: 'Administrador',
@@ -66,31 +63,28 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
   };
 
   return (
-    <header className="h-16 shrink-0 bg-card border-b border-border flex items-center justify-between gap-3 px-4 lg:px-6 sticky top-0 z-40">
-      <div className="flex items-center gap-3">
+    <header className="workspace-header">
+      <div className="workspace-header__context">
         {showMenuButton && (
-          <Button aria-label="Abrir menu" variant="ghost" size="icon" onClick={onMenuToggle} className="lg:hidden">
+          <Button id="workspace-menu-button" aria-label="Abrir menu" variant="ghost" size="icon"
+            onClick={onMenuToggle} className="shrink-0 lg:hidden">
             <Menu className="h-5 w-5" />
           </Button>
         )}
-        <div className="hidden sm:flex flex-col">
-          <span className="text-sm font-semibold text-foreground leading-tight">{config.systemTitle}</span>
-          <span className="text-xs text-muted-foreground">Gestão de jornada</span>
+        <div className="workspace-header__location">
+          <div className="workspace-header__crumb">
+            <span>{activeOrganization?.nome || config.systemTitle}</span>
+            {currentPage.section && <><ChevronRight aria-hidden="true" size={13}/><span>{currentPage.section}</span></>}
+          </div>
+          <strong>{currentPage.page}</strong>
         </div>
       </div>
-
-      <div className="flex items-center gap-2">
-        <div className="hidden sm:block text-base tabular-nums font-semibold text-primary" aria-label="Horário atual">
-          {formatTime(currentTime)}
-        </div>
-      </div>
-
-      <div className="flex items-center gap-3">
+      <div className="workspace-header__actions">
         {organizations.length > 0 && activeOrganizationId && (
           <Select value={activeOrganizationId} onValueChange={switchOrganization}>
             <SelectTrigger
               aria-label="Empresa ativa"
-              className="hidden lg:flex h-8 w-[220px] bg-background"
+              className="hidden xl:flex h-10 w-[210px] bg-background"
             >
               <Building2 className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
               <SelectValue placeholder="Selecione a empresa" />
@@ -114,7 +108,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="flex items-center gap-2 px-2">
+            <Button variant="ghost" aria-label="Menu da conta" className="flex items-center gap-2 px-2">
               <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
                 <User className="h-4 w-4 text-primary" />
               </div>
@@ -137,6 +131,18 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
                 )}
               </div>
             </DropdownMenuLabel>
+            {organizations.length > 1 && (
+              <div className="xl:hidden">
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Empresas disponíveis</DropdownMenuLabel>
+                {organizations.map(organization => (
+                  <DropdownMenuItem key={organization.id} onClick={() => switchOrganization(organization.id)}>
+                    <span className="flex-1 truncate">{organization.nome}</span>
+                    {organization.id === activeOrganizationId && <Check className="ml-2 h-4 w-4" />}
+                  </DropdownMenuItem>
+                ))}
+              </div>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => navigate('/config/geral')}>
               <Settings className="w-4 h-4 mr-2" />Configurações

@@ -120,9 +120,9 @@ export default function Funcionarios() {
 
         <Separator />
 
-        <Card className="shadow-sm">
+        <Card className="employee-directory-card">
           <CardHeader className="pb-3">
-            <div className="flex items-center gap-4">
+            <div className="employee-directory-filters">
               <div className="relative flex-1 max-w-sm">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
@@ -146,7 +146,7 @@ export default function Funcionarios() {
             </div>
           </CardHeader>
           <CardContent>
-            <Table>
+            <Table className="employee-directory-table">
               <TableHeader>
                 <TableRow className="bg-muted/50">
                   <TableHead>Funcionário</TableHead>
@@ -173,7 +173,7 @@ export default function Funcionarios() {
                 ) : (
                   filteredEmployees.map((emp) => (
                     <TableRow key={emp.id} className="hover:bg-muted/30">
-                      <TableCell>
+                      <TableCell data-label="Funcionário">
                         <div className="flex items-center gap-3">
                           <Avatar className="w-8 h-8">
                             <AvatarFallback className="text-xs">
@@ -183,11 +183,11 @@ export default function Funcionarios() {
                           <span className="font-medium">{emp.nome}</span>
                         </div>
                       </TableCell>
-                      <TableCell>{emp.matricula}</TableCell>
-                      <TableCell>{emp.cpf}</TableCell>
-                      <TableCell>{getCompanyName(emp.empresa_id)}</TableCell>
-                      <TableCell>{emp.departamento || '-'}</TableCell>
-                      <TableCell>
+                      <TableCell data-label="Matrícula">{emp.matricula}</TableCell>
+                      <TableCell data-label="CPF">{emp.cpf}</TableCell>
+                      <TableCell data-label="Empresa">{getCompanyName(emp.empresa_id)}</TableCell>
+                      <TableCell data-label="Departamento">{emp.departamento || '-'}</TableCell>
+                      <TableCell data-label="Biometria">
                         {emp.facial_enabled ? (
                           <Badge variant="outline" className="text-primary border-primary/30">
                             <Camera className="w-3 h-3 mr-1" />
@@ -199,7 +199,7 @@ export default function Funcionarios() {
                           </Badge>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Status">
                         {emp.ativo ? (
                           <Badge className="bg-primary/10 text-primary hover:bg-primary/20">
                             Ativo
@@ -208,12 +208,14 @@ export default function Funcionarios() {
                           <Badge variant="secondary">{employeeStatus(emp) === 'desligado' ? 'Desligado' : 'Inativo'}</Badge>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Ações">
                         <div className="flex items-center gap-1">
                           <Button variant="ghost" size="sm" onClick={() => setHistoryEmployee(emp)}>Histórico</Button>
                           <Button
                             variant="ghost"
                             size="icon"
+                            aria-label={`Editar ${emp.nome}`}
+                            title="Editar funcionário"
                             onClick={() =>
                               navigate(`/cadastros/funcionarios/${emp.id}`)
                             }
@@ -224,6 +226,7 @@ export default function Funcionarios() {
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`Desligar ${emp.nome}`}
                               title="Dispensar/Demitir"
                               onClick={() => setDismissDialog({ open: true, id: emp.id, nome: emp.nome })}
                             >

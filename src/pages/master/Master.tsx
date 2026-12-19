@@ -53,6 +53,14 @@ const navigation = [
   { label: 'Equipe', path: '/master/equipe', icon: ShieldCheck, permission: 'team.manage' },
 ];
 
+const navigationGroups = [
+  { label: 'Visão da plataforma', paths: ['/master', '/master/alertas'] },
+  { label: 'Clientes e vendas', paths: ['/master/clientes', '/master/comercial', '/master/planos', '/master/cupons', '/master/parceiros', '/master/contratos'] },
+  { label: 'Financeiro', paths: ['/master/financeiro', '/master/automacoes', '/master/custos'] },
+  { label: 'Operação', paths: ['/master/quiosques', '/master/suporte', '/master/solicitacoes', '/master/relatorios'] },
+  { label: 'Administração', paths: ['/master/integracoes', '/master/auditoria', '/master/equipe'] },
+];
+
 function Status({ value }: { value: string | null | undefined }) {
   const raw = value || 'pending';
   const key = ({ ATIVA: 'active', SUSPENSA: 'suspended', CANCELADA: 'cancelled' } as Record<string, string>)[raw] || raw;
@@ -612,7 +620,13 @@ function Reports({session}:{session:MasterSession}) {
 function MasterShell({ session }: { session: MasterSession }) {
   const { signOut }=useAuth(); const navigate=useNavigate();
   return <div className="master-app"><aside className="master-sidebar"><div className="master-brand"><span className="master-symbol"><Building2 size={20}/></span><span>WF<span>Digital</span><small>PAINEL MASTER</small></span></div>
-    <div className="master-sidebar__label">PLATAFORMA</div><nav className="master-nav" aria-label="Navegação do Painel Master">{navigation.filter((item)=>canMaster(session,item.permission)).map(({label,path,icon:Icon,end})=><NavLink to={path} end={end} key={path} className={({isActive})=>`master-nav__item${isActive?' is-active':''}`}><Icon size={19}/><span>{label}</span><ChevronRight size={15}/></NavLink>)}</nav>
+    <nav className="master-nav" aria-label="Navegação do Painel Master">{navigationGroups.map(group => {
+      const items = navigation.filter(item => group.paths.includes(item.path) && canMaster(session, item.permission));
+      return items.length ? <div className="master-nav__group" key={group.label}>
+        <p>{group.label}</p>
+        {items.map(({label,path,icon:Icon,end})=><NavLink to={path} end={end} key={path} className={({isActive})=>`master-nav__item${isActive?' is-active':''}`}><Icon size={19}/><span>{label}</span><ChevronRight size={15}/></NavLink>)}
+      </div> : null;
+    })}</nav>
     <div className="master-sidebar__footer"><div className="master-sidebar__security"><ShieldCheck size={18}/><div><strong>Acesso da plataforma</strong><span>Permissões por perfil</span></div></div><button onClick={()=>{void signOut().then(()=>navigate('/master/login',{replace:true}));}}><LogOut size={17}/> Sair do painel</button></div>
   </aside><div className="master-workspace"><header className="master-topbar"><div><span>WF Digital</span><ChevronRight size={15}/><strong>Painel Master</strong></div><div className="master-topbar__right"><span className="master-online"><span/> Plataforma</span><div className="master-avatar">{session.name.slice(0,1).toUpperCase()}</div><div className="master-user"><strong>{session.name}</strong><small>{roleLabels[session.role]}</small></div></div></header>
     <main className="master-content"><Routes>

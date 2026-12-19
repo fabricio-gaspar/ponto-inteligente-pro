@@ -159,3 +159,19 @@
   .master-content { padding: 22px 14px; }
   .master-dialog { max-width: calc(100vw - 24px); }
 }
+.master-nav { gap: 17px; margin-top: 28px; }
+.master-nav__group { display: grid; gap: 3px; }
+.master-nav__group > p {
+  margin: 0 12px 4px;
+  color: #aab6c0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.master-nav__item { min-height: 39px; }
+.master-nav__item > svg { flex-shrink: 0; }
+@media (max-width: 760px) {
+  .master-nav { margin-top: 12px; gap: 6px; }
+  .master-nav__group { display: contents; }
+  .master-nav__group > p { display: none; }
+}

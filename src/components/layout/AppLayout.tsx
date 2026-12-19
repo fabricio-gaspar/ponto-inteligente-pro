@@ -5,6 +5,7 @@ import { AppHeader } from './AppHeader';
 import { PanelLeftClose, PanelLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApplyAppearance } from '@/hooks/useAppearanceConfig';
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -16,30 +17,30 @@ export function AppLayout({ children }: AppLayoutProps) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   return (
-    <div className="manager-shell flex h-screen w-full overflow-hidden bg-background">
+    <div className="manager-shell flex h-dvh w-full overflow-hidden bg-background">
       {/* Sidebar - Desktop */}
       <div className={cn(
-        "hidden lg:block transition-all duration-300",
+        "hidden shrink-0 lg:block transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
       )}>
         <AppSidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(false)} />
       </div>
 
-      {/* Mobile Sidebar Overlay */}
-      {mobileSidebarOpen && (
-        <div 
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setMobileSidebarOpen(false)}
-        />
-      )}
-
-      {/* Mobile Sidebar */}
-      <div className={cn(
-        "fixed inset-y-0 left-0 z-50 w-64 transform transition-transform duration-300 lg:hidden",
-        mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
-      )}>
-        <AppSidebar />
-      </div>
+      <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
+        <SheetContent side="left" className="manager-mobile-sheet w-72 max-w-[90vw] p-0"
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            document.getElementById('workspace-menu-button')?.focus();
+          }}>
+          <SheetTitle className="sr-only">Menu da empresa</SheetTitle>
+          <SheetDescription className="sr-only">Navegue pelas áreas de gestão da empresa.</SheetDescription>
+          <div onClick={event => {
+            if ((event.target as HTMLElement).closest('a')) setMobileSidebarOpen(false);
+          }}>
+            <AppSidebar />
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">

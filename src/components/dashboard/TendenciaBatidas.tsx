@@ -38,8 +38,8 @@ export function TendenciaBatidas({ data }: TendenciaBatidasProps) {
             <AreaChart data={data}>
               <defs>
                 <linearGradient id="colorBatidas" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="hsl(199, 98%, 46%)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="hsl(199, 98%, 46%)" stopOpacity={0} />
+                  <stop offset="5%" stopColor="hsl(210, 12%, 32%)" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="hsl(210, 12%, 32%)" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
@@ -68,7 +68,7 @@ export function TendenciaBatidas({ data }: TendenciaBatidasProps) {
               <Area
                 type="monotone"
                 dataKey="batidas"
-                stroke="hsl(199, 98%, 46%)"
+                stroke="hsl(210, 12%, 32%)"
                 strokeWidth={2}
                 fillOpacity={1}
                 fill="url(#colorBatidas)"
