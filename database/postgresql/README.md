@@ -14,6 +14,7 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `004-security.sql` | RLS, 83 políticas públicas, 47 triggers públicos, grants e revokes |
 | `../../supabase/migrations/20261218100000_employee_employment_history.sql` | Histórico de vínculo, gatilho e proteção por organização |
 | `../../supabase/migrations/20261219000000_closure_consistency.sql` | Revisão transacional das evidências de jornada por organização |
+| `../../supabase/migrations/20261224000000_attendance_credit_policy.sql` | Validação das escolhas de abono em justificativas |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
 
 Com a migração de histórico, a instalação final contém 48 tabelas, 46 funções, 143 índices, 60 triggers e 84 políticas públicas.

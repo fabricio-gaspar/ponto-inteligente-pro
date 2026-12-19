@@ -106,6 +106,14 @@ describe('fechamento calculado no servidor', () => {
     expect(mocks.selections.find(item => item.table === 'attendance_occurrences').fields).toContain('evidence');
     expect(JSON.stringify(snapshot)).not.toContain('sensitive');
   });
+  it.each([['none', 0, '08:00'], ['full', 0, ''], ['partial', 90, '06:30']])('respeita abono %s no fechamento', async (policy, minutes, missing) => {
+    mocks.tables.punches = [];
+    mocks.tables.attendance_occurrences = [{ employee_id: employee, status: 'approved', occurrence_type: 'justification', starts_on: '2026-11-30', ends_on: '2026-11-30', minutes_credit: minutes, reason: 'Teste', evidence: { creditPolicy: policy, medicalDetail: 'sensitive' } }];
+    expect((await handler(request())).status).toBe(201);
+    const snapshot = mocks.rpc.mock.calls.find(([name]) => name === 'close_period_secure')[1].p_snapshot;
+    expect(snapshot.employees[0].rows.find((row) => row.dateObj === '2026-11-30').faltas).toBe(missing);
+    expect(JSON.stringify(snapshot)).not.toContain('sensitive');
+  });
   it('não aciona o banco quando o usuário não tem autorização', async () => {
     mocks.authorize.mockRejectedValue(new HttpError(403, 'Sem permissão.'));
     expect((await handler(request())).status).toBe(403);

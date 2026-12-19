@@ -37,6 +37,9 @@ interface Justificativa {
   data_fim: string;
   status: string;
   observacao: string | null;
+  creditPolicy: 'none' | 'full' | 'partial';
+  minutesCredit: number;
+  evidence: Record<string, import('@/integrations/supabase/types').Json | undefined>;
 }
 
 const MOTIVOS = ['Atestado Médico', 'Falta Justificada', 'Licença', 'Folga Compensatória', 'Abono', 'Outros'];
@@ -62,6 +65,8 @@ export default function Justificativas() {
     data_fim: '',
     status: 'PENDENTE',
     observacao: '',
+    creditPolicy: '' as '' | 'none' | 'full' | 'partial',
+    minutesCredit: '',
   });
 
   const loadData = useCallback(async () => {
@@ -102,6 +107,9 @@ export default function Justificativas() {
         observacao: typeof evidence.observacao === 'string'
           ? evidence.observacao
           : null,
+        creditPolicy: evidence.creditPolicy === 'none' ? 'none' : occurrence.minutes_credit > 0 ? 'partial' : 'full',
+        minutesCredit: occurrence.minutes_credit,
+        evidence,
       };
     }));
     } catch {
@@ -119,7 +127,7 @@ export default function Justificativas() {
   }, [loadData]);
 
   const resetForm = () => {
-    setFormData({ funcionario_id: '', motivo: '', data_inicio: '', data_fim: '', status: 'PENDENTE', observacao: '' });
+    setFormData({ funcionario_id: '', motivo: '', data_inicio: '', data_fim: '', status: 'PENDENTE', observacao: '', creditPolicy: '', minutesCredit: '' });
     setEditingJustificativa(null);
   };
 
@@ -133,6 +141,8 @@ export default function Justificativas() {
         data_fim: justificativa.data_fim,
         status: justificativa.status,
         observacao: justificativa.observacao || '',
+        creditPolicy: justificativa.creditPolicy,
+        minutesCredit: justificativa.minutesCredit > 0 ? String(justificativa.minutesCredit) : '',
       });
     } else {
       resetForm();
@@ -141,8 +151,13 @@ export default function Justificativas() {
   };
 
   const handleSave = async () => {
-    if (!formData.funcionario_id || !formData.motivo || !formData.data_inicio || !formData.data_fim) {
+    if (!formData.funcionario_id || !formData.motivo || !formData.data_inicio || !formData.data_fim || !formData.creditPolicy) {
       toast({ title: 'Campos obrigatórios', description: 'Preencha todos os campos obrigatórios.', variant: 'destructive' });
+      return;
+    }
+    const minutes = Number(formData.minutesCredit);
+    if (formData.creditPolicy === 'partial' && (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440)) {
+      toast({ title: 'Abono inválido', description: 'Informe de 1 a 1440 minutos por dia.', variant: 'destructive' });
       return;
     }
     const lowerReason = formData.motivo.toLocaleLowerCase('pt-BR');
@@ -156,12 +171,14 @@ export default function Justificativas() {
       occurrenceType,
       startsOn: formData.data_inicio,
       endsOn: formData.data_fim,
-      minutesCredit: 0,
+      minutesCredit: formData.creditPolicy === 'partial' ? minutes : 0,
       reason: formData.motivo,
       evidence: {
+        ...(editingJustificativa?.evidence || {}),
         source: 'rh',
         motivo: formData.motivo,
         observacao: formData.observacao,
+        creditPolicy: formData.creditPolicy,
       },
     };
 
@@ -229,7 +246,7 @@ export default function Justificativas() {
           <div>
             <h1 className="text-2xl font-bold text-foreground">Justificativas</h1>
             <p className="text-muted-foreground">Gerencie as justificativas de ausência dos funcionários</p>
-            <p className="text-sm text-muted-foreground">A aprovação de uma justificativa com abono integral afeta todos os dias do período informado.</p>
+            <p className="text-sm text-muted-foreground">O tratamento escolhido será aplicado a cada dia do período após a aprovação.</p>
           </div>
           <Dialog open={isDialogOpen && loadedOrganizationId === activeOrganizationId} onOpenChange={(open) => { setIsDialogOpen(open); if (!open) resetForm(); }}>
             <DialogTrigger asChild>
@@ -261,8 +278,9 @@ export default function Justificativas() {
                   <div className="space-y-2"><Label>Data Fim</Label><Input type="date" value={formData.data_fim} onChange={(e) => setFormData({ ...formData, data_fim: e.target.value })} /></div>
                 </div>
                 <div className="space-y-2"><Label>Observação</Label><Textarea placeholder="Descreva o motivo da ausência..." rows={3} value={formData.observacao} onChange={(e) => setFormData({ ...formData, observacao: e.target.value })} /></div>
+                <div className="space-y-2"><Label htmlFor="credit-policy">Tratamento da ausência</Label><select id="credit-policy" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={formData.creditPolicy} onChange={e => setFormData({ ...formData, creditPolicy: e.target.value as '' | 'none' | 'full' | 'partial' })}><option value="">Selecione...</option><option value="none">Sem abono</option><option value="full">Abonar o dia inteiro</option><option value="partial">Abonar parte do dia</option></select></div>
+                {formData.creditPolicy === 'partial' && <div className="space-y-2"><Label htmlFor="credit-minutes">Minutos abonados por dia</Label><Input id="credit-minutes" type="number" min={1} max={1440} step={1} value={formData.minutesCredit} onChange={e => setFormData({ ...formData, minutesCredit: e.target.value })} /><p className="text-sm text-muted-foreground">O crédito não pode ultrapassar a ausência calculada em cada dia.</p></div>}
                 <p className="text-sm text-muted-foreground">O envio de anexos não está disponível nesta tela.</p>
-                <p className="text-sm text-muted-foreground">Ao aprovar uma justificativa cadastrada aqui, a ausência prevista para os dias informados será abonada integralmente. Confira o período antes da aprovação.</p>
                 <div className="flex justify-end gap-2 pt-4">
                   <Button variant="outline" onClick={() => { setIsDialogOpen(false); resetForm(); }}>Cancelar</Button>
                   <Button onClick={handleSave}>Salvar</Button>
@@ -299,13 +317,14 @@ export default function Justificativas() {
                   <TableHead>Motivo</TableHead>
                   <TableHead>Período</TableHead>
                   <TableHead>Observação</TableHead>
+                  <TableHead>Abono por dia</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="w-[140px]">Ações</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredJustificativas.length === 0 ? (
-                  <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8"><FileText className="w-12 h-12 mx-auto mb-2 opacity-20" />{loading ? 'Carregando justificativas...' : loadError ? 'Consulta indisponível.' : 'Nenhuma justificativa encontrada'}</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground py-8"><FileText className="w-12 h-12 mx-auto mb-2 opacity-20" />{loading ? 'Carregando justificativas...' : loadError ? 'Consulta indisponível.' : 'Nenhuma justificativa encontrada'}</TableCell></TableRow>
                 ) : (
                   filteredJustificativas.map((just) => (
                     <TableRow key={just.id}>
@@ -313,6 +332,7 @@ export default function Justificativas() {
                       <TableCell>{just.motivo}</TableCell>
                       <TableCell>{formatDate(just.data_inicio)}{just.data_inicio !== just.data_fim && (<> até {formatDate(just.data_fim)}</>)}</TableCell>
                       <TableCell className="max-w-[200px] truncate">{just.observacao}</TableCell>
+                      <TableCell>{just.creditPolicy === 'none' ? 'Sem abono' : just.creditPolicy === 'full' ? 'Dia inteiro' : `${just.minutesCredit} min`}</TableCell>
                       <TableCell>{getStatusBadge(just.status)}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">

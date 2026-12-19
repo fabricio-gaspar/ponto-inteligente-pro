@@ -118,6 +118,17 @@ const result = await database.sql`
 `;
 console.log(`${result.rows[0].count} public tables validated`);
 
+await database.exec(`CREATE TEMP TABLE credit_policy_test (LIKE public.attendance_occurrences INCLUDING DEFAULTS INCLUDING CONSTRAINTS)`);
+for (const [policy, minutes, accepted] of [['none', 0, true], ['full', 0, true], ['partial', 90, true], ['none', 10, false], ['partial', 0, false], ['partial', 1441, false], ['other', 0, false]]) {
+  let inserted = true;
+  try {
+    await database.sql`INSERT INTO credit_policy_test (organization_id, employee_id, occurrence_type, starts_on, ends_on, minutes_credit, reason, status, evidence)
+      VALUES ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 'justification', '2026-12-01', '2026-12-01', ${minutes}, 'Teste', 'pending', ${JSON.stringify({creditPolicy: policy})}::jsonb)`;
+  } catch { inserted = false; }
+  assert.equal(inserted, accepted, `Política de abono inválida: ${policy}/${minutes}`);
+}
+console.log('attendance credit choices validated');
+
 const userA = '10000000-0000-4000-8000-000000000001';
 const userB = '10000000-0000-4000-8000-000000000002';
 const orgA = '20000000-0000-4000-8000-000000000001';

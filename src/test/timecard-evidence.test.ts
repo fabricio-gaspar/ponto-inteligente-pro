@@ -10,6 +10,17 @@ function input(): TimecardCalculationInput {
   };
 }
 describe('integridade da evidência de cartão', () => {
+  it.each([
+    ['none', 0, '08:00'],
+    ['full', 0, ''],
+    ['partial', 90, '06:30'],
+    ['legacy', 0, ''],
+  ])('aplica tratamento de abono %s sem alterar o histórico anterior', async (policy, minutes, missing) => {
+    const data = input(); data.punches = [];
+    data.occurrences = [{ status: 'approved', starts_on: '2026-11-30', ends_on: '2026-11-30', occurrence_type: 'justification', minutes_credit: minutes, reason: 'Teste', evidence: policy === 'legacy' ? {} : { creditPolicy: policy } } as never];
+    const row = (await calculateTimecard(data)).rows.find(row => row.dateObj === '2026-11-30');
+    expect(row?.faltas).toBe(missing);
+  });
   it('editar um par visível não elimina trabalho depois da sexta marcação', async () => {
     const data = input();
     data.timecardEdits = { manualEdits: [{ dateObj: '2026-11-30', field: 's1', value: '10:30' }], flagOverrides: [], justificativas: [] } as never;

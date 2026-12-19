@@ -397,7 +397,7 @@ Deno.serve(async (req) => {
       const source = evidence && typeof evidence === "object" && !Array.isArray(evidence)
         ? evidence as Record<string, unknown> : {};
       const safeEvidence = Object.fromEntries(
-        ["legacyTable", "legacyId", "justificationType"]
+        ["legacyTable", "legacyId", "justificationType", "creditPolicy"]
           .filter((key) => typeof source[key] === "string")
           .map((key) => [key, source[key]]),
       );

@@ -17,6 +17,10 @@ it('mostra a data civil correta e informa que anexos não são enviados', async 
   expect(await screen.findByText('25/12/2026')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /Nova Justificativa/i }));
   expect(screen.getByText('O envio de anexos não está disponível nesta tela.')).toBeInTheDocument();
+  const policy = screen.getByLabelText('Tratamento da ausência');
+  expect(policy).toHaveValue('');
+  fireEvent.change(policy, { target: { value: 'partial' } });
+  expect(screen.getByLabelText('Minutos abonados por dia')).toBeInTheDocument();
 });
 
 it('não mostra dados antigos após trocar de organização', async () => {

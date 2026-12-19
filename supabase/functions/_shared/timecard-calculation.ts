@@ -551,6 +551,11 @@ function isUnjustifiedLegacyLeave(occurrence: AttendanceOccurrence): boolean {
     /^FALTA_INJUSTIFICADA(?:\s*(?:—|$))/i.test(occurrence.reason || "");
 }
 
+function isNoCredit(occurrence: AttendanceOccurrence): boolean {
+  const evidence = occurrence.evidence;
+  return !!evidence && typeof evidence === 'object' && !Array.isArray(evidence) && evidence.creditPolicy === 'none';
+}
+
 function applyOccurrences(
   row: TimecardDayRow,
   occurrences: AttendanceOccurrence[],
@@ -575,7 +580,7 @@ function applyOccurrences(
     ["leave", "vacation", "justification"].includes(
       occurrence.occurrence_type,
     ) &&
-    occurrence.minutes_credit === 0
+    occurrence.minutes_credit === 0 && !isNoCredit(occurrence)
   );
   if (fullDay) {
     return {
@@ -591,7 +596,7 @@ function applyOccurrences(
   }
 
   const creditedMinutes = applicable.reduce(
-    (total, occurrence) => total + occurrence.minutes_credit,
+    (total, occurrence) => total + (isNoCredit(occurrence) ? 0 : occurrence.minutes_credit),
     0,
   );
   const missingMinutes = toMins(row.faltas);
