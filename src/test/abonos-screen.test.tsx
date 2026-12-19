@@ -15,6 +15,7 @@ it('exibe datas civis sem retroceder e mantém o formulário aberto se salvar fa
   state.update.mockRejectedValue(new Error('período fechado'));
   render(<Abonos />);
   expect(await screen.findByText('25/12/2026')).toBeInTheDocument();
+  expect(screen.getByText(/não movimenta o banco de horas/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Editar abono de Pessoa' }));
   fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
   await waitFor(() => expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Erro ao salvar', description: 'período fechado' })));

@@ -167,15 +167,15 @@ export default function Abonos() {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Abonos e Compensações</h1>
-            <p className="text-muted-foreground">Registre abonos de horas e compensações de banco</p>
+            <h1 className="text-2xl font-bold text-foreground">Abonos e ajustes de ausência</h1>
+            <p className="text-muted-foreground">Registre créditos para reduzir faltas no dia informado. Esta tela não movimenta o banco de horas.</p>
           </div>
           <Dialog open={isDialogOpen} onOpenChange={(open) => { setIsDialogOpen(open); if (!open) resetForm(); }}>
             <DialogTrigger asChild>
               <Button onClick={() => handleOpenDialog()} disabled={loading || loadError}><Plus className="w-4 h-4 mr-2" />Novo Abono</Button>
             </DialogTrigger>
             <DialogContent>
-              <DialogHeader><DialogTitle>{editingAbono ? 'Editar Abono/Compensação' : 'Registrar Abono/Compensação'}</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>{editingAbono ? 'Editar abono ou ajuste' : 'Registrar abono ou ajuste'}</DialogTitle></DialogHeader>
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>Funcionário</Label>
@@ -192,7 +192,7 @@ export default function Abonos() {
                     <SelectTrigger><SelectValue placeholder="Selecione o tipo" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="ABONO">Abono de Horas</SelectItem>
-                      <SelectItem value="COMPENSACAO">Compensação de Banco</SelectItem>
+                      <SelectItem value="COMPENSACAO">Ajuste de ausência (sem movimentação do banco)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -237,7 +237,7 @@ export default function Abonos() {
                   filteredAbonos.map((abono) => (
                     <TableRow key={abono.id}>
                       <TableCell className="font-medium">{abono.funcionario}</TableCell>
-                      <TableCell><Badge variant={abono.tipo === 'ABONO' ? 'default' : 'secondary'}>{abono.tipo === 'ABONO' ? 'Abono' : 'Compensação'}</Badge></TableCell>
+                      <TableCell><Badge variant={abono.tipo === 'ABONO' ? 'default' : 'secondary'}>{abono.tipo === 'ABONO' ? 'Abono' : 'Ajuste de ausência'}</Badge></TableCell>
                       <TableCell>{abono.data.split('-').reverse().join('/')}</TableCell>
                       <TableCell>{abono.horas}</TableCell>
                       <TableCell>{abono.motivo}</TableCell>

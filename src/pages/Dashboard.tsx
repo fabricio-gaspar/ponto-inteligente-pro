@@ -7,7 +7,6 @@ import { LayoutDashboard } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { MonitorSmartphone, Users, Clock, Calendar, BarChart3, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
-import { format, subDays } from 'date-fns';
 import { getEmployeesLight, getPunchesBetween } from '@/services/databaseService';
 import { Employee, Punch } from '@/types';
 import { getSyncStatus } from '@/services/offlineStorage';
@@ -16,6 +15,8 @@ import {
   type AttendanceOccurrence,
 } from '@/services/attendanceOccurrenceService';
 import { useOrganization } from '@/contexts/OrganizationContext';
+import { dashboardDates, activeAttendancePercentage } from '@/lib/dashboardMetrics';
+import { zonedCalendarDate } from '@/services/workdayService';
 import {
   DashboardIndicators,
   AuditoriaIACard,
@@ -28,11 +29,12 @@ const Dashboard = () => {
   const [reload, setReload] = useState(0);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [punches, setPunches] = useState<Punch[]>([]);
-  const [syncPending, setSyncPending] = useState(0);
+  const [syncPending, setSyncPending] = useState<number | null>(null);
   const [syncOnline, setSyncOnline] = useState(true);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [pendingOccurrences, setPendingOccurrences] = useState<AttendanceOccurrence[]>([]);
   const { activeOrganization, activeOrganizationId } = useOrganization();
+  const timezone = activeOrganization?.timezone || 'America/Sao_Paulo';
 
   useEffect(() => {
     if (!activeOrganizationId) return;
@@ -40,10 +42,10 @@ const Dashboard = () => {
     setLoadState('loading');
     const load = async () => {
       try {
-        const today = new Date();
+        const { queryStart, queryEnd } = dashboardDates(new Date(), timezone);
         const [emps, pnch, occurrences] = await Promise.all([
           getEmployeesLight(),
-          getPunchesBetween(format(subDays(today, 6), 'yyyy-MM-dd'), format(today, 'yyyy-MM-dd')),
+          getPunchesBetween(queryStart, queryEnd),
           listAttendanceOccurrences({ status: 'pending' }),
         ]);
         if (!current) return;
@@ -56,22 +58,16 @@ const Dashboard = () => {
         const status = await getSyncStatus();
         if (current) { setSyncPending(status.pending); setSyncOnline(status.isOnline); setLastSync(status.lastSync || null); }
       } catch {
-        if (current) { setSyncOnline(navigator.onLine); setLastSync(null); }
+        if (current) { setSyncPending(null); setSyncOnline(navigator.onLine); setLastSync(null); }
       }
     };
     void load();
     return () => { current = false; };
-  }, [activeOrganizationId, reload]);
+  }, [activeOrganizationId, timezone, reload]);
 
-  const timezone = activeOrganization?.timezone || 'America/Sao_Paulo';
-  const dateKey = (timestamp: string) =>
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(timestamp));
-  const todayKey = dateKey(new Date().toISOString());
+  const dates = dashboardDates(new Date(), timezone);
+  const dateKey = (timestamp: string) => zonedCalendarDate(timestamp, timezone);
+  const todayKey = dates.today;
   const todayPunches = punches.filter((punch) => dateKey(punch.timestamp) === todayKey);
 
   const employeeNames = useMemo(
@@ -86,24 +82,15 @@ const Dashboard = () => {
     data: new Date(occurrence.created_at).toLocaleDateString('pt-BR'),
   }));
 
-  const tendenciaData = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date();
-    date.setDate(date.getDate() - 6 + index);
-    const key = dateKey(date.toISOString());
-    return {
-      dia: new Intl.DateTimeFormat('pt-BR', {
-        timeZone: timezone,
-        day: '2-digit',
-        month: '2-digit',
-      }).format(date),
-      batidas: punches.filter((punch) => dateKey(punch.timestamp) === key).length,
-    };
-  });
+  const tendenciaData = dates.days.map((key) => ({
+    dia: `${key.slice(8, 10)}/${key.slice(5, 7)}`,
+    batidas: punches.filter((punch) => dateKey(punch.timestamp) === key).length,
+  }));
   const activeEmployees = employees.filter((employee) => employee.ativo);
-  const employeesWithPunch = new Set(todayPunches.map((punch) => punch.employee_id));
-  const attendancePercentage = activeEmployees.length > 0
-    ? Math.round((employeesWithPunch.size / activeEmployees.length) * 100)
-    : 0;
+  const attendancePercentage = activeAttendancePercentage(
+    activeEmployees.map((employee) => employee.id),
+    todayPunches.map((punch) => punch.employee_id),
+  );
 
   return (
     <AppLayout>
@@ -158,10 +145,10 @@ const Dashboard = () => {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">Pendentes:</span>
-                <Badge variant={syncPending > 0 ? 'destructive' : 'secondary'}>{syncPending}</Badge>
+                <Badge variant={syncPending !== null && syncPending > 0 ? 'destructive' : 'secondary'}>{syncPending === null ? 'indisponível' : syncPending}</Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Última sincronização neste navegador: {lastSync ? new Date(lastSync).toLocaleString('pt-BR') : 'Nunca'}
+                Última sincronização neste navegador: {syncPending === null ? 'indisponível' : lastSync ? new Date(lastSync).toLocaleString('pt-BR') : 'Nunca'}
               </p>
             </CardContent>
           </Card>

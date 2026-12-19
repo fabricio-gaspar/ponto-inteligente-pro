@@ -14,6 +14,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useOrganizationCompanies } from '@/hooks/useOrganizationCompanies';
 import { getEmployeesLight } from '@/services/databaseService';
 import type { Employee } from '@/types';
+import { validateWorkSiteLocation } from '@/lib/workSiteValidation';
 
 type ResourceType = 'customers' | 'cost_centers' | 'projects' | 'work_sites';
 
@@ -137,6 +138,15 @@ export default function EstruturaOperacional() {
       toast({ title: 'Informe o código', variant: 'destructive' });
       return;
     }
+    let location;
+    try {
+      location = activeType === 'work_sites'
+        ? validateWorkSiteLocation(form.latitude, form.longitude, form.radiusMeters)
+        : null;
+    } catch (cause) {
+      toast({ title: 'Localização inválida', description: cause instanceof Error ? cause.message : 'Confira os dados informados.', variant: 'destructive' });
+      return;
+    }
     setSaving(true);
     const base = {
       organization_id: activeOrganizationId,
@@ -157,19 +167,25 @@ export default function EstruturaOperacional() {
               ...base,
               company_id: form.companyId || null,
               address: form.address.trim() || null,
-              latitude: form.latitude ? Number(form.latitude) : null,
-              longitude: form.longitude ? Number(form.longitude) : null,
-              radius_meters: Number(form.radiusMeters) || 100,
+              latitude: location?.latitude ?? null,
+              longitude: location?.longitude ?? null,
+              radius_meters: location?.radiusMeters,
             };
-    const { error } = await db.from(activeType).insert(payload);
-    setSaving(false);
-    if (error) {
-      toast({ title: 'Cadastro não concluído', description: error.message, variant: 'destructive' });
-      return;
+    try {
+      const { error } = await db.from(activeType).insert(payload);
+      if (error) throw error;
+      setForm(emptyForm);
+      toast({ title: `${RESOURCE_CONFIG[activeType].singular} cadastrado` });
+      try {
+        await load();
+      } catch {
+        toast({ title: 'Cadastro salvo, mas a lista não foi atualizada', description: 'Recarregue a página para consultar.', variant: 'destructive' });
+      }
+    } catch (error) {
+      toast({ title: 'Cadastro não concluído', description: error instanceof Error ? error.message : 'Confira os dados e tente novamente.', variant: 'destructive' });
+    } finally {
+      setSaving(false);
     }
-    setForm(emptyForm);
-    await load();
-    toast({ title: `${RESOURCE_CONFIG[activeType].singular} cadastrado` });
   };
 
   const toggleActive = async (item: OperationalResource) => {
