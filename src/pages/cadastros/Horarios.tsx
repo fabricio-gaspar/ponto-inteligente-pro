@@ -211,11 +211,11 @@ export default function Horarios() {
         </div>
 
         {/* Barra de ferramentas */}
-        <div className="flex items-center justify-between px-4 py-2 bg-card border-b">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 bg-card border-b">
           <div className="flex items-center gap-2 text-xs">
             <span className="text-muted-foreground">Mostrar</span>
             <Select value={pageSize} onValueChange={(v) => { setPageSize(v); setCurrentPage(1); }}>
-              <SelectTrigger className="h-7 w-16 text-xs">
+              <SelectTrigger aria-label="Resultados por página" className="h-7 w-16 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -227,13 +227,14 @@ export default function Horarios() {
             </Select>
             <span className="text-muted-foreground">resultados por página.</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <span className="text-xs text-muted-foreground">Buscar</span>
-            <div className="relative">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <Input
                 value={searchTerm}
                 onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                className="h-7 w-52 pr-8 text-xs"
+                aria-label="Buscar horários"
+                className="h-7 w-full pr-8 text-xs sm:w-52"
               />
               <Search className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
             </div>
@@ -253,34 +254,16 @@ export default function Horarios() {
                 <TableRow className="bg-muted/20 hover:bg-muted/20 border-b">
                   <TableHead className="w-10 py-2 px-3">
                     <Checkbox
+                      aria-label="Selecionar todos os horários filtrados"
                       checked={selectedIds.size === filteredSchedules.length && filteredSchedules.length > 0}
                       onCheckedChange={handleSelectAll}
                     />
                   </TableHead>
-                  <TableHead 
-                    className="w-20 py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
-                    onClick={() => handleSort('numero')}
-                  >
-                    Número <SortIcon column="numero" />
-                  </TableHead>
-                  <TableHead 
-                    className="py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
-                    onClick={() => handleSort('descricao')}
-                  >
-                    Descrição <SortIcon column="descricao" />
-                  </TableHead>
-                  <TableHead 
-                    className="w-32 py-2 px-3 cursor-pointer hover:bg-muted/40 text-xs font-medium"
-                    onClick={() => handleSort('tipo')}
-                  >
-                    Tipo de Horário <SortIcon column="tipo" />
-                  </TableHead>
-                  <TableHead 
-                    className="w-24 py-2 px-3 text-center cursor-pointer hover:bg-muted/40 text-xs font-medium"
-                    onClick={() => handleSort('desativado')}
-                  >
-                    Desativado <SortIcon column="desativado" />
-                  </TableHead>
+                  {([['numero', 'Número'], ['descricao', 'Descrição'], ['tipo', 'Tipo de Horário'], ['desativado', 'Desativado']] as const).map(([column, label]) => (
+                    <TableHead key={column} className="py-2 px-3 text-xs font-medium" aria-sort={sortColumn === column ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                      <button type="button" className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => handleSort(column)}>{label} <SortIcon column={column} /></button>
+                    </TableHead>
+                  ))}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -300,6 +283,7 @@ export default function Horarios() {
                     >
                       <TableCell className="py-1.5 px-3" onClick={(e) => e.stopPropagation()}>
                         <Checkbox
+                          aria-label={`Selecionar horário ${schedule.descricao}`}
                           checked={selectedIds.has(schedule.id)}
                           onCheckedChange={(checked) => handleSelectOne(schedule.id, checked as boolean)}
                         />
@@ -308,13 +292,13 @@ export default function Horarios() {
                         {schedule.numero || '-'}
                       </TableCell>
                       <TableCell className="py-1.5 px-3 text-xs">
-                        {schedule.descricao}
+                        <button type="button" className="text-left hover:underline" onClick={(event) => { event.stopPropagation(); navigate(`/cadastros/horarios/${schedule.id}`); }}>{schedule.descricao}</button>
                       </TableCell>
                       <TableCell className="py-1.5 px-3 text-xs">
                         {TIPO_LABELS[schedule.tipo] || schedule.tipo}
                       </TableCell>
                       <TableCell className="py-1.5 px-3 text-center">
-                        <Checkbox checked={schedule.desativado} disabled />
+                        <Checkbox aria-label={`Horário ${schedule.descricao} desativado`} checked={schedule.desativado} disabled />
                       </TableCell>
                     </TableRow>
                   ))
@@ -325,7 +309,7 @@ export default function Horarios() {
         </div>
 
         {/* Rodapé com paginação */}
-        <div className="flex items-center justify-between px-4 py-2 bg-card border-t text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 bg-card border-t text-xs">
           <span className="text-muted-foreground">
             Mostrando {filteredSchedules.length === 0 ? 0 : ((currentPage - 1) * parseInt(pageSize)) + 1} a {Math.min(currentPage * parseInt(pageSize), filteredSchedules.length)} de {filteredSchedules.length} resultados.
           </span>

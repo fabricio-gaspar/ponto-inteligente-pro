@@ -41,6 +41,8 @@ it('informa quando só parte dos horários pôde ser desativada', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   render(<Horarios />);
   await screen.findByText('Um');
+  expect(screen.getByRole('textbox', { name: 'Buscar horários' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Descrição/ })).toBeInTheDocument();
   fireEvent.click(screen.getAllByRole('checkbox')[0]);
   fireEvent.click(screen.getByRole('button', { name: 'Desativar horários selecionados' }));
   await waitFor(() => expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ description: '1 desativado(s); 1 não puderam ser desativados.' })));
