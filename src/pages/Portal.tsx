@@ -48,7 +48,7 @@ export default function Portal() {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[hsl(220,25%,10%)] text-white flex">
+    <div className="min-h-screen bg-[hsl(210,12%,10%)] text-white flex">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -59,22 +59,22 @@ export default function Portal() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-[hsl(220,25%,13%)] border-r border-[hsl(215,20%,20%)] flex flex-col transition-transform lg:translate-x-0 ${
+        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-[hsl(210,12%,13%)] border-r border-[hsl(210,12%,20%)] flex flex-col transition-transform lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Employee header */}
-        <div className="p-5 border-b border-[hsl(215,20%,20%)]">
+        <div className="p-5 border-b border-[hsl(210,12%,20%)]">
           <div className="flex items-center gap-3">
-            <Avatar className="h-11 w-11 ring-2 ring-[hsl(200,98%,39%,0.4)]">
+            <Avatar className="h-11 w-11 ring-2 ring-[hsl(210,12%,39%,0.4)]">
               <AvatarImage src={employee.foto_base64 || undefined} />
-              <AvatarFallback className="bg-[hsl(200,98%,39%)] text-white text-sm font-bold">
+              <AvatarFallback className="bg-[hsl(210,12%,39%)] text-white text-sm font-bold">
                 {initials}
               </AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold truncate">{employee.nome}</p>
-              <p className="text-xs text-[hsl(215,20%,55%)] truncate">{employee.empresa_nome}</p>
+              <p className="text-xs text-[hsl(210,12%,55%)] truncate">{employee.empresa_nome}</p>
             </div>
           </div>
         </div>
@@ -89,8 +89,8 @@ export default function Portal() {
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
                   isActive
-                    ? 'bg-[hsl(200,98%,39%,0.15)] text-[hsl(198,93%,65%)]'
-                    : 'text-[hsl(215,20%,60%)] hover:text-white hover:bg-[hsl(215,20%,18%)]'
+                    ? 'bg-[hsl(210,12%,39%,0.15)] text-[hsl(210,12%,65%)]'
+                    : 'text-[hsl(210,12%,60%)] hover:text-white hover:bg-[hsl(210,12%,18%)]'
                 }`
               }
             >
@@ -101,7 +101,7 @@ export default function Portal() {
         </nav>
 
         {/* Logout */}
-        <div className="p-3 border-t border-[hsl(215,20%,20%)]">
+        <div className="p-3 border-t border-[hsl(210,12%,20%)]">
           <button
             onClick={handleLogout}
             className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-[hsl(0,72%,60%)] hover:bg-[hsl(0,72%,50%,0.1)] w-full transition-colors"
@@ -115,11 +115,11 @@ export default function Portal() {
       {/* Main */}
       <div className="flex-1 flex flex-col min-h-screen">
         {/* Top bar - mobile */}
-        <header className="lg:hidden flex items-center gap-3 px-4 py-3 border-b border-[hsl(215,20%,20%)] bg-[hsl(220,25%,13%)]">
+        <header className="lg:hidden flex items-center gap-3 px-4 py-3 border-b border-[hsl(210,12%,20%)] bg-[hsl(210,12%,13%)]">
           <Button
             variant="ghost"
             size="icon"
-            className="text-white hover:bg-[hsl(215,20%,20%)]"
+            className="text-white hover:bg-[hsl(210,12%,20%)]"
             onClick={() => setSidebarOpen(!sidebarOpen)}
           >
             {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}

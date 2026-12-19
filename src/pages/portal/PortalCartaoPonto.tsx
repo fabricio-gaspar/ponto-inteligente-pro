@@ -64,7 +64,7 @@ export default function PortalCartaoPonto() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin text-[hsl(200,98%,39%)]" />
+        <Loader2 className="w-8 h-8 animate-spin text-[hsl(210,12%,39%)]" />
       </div>
     );
   }
@@ -101,16 +101,16 @@ export default function PortalCartaoPonto() {
     <div className="max-w-5xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <h1 className="text-xl font-bold flex items-center gap-2">
-          <CalendarDays className="w-5 h-5 text-[hsl(200,98%,39%)]" />
+          <CalendarDays className="w-5 h-5 text-[hsl(210,12%,39%)]" />
           Cartão Ponto
         </h1>
 
         {assinaturas.length > 0 && (
           <Select value={selectedPeriod} onValueChange={setSelectedPeriod}>
-            <SelectTrigger className="w-[200px] bg-[hsl(220,25%,15%)] border-[hsl(215,20%,25%)] text-white">
+            <SelectTrigger className="w-[200px] bg-[hsl(210,12%,15%)] border-[hsl(210,12%,25%)] text-white">
               <SelectValue placeholder="Selecione o período" />
             </SelectTrigger>
-            <SelectContent className="bg-[hsl(220,25%,18%)] border-[hsl(215,20%,25%)] text-white">
+            <SelectContent className="bg-[hsl(210,12%,18%)] border-[hsl(210,12%,25%)] text-white">
               {assinaturas.map((a) => (
                 <SelectItem key={`${a.ano}-${a.mes}`} value={`${a.ano}-${a.mes}`}>
                   {meses[a.mes - 1]} / {a.ano}
@@ -122,13 +122,13 @@ export default function PortalCartaoPonto() {
       </div>
 
       {selectedClosure && (
-        <div className="rounded-2xl border border-[hsl(215,20%,22%)] bg-[hsl(220,25%,15%)] p-4">
+        <div className="rounded-2xl border border-[hsl(210,12%,22%)] bg-[hsl(210,12%,15%)] p-4">
           {selectedClosure.assinatura ? (
             <div className="flex items-center gap-3 text-emerald-400">
               <CheckCircle2 className="h-5 w-5" />
               <div>
                 <p className="text-sm font-semibold">Espelho assinado eletronicamente</p>
-                <p className="text-xs text-[hsl(215,20%,55%)]">
+                <p className="text-xs text-[hsl(210,12%,55%)]">
                   {new Date(selectedClosure.assinatura.timestamp).toLocaleString('pt-BR')}
                 </p>
               </div>
@@ -136,7 +136,7 @@ export default function PortalCartaoPonto() {
           ) : (
             <div className="space-y-3">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-[hsl(200,98%,55%)]" />
+                <ShieldCheck className="h-5 w-5 text-[hsl(210,12%,55%)]" />
                 <p className="text-sm font-semibold">Assinar espelho fechado</p>
               </div>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Li o espelho e confirmo minha assinatura</label>
@@ -147,7 +147,7 @@ export default function PortalCartaoPonto() {
                   value={signaturePassword}
                   onChange={(event) => setSignaturePassword(event.target.value)}
                   placeholder="Confirme sua senha"
-                  className="bg-[hsl(220,25%,12%)] border-[hsl(215,20%,25%)]"
+                  className="bg-[hsl(210,12%,12%)] border-[hsl(210,12%,25%)]"
                 />
                 <Button
                   onClick={handleSign}
@@ -163,22 +163,22 @@ export default function PortalCartaoPonto() {
       )}
 
       {assinaturas.length === 0 ? (
-        <div className="text-center py-20 text-[hsl(215,20%,50%)]">
+        <div className="text-center py-20 text-[hsl(210,12%,50%)]">
           <CalendarDays className="w-12 h-12 mx-auto mb-3 opacity-40" />
           <p>Nenhum período fechado encontrado.</p>
           <p className="text-xs mt-1">O cartão ponto estará disponível após o fechamento do mês.</p>
         </div>
       ) : (
-        <div className="bg-[hsl(220,25%,15%)] border border-[hsl(215,20%,22%)] rounded-2xl overflow-hidden">
+        <div className="bg-[hsl(210,12%,15%)] border border-[hsl(210,12%,22%)] rounded-2xl overflow-hidden">
           {loadingPunches ? (
             <div className="flex items-center justify-center py-16">
-              <Loader2 className="w-6 h-6 animate-spin text-[hsl(200,98%,39%)]" />
+              <Loader2 className="w-6 h-6 animate-spin text-[hsl(210,12%,39%)]" />
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="bg-[hsl(220,25%,12%)] text-[hsl(215,20%,55%)] text-xs uppercase">
+                  <tr className="bg-[hsl(210,12%,12%)] text-[hsl(210,12%,55%)] text-xs uppercase">
                     <th className="px-3 py-2.5 text-center w-12">Dia</th>
                     <th className="px-3 py-2.5 text-center w-12">DS</th>
                     <th className="px-3 py-2.5 text-center">Ent. 1</th>
@@ -193,7 +193,7 @@ export default function PortalCartaoPonto() {
                   {rows.map((row) => (
                     <tr
                       key={row.day}
-                      className={`border-t border-[hsl(215,20%,18%)] ${
+                      className={`border-t border-[hsl(210,12%,18%)] ${
                         row.weekday === 'Dom'
                           ? 'bg-[hsl(0,72%,50%,0.06)]'
                           : row.weekday === 'Sáb'
@@ -202,7 +202,7 @@ export default function PortalCartaoPonto() {
                       }`}
                     >
                       <td className="px-3 py-2 text-center font-medium">{row.day}</td>
-                      <td className={`px-3 py-2 text-center text-xs ${row.weekday === 'Dom' ? 'text-[hsl(0,72%,60%)]' : row.weekday === 'Sáb' ? 'text-[hsl(38,90%,60%)]' : 'text-[hsl(215,20%,50%)]'}`}>
+                      <td className={`px-3 py-2 text-center text-xs ${row.weekday === 'Dom' ? 'text-[hsl(0,72%,60%)]' : row.weekday === 'Sáb' ? 'text-[hsl(38,90%,60%)]' : 'text-[hsl(210,12%,50%)]'}`}>
                         {row.weekday}
                       </td>
                       <td className="px-3 py-2 text-center font-mono text-xs">{row.e1}</td>

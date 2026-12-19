@@ -63,16 +63,16 @@ export default function PortalDocumentos() {
   };
 
   const tipoBadgeColor: Record<string, string> = {
-    HOLERITE: 'bg-[hsl(200,98%,39%,0.15)] text-[hsl(198,93%,65%)]',
+    HOLERITE: 'bg-[hsl(210,12%,39%,0.15)] text-[hsl(210,12%,65%)]',
     INFORME: 'bg-[hsl(152,60%,40%,0.15)] text-[hsl(152,55%,55%)]',
     ADVERTENCIA: 'bg-[hsl(0,72%,50%,0.15)] text-[hsl(0,84%,65%)]',
-    OUTRO: 'bg-[hsl(215,20%,30%)] text-[hsl(215,20%,65%)]',
+    OUTRO: 'bg-[hsl(210,12%,30%)] text-[hsl(210,12%,65%)]',
   };
 
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin text-[hsl(200,98%,39%)]" />
+        <Loader2 className="w-8 h-8 animate-spin text-[hsl(210,12%,39%)]" />
       </div>
     );
   }
@@ -80,12 +80,12 @@ export default function PortalDocumentos() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <h1 className="text-xl font-bold flex items-center gap-2">
-        <FileText className="w-5 h-5 text-[hsl(200,98%,39%)]" />
+        <FileText className="w-5 h-5 text-[hsl(210,12%,39%)]" />
         Documentos
       </h1>
 
       {docs.length === 0 ? (
-        <div className="text-center py-20 text-[hsl(215,20%,50%)]">
+        <div className="text-center py-20 text-[hsl(210,12%,50%)]">
           <FileText className="w-12 h-12 mx-auto mb-3 opacity-40" />
           <p>Nenhum documento disponível.</p>
         </div>
@@ -94,7 +94,7 @@ export default function PortalDocumentos() {
           {docs.map((doc) => (
             <div
               key={doc.id}
-              className="bg-[hsl(220,25%,15%)] border border-[hsl(215,20%,22%)] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3"
+              className="bg-[hsl(210,12%,15%)] border border-[hsl(210,12%,22%)] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3"
             >
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -109,9 +109,9 @@ export default function PortalDocumentos() {
                   )}
                 </div>
                 {doc.descricao && (
-                  <p className="text-xs text-[hsl(215,20%,50%)] mt-1">{doc.descricao}</p>
+                  <p className="text-xs text-[hsl(210,12%,50%)] mt-1">{doc.descricao}</p>
                 )}
-                <p className="text-[10px] text-[hsl(215,20%,40%)] mt-1">
+                <p className="text-[10px] text-[hsl(210,12%,40%)] mt-1">
                   {doc.referencia && `Ref: ${doc.referencia} · `}
                   {new Date(doc.created_at).toLocaleDateString('pt-BR')}
                 </p>
@@ -133,7 +133,7 @@ export default function PortalDocumentos() {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="text-xs h-8 border-[hsl(200,98%,39%,0.4)] text-[hsl(200,98%,55%)] hover:bg-[hsl(200,98%,39%,0.1)]"
+                    className="text-xs h-8 border-[hsl(210,12%,39%,0.4)] text-[hsl(210,12%,55%)] hover:bg-[hsl(210,12%,39%,0.1)]"
                     disabled={confirming === doc.id}
                     onClick={() => confirmReceipt(doc.id)}
                   >

@@ -41,25 +41,19 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[hsl(220,18%,14%)] relative overflow-hidden">
-      <div className="absolute inset-0 opacity-5">
-        <div className="absolute inset-0" style={{
-          backgroundImage: 'radial-gradient(circle at 25% 25%, hsl(187 52% 55% / 0.15) 0%, transparent 50%), radial-gradient(circle at 75% 75%, hsl(187 52% 55% / 0.1) 0%, transparent 50%)',
-        }} />
-      </div>
-
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[#f2f4f5] relative overflow-hidden">
       <div className="relative z-10 w-full max-w-[400px] px-4 space-y-6">
         <div className="flex flex-col items-center gap-3">
           <div className="w-16 h-16 rounded-lg bg-primary flex items-center justify-center">
             <Clock className="w-9 h-9 text-primary-foreground" />
           </div>
           <div className="text-center">
-            <h1 className="text-xl font-semibold text-white tracking-wide">Redefinir Senha</h1>
-            <p className="text-[11px] text-white/40 uppercase tracking-[0.2em] mt-1">Digite sua nova senha</p>
+            <h1 className="text-xl font-semibold text-foreground tracking-tight">Redefinir Senha</h1>
+            <p className="text-sm text-muted-foreground mt-1">Digite sua nova senha</p>
           </div>
         </div>
 
-        <div className="bg-white rounded shadow-2xl overflow-hidden">
+        <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
           <form onSubmit={handleSubmit} className="p-6 space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="new-password" className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Nova Senha</Label>
@@ -68,12 +62,13 @@ export default function ResetPassword() {
                 <Input
                   id="new-password"
                   type="password"
+                  autoComplete="new-password"
                   placeholder="Mínimo 10 caracteres"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   required
                   minLength={10}
-                  className="pl-10 h-9 text-sm"
+                  className="pl-10 h-11 text-sm"
                 />
               </div>
             </div>
@@ -84,16 +79,17 @@ export default function ResetPassword() {
                 <Input
                   id="confirm-password"
                   type="password"
+                  autoComplete="new-password"
                   placeholder="Repita a nova senha"
                   value={confirm}
                   onChange={e => setConfirm(e.target.value)}
                   required
                   minLength={10}
-                  className="pl-10 h-9 text-sm"
+                  className="pl-10 h-11 text-sm"
                 />
               </div>
             </div>
-            <Button type="submit" className="w-full h-9 text-[13px] font-medium" disabled={loading}>
+            <Button type="submit" className="w-full h-11 text-sm font-medium" disabled={loading}>
               {loading ? 'Redefinindo...' : 'Redefinir Senha'}
             </Button>
             <Button
@@ -107,7 +103,7 @@ export default function ResetPassword() {
           </form>
         </div>
 
-        <p className="text-center text-[10px] text-white/30">v2.0 • Lovable Cloud</p>
+        <p className="text-center text-xs text-muted-foreground">Gestão de jornada</p>
       </div>
     </div>
   );

@@ -28,7 +28,7 @@ export default function PortalFerias() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin text-[hsl(200,98%,39%)]" />
+        <Loader2 className="w-8 h-8 animate-spin text-[hsl(210,12%,39%)]" />
       </div>
     );
   }
@@ -99,11 +99,11 @@ export default function PortalFerias() {
       </h1>
 
       {!dataAdmissao ? (
-        <div className="text-center py-20 text-[hsl(215,20%,50%)]">
+        <div className="text-center py-20 text-[hsl(210,12%,50%)]">
           <p>Data de admissão não informada. Não é possível calcular férias.</p>
         </div>
       ) : periodos.length === 0 ? (
-        <div className="text-center py-20 text-[hsl(215,20%,50%)]">
+        <div className="text-center py-20 text-[hsl(210,12%,50%)]">
           <p>Nenhum período aquisitivo encontrado.</p>
         </div>
       ) : (
@@ -111,12 +111,12 @@ export default function PortalFerias() {
           {periodos.map((p, i) => (
             <div
               key={i}
-              className={`bg-[hsl(220,25%,15%)] border rounded-2xl p-5 ${
+              className={`bg-[hsl(210,12%,15%)] border rounded-2xl p-5 ${
                 p.vencido
                   ? 'border-[hsl(0,72%,50%,0.5)]'
                   : p.proximo
                   ? 'border-[hsl(38,90%,50%,0.5)]'
-                  : 'border-[hsl(215,20%,22%)]'
+                  : 'border-[hsl(210,12%,22%)]'
               }`}
             >
               {(p.vencido || p.proximo) && (
@@ -127,12 +127,12 @@ export default function PortalFerias() {
               )}
 
               <div className="flex items-center gap-2 mb-3">
-                <Calendar className="w-4 h-4 text-[hsl(215,20%,50%)]" />
+                <Calendar className="w-4 h-4 text-[hsl(210,12%,50%)]" />
                 <h3 className="text-sm font-semibold">
                   Período Aquisitivo: {p.inicio} a {p.fim}
                 </h3>
                 {!p.isPeriodComplete && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[hsl(200,98%,39%,0.15)] text-[hsl(198,93%,65%)]">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[hsl(210,12%,39%,0.15)] text-[hsl(210,12%,65%)]">
                     Em andamento
                   </span>
                 )}
@@ -140,20 +140,20 @@ export default function PortalFerias() {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider text-[hsl(215,20%,45%)]">Direito</p>
+                  <p className="text-[10px] uppercase tracking-wider text-[hsl(210,12%,45%)]">Direito</p>
                   <p className="text-lg font-bold">{p.diasDireito} dias</p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider text-[hsl(215,20%,45%)]">Gozados</p>
+                  <p className="text-[10px] uppercase tracking-wider text-[hsl(210,12%,45%)]">Gozados</p>
                   <p className="text-lg font-bold text-[hsl(152,55%,55%)]">{p.diasGozados} dias</p>
                 </div>
                 <div>
-                  <p className="text-[10px] uppercase tracking-wider text-[hsl(215,20%,45%)]">Restantes</p>
-                  <p className={`text-lg font-bold ${p.diasRestantes === 0 ? 'text-[hsl(215,20%,50%)]' : ''}`}>{p.diasRestantes} dias</p>
+                  <p className="text-[10px] uppercase tracking-wider text-[hsl(210,12%,45%)]">Restantes</p>
+                  <p className={`text-lg font-bold ${p.diasRestantes === 0 ? 'text-[hsl(210,12%,50%)]' : ''}`}>{p.diasRestantes} dias</p>
                 </div>
                 {p.isPeriodComplete && (
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider text-[hsl(215,20%,45%)]">Vencimento</p>
+                    <p className="text-[10px] uppercase tracking-wider text-[hsl(210,12%,45%)]">Vencimento</p>
                     <p className={`text-sm font-medium ${p.vencido ? 'text-[hsl(0,84%,65%)]' : p.proximo ? 'text-[hsl(38,90%,60%)]' : ''}`}>
                       {p.vencimento}
                     </p>

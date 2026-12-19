@@ -42,7 +42,7 @@ export default function PortalDashboard() {
       icon: User,
       label: 'Meus Dados',
       desc: 'Dados cadastrais',
-      color: 'hsl(200,98%,39%)',
+      color: 'hsl(210,12%,39%)',
     },
     {
       to: '/portal/cartao-ponto',
@@ -82,7 +82,7 @@ export default function PortalDashboard() {
         <h1 className="text-2xl font-bold">
           Olá, {employee?.nome?.split(' ')[0]}!
         </h1>
-        <p className="text-[hsl(215,20%,55%)] mt-1 text-sm">
+        <p className="text-[hsl(210,12%,55%)] mt-1 text-sm">
           Bem-vindo ao seu portal. Aqui você pode consultar seus dados e documentos.
         </p>
       </div>
@@ -103,7 +103,7 @@ export default function PortalDashboard() {
           <Link
             key={card.to}
             to={card.to}
-            className="group relative bg-[hsl(220,25%,15%)] border border-[hsl(215,20%,22%)] rounded-2xl p-5 hover:border-[hsl(215,20%,30%)] transition-all hover:shadow-lg hover:shadow-black/20"
+            className="group relative bg-[hsl(210,12%,15%)] border border-[hsl(210,12%,22%)] rounded-2xl p-5 hover:border-[hsl(210,12%,30%)] transition-all hover:shadow-lg hover:shadow-black/20"
           >
             <div
               className="w-10 h-10 rounded-xl flex items-center justify-center mb-3"
@@ -112,7 +112,7 @@ export default function PortalDashboard() {
               <card.icon className="w-5 h-5" style={{ color: card.color }} />
             </div>
             <h3 className="font-semibold text-sm">{card.label}</h3>
-            <p className="text-xs text-[hsl(215,20%,50%)] mt-0.5">{card.desc}</p>
+            <p className="text-xs text-[hsl(210,12%,50%)] mt-0.5">{card.desc}</p>
             {card.badge && (
               <span className="absolute top-4 right-4 bg-[hsl(38,90%,50%)] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                 {card.badge}

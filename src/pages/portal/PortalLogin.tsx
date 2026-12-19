@@ -42,44 +42,44 @@ export default function PortalLogin() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[hsl(220,25%,10%)] via-[hsl(220,30%,15%)] to-[hsl(215,35%,12%)] p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[hsl(210,12%,10%)] via-[hsl(210,12%,15%)] to-[hsl(210,12%,12%)] p-4">
       <div className="w-full max-w-md">
         {/* Logo / Branding */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-[hsl(200,98%,39%)] to-[hsl(198,93%,50%)] mb-4">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-[hsl(210,12%,39%)] to-[hsl(210,12%,50%)] mb-4">
             <Fingerprint className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-white tracking-tight">Portal do Funcionário</h1>
-          <p className="text-sm text-[hsl(215,20%,55%)] mt-1">Acesse seus dados de forma rápida e segura</p>
+          <p className="text-sm text-[hsl(210,12%,55%)] mt-1">Acesse seus dados de forma rápida e segura</p>
         </div>
 
         {/* Login Card */}
-        <div className="bg-[hsl(220,25%,16%)] border border-[hsl(215,20%,25%)] rounded-2xl p-8 shadow-2xl">
+        <div className="bg-[hsl(210,12%,16%)] border border-[hsl(210,12%,25%)] rounded-2xl p-8 shadow-2xl">
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-2">
-              <Label className="text-sm text-[hsl(215,20%,65%)]">Código da empresa</Label>
+              <Label className="text-sm text-[hsl(210,12%,65%)]">Código da empresa</Label>
               <Input
                 value={organizationSlug}
                 onChange={(event) => setOrganizationSlug(event.target.value)}
                 placeholder="Ex: minha-empresa"
                 autoComplete="organization"
                 autoFocus
-                className="h-12 bg-[hsl(220,25%,12%)] border-[hsl(215,20%,25%)] text-white placeholder:text-[hsl(215,20%,40%)] focus-visible:ring-[hsl(200,98%,39%)]"
+                className="h-12 bg-[hsl(210,12%,12%)] border-[hsl(210,12%,25%)] text-white placeholder:text-[hsl(210,12%,40%)] focus-visible:ring-[hsl(210,12%,39%)]"
               />
             </div>
             <div className="space-y-2">
-              <Label className="text-sm text-[hsl(215,20%,65%)]">Número Identificador</Label>
+              <Label className="text-sm text-[hsl(210,12%,65%)]">Número Identificador</Label>
               <Input
                 value={identificador}
                 onChange={(e) => setIdentificador(e.target.value)}
                 placeholder="Ex: 131"
                 autoComplete="username"
-                className="h-12 bg-[hsl(220,25%,12%)] border-[hsl(215,20%,25%)] text-white placeholder:text-[hsl(215,20%,40%)] focus-visible:ring-[hsl(200,98%,39%)]"
+                className="h-12 bg-[hsl(210,12%,12%)] border-[hsl(210,12%,25%)] text-white placeholder:text-[hsl(210,12%,40%)] focus-visible:ring-[hsl(210,12%,39%)]"
               />
             </div>
 
             <div className="space-y-2">
-              <Label className="text-sm text-[hsl(215,20%,65%)]">Senha</Label>
+              <Label className="text-sm text-[hsl(210,12%,65%)]">Senha</Label>
               <div className="relative">
                 <Input
                   type={showPassword ? 'text' : 'password'}
@@ -87,12 +87,12 @@ export default function PortalLogin() {
                   onChange={(e) => setSenha(e.target.value)}
                   placeholder="Senha fornecida pelo RH"
                   autoComplete="current-password"
-                  className="h-12 bg-[hsl(220,25%,12%)] border-[hsl(215,20%,25%)] text-white placeholder:text-[hsl(215,20%,40%)] focus-visible:ring-[hsl(200,98%,39%)] pr-12"
+                  className="h-12 bg-[hsl(210,12%,12%)] border-[hsl(210,12%,25%)] text-white placeholder:text-[hsl(210,12%,40%)] focus-visible:ring-[hsl(210,12%,39%)] pr-12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[hsl(215,20%,45%)] hover:text-white transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[hsl(210,12%,45%)] hover:text-white transition-colors"
                 >
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
@@ -108,14 +108,14 @@ export default function PortalLogin() {
             <Button
               type="submit"
               disabled={loading}
-              className="w-full h-12 bg-gradient-to-r from-[hsl(200,98%,39%)] to-[hsl(198,93%,45%)] hover:from-[hsl(200,98%,35%)] hover:to-[hsl(198,93%,40%)] text-white font-semibold text-sm rounded-xl shadow-lg shadow-[hsl(200,98%,39%,0.25)]"
+              className="w-full h-12 bg-gradient-to-r from-[hsl(210,12%,39%)] to-[hsl(210,12%,45%)] hover:from-[hsl(210,12%,35%)] hover:to-[hsl(210,12%,40%)] text-white font-semibold text-sm rounded-xl shadow-lg shadow-[hsl(210,12%,39%,0.25)]"
             >
               {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Entrar'}
             </Button>
           </form>
         </div>
 
-        <p className="text-center text-xs text-[hsl(215,20%,40%)] mt-6">
+        <p className="text-center text-xs text-[hsl(210,12%,40%)] mt-6">
           PontoWeb Pro &bull; Portal do Funcionário
         </p>
       </div>

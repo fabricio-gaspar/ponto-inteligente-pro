@@ -51,13 +51,13 @@ export default function PortalDados() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin text-[hsl(200,98%,39%)]" />
+        <Loader2 className="w-8 h-8 animate-spin text-[hsl(210,12%,39%)]" />
       </div>
     );
   }
 
   if (!dados) {
-    return <p className="text-center text-[hsl(215,20%,50%)] py-20">Não foi possível carregar seus dados.</p>;
+    return <p className="text-center text-[hsl(210,12%,50%)] py-20">Não foi possível carregar seus dados.</p>;
   }
 
   const sections = [
@@ -104,10 +104,10 @@ export default function PortalDados() {
     <div className="max-w-3xl mx-auto space-y-6">
       <h1 className="text-xl font-bold">Meus Dados</h1>
 
-      <div className="bg-[hsl(220,25%,15%)] border border-[hsl(215,20%,22%)] rounded-2xl overflow-hidden">
-        <div className="flex items-center gap-2 px-5 py-3 border-b border-[hsl(215,20%,22%)] bg-[hsl(220,25%,13%)]">
-          <LockKeyhole className="w-4 h-4 text-[hsl(200,98%,50%)]" />
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-[hsl(215,20%,60%)]">
+      <div className="bg-[hsl(210,12%,15%)] border border-[hsl(210,12%,22%)] rounded-2xl overflow-hidden">
+        <div className="flex items-center gap-2 px-5 py-3 border-b border-[hsl(210,12%,22%)] bg-[hsl(210,12%,13%)]">
+          <LockKeyhole className="w-4 h-4 text-[hsl(210,12%,50%)]" />
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-[hsl(210,12%,60%)]">
             Segurança do acesso
           </h2>
         </div>
@@ -139,7 +139,7 @@ export default function PortalDados() {
             />
           </div>
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-[hsl(215,20%,55%)]">{passwordMessage}</p>
+            <p className="text-xs text-[hsl(210,12%,55%)]">{passwordMessage}</p>
             <Button
               onClick={() => void handlePasswordChange()}
               disabled={changingPassword || !currentPassword || !newPassword}
@@ -154,11 +154,11 @@ export default function PortalDados() {
       {sections.map((section) => (
         <div
           key={section.title}
-          className="bg-[hsl(220,25%,15%)] border border-[hsl(215,20%,22%)] rounded-2xl overflow-hidden"
+          className="bg-[hsl(210,12%,15%)] border border-[hsl(210,12%,22%)] rounded-2xl overflow-hidden"
         >
-          <div className="flex items-center gap-2 px-5 py-3 border-b border-[hsl(215,20%,22%)] bg-[hsl(220,25%,13%)]">
-            <section.icon className="w-4 h-4 text-[hsl(200,98%,50%)]" />
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-[hsl(215,20%,60%)]">
+          <div className="flex items-center gap-2 px-5 py-3 border-b border-[hsl(210,12%,22%)] bg-[hsl(210,12%,13%)]">
+            <section.icon className="w-4 h-4 text-[hsl(210,12%,50%)]" />
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-[hsl(210,12%,60%)]">
               {section.title}
             </h2>
           </div>
@@ -166,7 +166,7 @@ export default function PortalDados() {
             {section.fields.map((f) =>
               f.value ? (
                 <div key={f.label}>
-                  <p className="text-[10px] uppercase tracking-wider text-[hsl(215,20%,45%)] font-medium">
+                  <p className="text-[10px] uppercase tracking-wider text-[hsl(210,12%,45%)] font-medium">
                     {f.label}
                   </p>
                   <p className="text-sm mt-0.5">{f.value}</p>
