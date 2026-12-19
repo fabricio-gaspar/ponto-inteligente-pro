@@ -18,6 +18,7 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { TenantAccessLinks } from '@/components/TenantAccessLinks';
+import { GeofenceMap } from '@/components/GeofenceMap';
 import { tenantUrl, validTenantSlug } from '@/services/tenantLinks';
 import { useOrganizationCompanies } from '@/hooks/useOrganizationCompanies';
 import { useToast } from '@/hooks/use-toast';
@@ -478,6 +479,9 @@ export default function RepConfig() {
               onChange={(value) => update('validarPerimetro', value)}
             />
             {config.validarPerimetro && (
+              <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">Toque no mapa para escolher o local. Você também pode informar as coordenadas abaixo. A precisão da localização varia conforme o aparelho.</p>
+              <GeofenceMap latitude={config.geofenceLatitude} longitude={config.geofenceLongitude} radius={config.raioPermitido} onSelect={(latitude, longitude) => setConfig(current => ({ ...current, geofenceLatitude: latitude, geofenceLongitude: longitude }))} />
               <div className="grid gap-4 sm:grid-cols-3">
                 <NumberField
                   label="Latitude"
@@ -498,6 +502,7 @@ export default function RepConfig() {
                   max={5000}
                   onChange={(value) => update('raioPermitido', value || 100)}
                 />
+              </div>
               </div>
             )}
           </CardContent>
