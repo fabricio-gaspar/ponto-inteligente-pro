@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/accordion';
 import { HelpCircle, BookOpen, MessageCircle, Video } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 const faqs = [
   {
@@ -24,7 +25,7 @@ const faqs = [
   {
     pergunta: 'Como funciona o cálculo de horas extras?',
     resposta:
-      'As horas extras são calculadas automaticamente com base no horário contratual. Extras em dias úteis vão para 50%, sábados 70%, domingos e feriados 100%.',
+      'Os cálculos consideram o horário e as regras configuradas para a empresa. Confira os percentuais e a compensação aplicáveis.',
   },
   {
     pergunta: 'Posso bater ponto sem internet?',
@@ -40,6 +41,7 @@ const faqs = [
 
 export default function Ajuda() {
   const { toast } = useToast();
+  const { activeOrganization } = useOrganization();
 
   const handleScrollToFaq = () => {
     document.getElementById('faq-section')?.scrollIntoView({ behavior: 'smooth' });
@@ -52,9 +54,8 @@ export default function Ajuda() {
     });
   };
 
-  const handleSuporte = () => {
-    window.open('mailto:suporte@pontowebpro.com.br?subject=Suporte PontoWeb Pro', '_blank');
-  };
+  const supportMessage = `Olá, preciso de suporte para o Sistema de Ponto.${activeOrganization?.nome ? ` Empresa: ${activeOrganization.nome}.` : ''} Assunto: `;
+  const supportUrl = `https://wa.me/5511997441875?text=${encodeURIComponent(supportMessage)}`;
 
   return (
     <AppLayout>
@@ -91,17 +92,19 @@ export default function Ajuda() {
             </CardContent>
           </Card>
 
-          <Card className="cursor-pointer hover:border-primary transition-colors" onClick={handleSuporte}>
+          <a href={supportUrl} target="_blank" rel="noopener noreferrer" className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Card className="h-full hover:border-primary transition-colors">
             <CardContent className="pt-6">
               <div className="flex flex-col items-center text-center">
                 <MessageCircle className="w-10 h-10 text-primary mb-3" />
                 <h3 className="font-medium">Suporte</h3>
                 <p className="text-sm text-muted-foreground">
-                  Fale com nossa equipe
+                  Fale com nossa equipe pelo WhatsApp
                 </p>
               </div>
             </CardContent>
           </Card>
+          </a>
         </div>
 
         <Card id="faq-section">

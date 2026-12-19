@@ -527,7 +527,7 @@ export default function FuncionarioForm() {
           {/* ABAS */}
           <div className="bg-card border rounded-lg overflow-hidden">
             <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList className="w-full justify-start rounded-none border-b bg-muted/30 h-auto p-0">
+              <TabsList className="w-full flex-wrap justify-start rounded-none border-b bg-muted/30 h-auto p-0">
                 <TabsTrigger
                   value="dados-genericos"
                   className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-3 text-sm"
