@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useOrganization } from '@/contexts/OrganizationContext';
 
 interface SystemConfig {
   systemTitle: string;
@@ -16,31 +17,42 @@ const defaultConfig: SystemConfig = {
   logo: null,
 };
 
+const eventName = 'pontowebpro-system-config-changed';
+const configKey = (organizationId: string) => `pontowebpro_geral_config:${organizationId}`;
+
+function readConfig(organizationId: string | null): SystemConfig {
+  if (!organizationId) return defaultConfig;
+  try {
+    const saved = localStorage.getItem(configKey(organizationId));
+    return saved ? { ...defaultConfig, ...JSON.parse(saved) } : defaultConfig;
+  } catch {
+    return defaultConfig;
+  }
+}
+
 export function useSystemConfig() {
-  const [config, setConfig] = useState<SystemConfig>(defaultConfig);
+  const { activeOrganizationId } = useOrganization();
+  const [state, setState] = useState(() => ({ organizationId: activeOrganizationId, config: readConfig(activeOrganizationId) }));
+  // Avoid showing the previous organization's name or logo before effects run.
+  const config = state.organizationId === activeOrganizationId ? state.config : readConfig(activeOrganizationId);
 
   useEffect(() => {
-    const saved = localStorage.getItem('pontowebpro_geral_config');
-    const logo = localStorage.getItem('pontowebpro_logo');
-    if (saved) {
-      setConfig({ ...defaultConfig, ...JSON.parse(saved), logo });
-    } else {
-      setConfig({ ...defaultConfig, logo });
-    }
-  }, []);
+    const refresh = () => setState({ organizationId: activeOrganizationId, config: readConfig(activeOrganizationId) });
+    refresh();
+    window.addEventListener(eventName, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener(eventName, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, [activeOrganizationId]);
 
   const updateConfig = (updates: Partial<SystemConfig>) => {
-    const newConfig = { ...config, ...updates };
-    setConfig(newConfig);
-    const { logo, ...rest } = newConfig;
-    localStorage.setItem('pontowebpro_geral_config', JSON.stringify(rest));
-    if (updates.logo !== undefined) {
-      if (updates.logo) {
-        localStorage.setItem('pontowebpro_logo', updates.logo);
-      } else {
-        localStorage.removeItem('pontowebpro_logo');
-      }
-    }
+    if (!activeOrganizationId) throw new Error('Selecione uma organização antes de salvar.');
+    const newConfig = { ...readConfig(activeOrganizationId), ...updates };
+    localStorage.setItem(configKey(activeOrganizationId), JSON.stringify(newConfig));
+    setState({ organizationId: activeOrganizationId, config: newConfig });
+    window.dispatchEvent(new Event(eventName));
   };
 
   return { config, updateConfig };

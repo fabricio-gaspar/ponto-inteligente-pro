@@ -5,8 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Settings, Save, Globe, Clock, ImagePlus, Trash2 } from 'lucide-react';
+import { Settings, Save, ImagePlus, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
 
@@ -19,9 +18,13 @@ export default function GeralConfig() {
   useEffect(() => { setLocalConfig(config); }, [config]);
 
   const handleSave = () => {
-    updateConfig(localConfig);
-    document.title = localConfig.systemTitle;
-    toast({ title: 'Configurações salvas', description: 'As configurações gerais foram atualizadas.' });
+    try {
+      updateConfig(localConfig);
+      document.title = localConfig.systemTitle;
+      toast({ title: 'Preferências salvas', description: 'As preferências foram salvas neste navegador para a organização atual.' });
+    } catch {
+      toast({ title: 'Não foi possível salvar', description: 'Verifique a organização ativa e o armazenamento do navegador.', variant: 'destructive' });
+    }
   };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -44,7 +47,7 @@ export default function GeralConfig() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><Settings className="w-6 h-6" />Configurações Gerais</h1>
-            <p className="text-muted-foreground">Personalize o sistema para sua empresa</p>
+            <p className="text-muted-foreground">Personalize a identificação neste navegador para a organização ativa</p>
           </div>
           <Button onClick={handleSave}><Save className="w-4 h-4 mr-2" />Salvar</Button>
         </div>
@@ -55,7 +58,7 @@ export default function GeralConfig() {
           <Card className="shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><ImagePlus className="w-5 h-5" />Logo da Empresa</CardTitle>
-              <CardDescription>Aparece no sidebar, header e relatórios</CardDescription>
+              <CardDescription>Aparece no menu e nos relatórios deste navegador</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-6">
@@ -96,47 +99,7 @@ export default function GeralConfig() {
             </CardContent>
           </Card>
 
-          <Card className="shadow-sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Globe className="w-5 h-5" />Localização</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label>Fuso Horário</Label>
-                <Select value={localConfig.timezone} onValueChange={v => setLocalConfig(p => ({ ...p, timezone: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="America/Sao_Paulo">Brasília (GMT-3)</SelectItem>
-                    <SelectItem value="America/Manaus">Manaus (GMT-4)</SelectItem>
-                    <SelectItem value="America/Belem">Belém (GMT-3)</SelectItem>
-                    <SelectItem value="America/Cuiaba">Cuiabá (GMT-4)</SelectItem>
-                    <SelectItem value="America/Rio_Branco">Rio Branco (GMT-5)</SelectItem>
-                    <SelectItem value="America/Noronha">Fernando de Noronha (GMT-2)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Formato de Hora</Label>
-                <Select value={localConfig.timeFormat} onValueChange={v => setLocalConfig(p => ({ ...p, timeFormat: v as '24h' | '12h' }))}>
-                  <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="24h">24 horas</SelectItem>
-                    <SelectItem value="12h">12 horas</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Idioma</Label>
-                <Select value={localConfig.language} onValueChange={v => setLocalConfig(p => ({ ...p, language: v }))}>
-                  <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pt-BR">Português (Brasil)</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">Outros idiomas em breve</p>
-              </div>
-            </CardContent>
-          </Card>
+          <p className="text-sm text-muted-foreground">O fuso utilizado no registro e nos cálculos pertence à configuração da organização e não é alterado nesta tela.</p>
         </div>
       </div>
     </AppLayout>
