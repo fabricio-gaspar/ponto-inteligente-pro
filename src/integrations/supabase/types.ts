@@ -2703,6 +2703,10 @@ export type Database = {
         Args: { p_action: string; p_payload?: Json }
         Returns: Json
       }
+      master_change_customer_plan: {
+        Args: { p_org: string; p_version: string; p_amount: number; p_starts: string; p_expected: string | null; p_reason: string; p_request: string }
+        Returns: Json
+      }
       master_customer_diagnostics: {
         Args: { p_organization_id: string }
         Returns: Json

@@ -28,6 +28,7 @@ export function CustomerDiagnostics({customer,session}:{customer:MasterCustomerD
   return <section className="master-panel master-customer-preview" aria-label="Diagnóstico do cliente">
     <div className="master-panel__heading"><div><p>ACOMPANHAMENTO</p><h2>Diagnóstico do cliente</h2><span>Uma visão da estrutura, dos registros financeiros e do suporte disponíveis para seu perfil.</span></div><button type="button" className="master-button master-button--secondary master-button--small" onClick={()=>void diagnostic.refetch()}>Atualizar</button></div>
     {diagnostic.isLoading?<p>Carregando diagnóstico...</p>:diagnostic.error?<p role="alert">Não foi possível carregar o diagnóstico. Tente atualizar.</p>:d&&<>
+      <p className="master-form-note">Consulta realizada em {new Date(d.checked_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}.</p>
       <dl className="master-detail-list">
         <div><dt>Assinatura</dt><dd>{({trialing:'Em avaliação',active:'Ativa',past_due:'Em atraso',suspended:'Suspensa',cancelled:'Cancelada'} as Record<string,string>)[customer.subscription_status||'']||'Não informada'}</dd></div>
         <div><dt>Avaliação até</dt><dd>{displayDate(customer.trial_ends_at)}</dd></div>

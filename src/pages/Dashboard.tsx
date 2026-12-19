@@ -24,6 +24,8 @@ import {
 } from '@/components/dashboard';
 
 const Dashboard = () => {
+  const [loadState, setLoadState] = useState<'loading'|'ready'|'error'>('loading');
+  const [reload, setReload] = useState(0);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [punches, setPunches] = useState<Punch[]>([]);
   const [syncPending, setSyncPending] = useState(0);
@@ -34,31 +36,32 @@ const Dashboard = () => {
 
   useEffect(() => {
     if (!activeOrganizationId) return;
+    let current = true;
+    setLoadState('loading');
     const load = async () => {
-      const today = new Date();
-      const [emps, pnch, occurrences] = await Promise.all([
-        getEmployeesLight(),
-        getPunchesBetween(
-          format(subDays(today, 6), 'yyyy-MM-dd'),
-          format(today, 'yyyy-MM-dd'),
-        ),
-        listAttendanceOccurrences({ status: 'pending' }),
-      ]);
-      setEmployees(emps as any);
-      setPunches(pnch);
-      setPendingOccurrences(occurrences);
+      try {
+        const today = new Date();
+        const [emps, pnch, occurrences] = await Promise.all([
+          getEmployeesLight(),
+          getPunchesBetween(format(subDays(today, 6), 'yyyy-MM-dd'), format(today, 'yyyy-MM-dd')),
+          listAttendanceOccurrences({ status: 'pending' }),
+        ]);
+        if (!current) return;
+        setEmployees(emps as Employee[]); setPunches(pnch); setPendingOccurrences(occurrences);
+        setLoadState('ready');
+      } catch {
+        if (current) setLoadState('error');
+      }
       try {
         const status = await getSyncStatus();
-        setSyncPending(status.pending);
-        setSyncOnline(status.isOnline);
-        setLastSync(status.lastSync || null);
+        if (current) { setSyncPending(status.pending); setSyncOnline(status.isOnline); setLastSync(status.lastSync || null); }
       } catch {
-        setSyncPending(0);
-        setSyncOnline(navigator.onLine);
+        if (current) { setSyncOnline(navigator.onLine); setLastSync(null); }
       }
     };
     void load();
-  }, [activeOrganizationId]);
+    return () => { current = false; };
+  }, [activeOrganizationId, reload]);
 
   const timezone = activeOrganization?.timezone || 'America/Sao_Paulo';
   const dateKey = (timestamp: string) =>
@@ -122,6 +125,9 @@ const Dashboard = () => {
 
         <Separator />
 
+        {loadState === 'loading' && <p role="status" className="rounded-lg border bg-card p-4">Carregando indicadores da empresa…</p>}
+        {loadState === 'error' && <div role="alert" className="rounded-lg border p-4">Não foi possível carregar os indicadores. <Button variant="outline" onClick={()=>setReload(v=>v+1)}>Tentar novamente</Button></div>}
+        {loadState === 'ready' && <>
         <DashboardIndicators
           employeeCount={activeEmployees.length}
           todayPunchesCount={todayPunches.length}
@@ -144,7 +150,7 @@ const Dashboard = () => {
             <CardContent className="pt-6 space-y-3">
               <div className="flex items-center gap-2">
                 <RefreshCw className="w-5 h-5 text-muted-foreground" />
-                <h3 className="font-semibold">Sincronização</h3>
+                <h3 className="font-semibold">Sincronização deste navegador</h3>
               </div>
               <div className="flex items-center gap-2">
                 {syncOnline ? <Wifi className="w-4 h-4 text-primary" /> : <WifiOff className="w-4 h-4 text-destructive" />}
@@ -155,12 +161,13 @@ const Dashboard = () => {
                 <Badge variant={syncPending > 0 ? 'destructive' : 'secondary'}>{syncPending}</Badge>
               </div>
               <p className="text-xs text-muted-foreground">
-                Última sync: {lastSync ? new Date(lastSync).toLocaleString('pt-BR') : 'Nunca'}
+                Última sincronização neste navegador: {lastSync ? new Date(lastSync).toLocaleString('pt-BR') : 'Nunca'}
               </p>
             </CardContent>
           </Card>
         </div>
 
+        </>}
         {/* Atalhos rápidos */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {[

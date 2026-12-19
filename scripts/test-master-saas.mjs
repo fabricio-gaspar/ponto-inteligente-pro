@@ -565,6 +565,14 @@ const applyLimits={organization_id:created.id,version_id:resourcePlan.version_id
 assert.equal((await resources('customer.apply_plan',applyLimits)).replayed,false);
 assert.equal((await resources('customer.apply_plan',applyLimits)).replayed,true);
 await assert.rejects(resources('customer.apply_plan',{...applyLimits,reason:'Outro motivo'}),/dados diferentes/);
+// Plan change applies terms and limits atomically and rejects stale versions.
+await db.exec('BEGIN');
+const changePlan=(expected,amount=11000)=>db.query("SELECT public.master_change_customer_plan($1,$2,$3,'2026-01-01',$4,'Mudança de teste',$5)",[created.id,resourcePlan.version_id,amount,expected,'30000000-0000-4000-8000-000000000081']);
+await db.exec('SAVEPOINT stale_plan');
+await assert.rejects(changePlan(null),/plano foi alterado/);
+await db.exec('ROLLBACK TO SAVEPOINT stale_plan');
+assert.equal((await changePlan(resourcePlan.version_id)).rows[0].master_change_customer_plan.replayed,false);
+await db.exec('ROLLBACK');
 const resourceState=await resources('customer.get',{organization_id:created.id});
 assert.equal(resourceState.items.find(i=>i.resource==='companies').resource_limit,1);
 assert.equal(resourceState.items.find(i=>i.resource==='sites').plan_limit,null);

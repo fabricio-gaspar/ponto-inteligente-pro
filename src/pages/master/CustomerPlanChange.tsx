@@ -1,0 +1,22 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { supabase } from '@/integrations/supabase/client';
+import { masterApi, resourcesApi, money, parseMoneyToCents, type MasterPlan, type MasterCustomerResources, type MasterPlanResource } from '@/services/master/masterApi';
+
+export function CustomerPlanChange({id}:{id:string}) {
+ const client=useQueryClient();const [open,setOpen]=useState(false);const [version,setVersion]=useState('');const [price,setPrice]=useState('');const [starts,setStarts]=useState('');const [reason,setReason]=useState('');const [request,setRequest]=useState('');
+ const plans=useQuery({queryKey:['master','plans'],queryFn:()=>masterApi<{items:MasterPlan[]}>('plans.list'),enabled:open});
+ const current=useQuery({queryKey:['master','customer-resources',id],queryFn:()=>resourcesApi<MasterCustomerResources>('customer.get',{organization_id:id}),enabled:open});
+ const limits=useQuery({queryKey:['master','plan-resources',version],queryFn:()=>resourcesApi<{items:MasterPlanResource[]}>('plan.get',{version_id:version}),enabled:open&&Boolean(version)});
+ const save=useMutation({mutationFn:async()=>{const amount=parseMoneyToCents(price);if(amount===null||!current.data||!limits.data)throw new Error('Confira os dados e limites.');const {error}=await supabase.rpc('master_change_customer_plan',{p_org:id,p_version:version,p_amount:amount,p_starts:starts,p_expected:current.data.version_id,p_reason:reason,p_request:request});if(error)throw new Error(error.message);},onSuccess:()=>{toast.success('Plano e limites atualizados.');setOpen(false);void client.invalidateQueries({queryKey:['master']});}});
+ const compatible=Boolean(current.data&&limits.data?.items.length===5&&limits.data.items.every(l=>l.configured&&(l.limit===null||l.limit>=(current.data?.items.find(c=>c.resource===l.resource)?.used??Infinity))));
+ const labels:Record<string,string>={employees:'Funcionários',companies:'Empresas',members:'Usuários',kiosks:'Quiosques',sites:'Locais'};
+ return <section className="master-panel"><div className="master-panel__heading"><div><p>GESTÃO DE PLANOS</p><h2>Alterar plano</h2><span>Compare o consumo antes de fazer upgrade ou downgrade.</span></div><button className="master-button master-button--secondary" onClick={()=>{setVersion('');setPrice('');setStarts('');setReason('');setRequest(crypto.randomUUID());save.reset();setOpen(!open);}}>{open?'Fechar':'Comparar planos'}</button></div>
+ {open&&<form className="master-form" onSubmit={e=>{e.preventDefault();if(compatible&&window.confirm('Confirmar a alteração do plano e dos limites?'))save.mutate();}}>
+ <label htmlFor="change-plan">Novo plano</label><select id="change-plan" required value={version} onChange={e=>{setVersion(e.target.value);const p=plans.data?.items.find(x=>x.version_id===e.target.value);setPrice(p?.monthly_cents!=null?(p.monthly_cents/100).toFixed(2).replace('.',','):'');}}><option value="">Selecione</option>{plans.data?.items.filter(p=>p.status==='active'&&p.version_id).map(p=><option key={p.id} value={p.version_id!}>{p.name} · {money(p.monthly_cents)}</option>)}</select>
+ {version&&limits.data&&current.data&&<dl className="master-detail-list">{limits.data.items.map(l=><div key={l.resource}><dt>{labels[l.resource]}</dt><dd>Uso {current.data.items.find(c=>c.resource===l.resource)?.used??'—'} · Novo limite {l.configured?(l.limit??'Ilimitado'):'Não configurado'}</dd></div>)}</dl>}
+ {version&&!compatible&&<p role="status">Confira os limites. O consumo atual precisa caber no novo plano.</p>}
+ <label htmlFor="change-price">Mensalidade contratada</label><input id="change-price" required value={price} onChange={e=>setPrice(e.target.value)}/><label htmlFor="change-start">Início das condições</label><input id="change-start" type="date" required value={starts} onChange={e=>setStarts(e.target.value)}/><label htmlFor="change-reason">Motivo</label><textarea id="change-reason" required minLength={5} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/>
+ <p className="master-form-note">Os limites entram em vigor imediatamente. Faturas existentes permanecem iguais. Não há cálculo proporcional automático.</p>{(plans.error||current.error||limits.error||save.error)&&<p role="alert">{[plans.error,current.error,limits.error,save.error].find(Boolean)?.message}</p>}<button className="master-button master-button--primary" disabled={!compatible||save.isPending}>Confirmar mudança</button></form>}</section>;
+}

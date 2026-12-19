@@ -118,6 +118,15 @@ export default function CartaoPonto() {
 }
 
 function CartaoPontoOrganizacao() {
+  const [simpleView, setSimpleView] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const before = () => setPrinting(true);
+    const after = () => setPrinting(false);
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); };
+  }, []);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -604,7 +613,7 @@ function CartaoPontoOrganizacao() {
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-slate-200 bg-slate-50">
           <div className="flex items-center gap-2"><Grid3X3 className="w-5 h-5 text-slate-600" /><h1 className="text-sm font-bold text-slate-700 uppercase tracking-wide">Cartão Ponto</h1></div>
           <div className="flex items-center gap-1 flex-wrap">
-            <Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3" onClick={handleSave} disabled={!cardReady} title="Salvar alterações"><Save className="w-4 h-4" /></Button>
+            <Button variant="default" size="sm" className="bg-primary hover:bg-primary/90 h-8 px-3" onClick={handleSave} disabled={!cardReady} title="Salvar alterações" aria-label="Salvar alterações"><Save className="w-4 h-4" /></Button>
             {assinaturaExistente ? (
               <Button
                 variant="outline"
@@ -683,9 +692,24 @@ function CartaoPontoOrganizacao() {
             </div>
           </div>
         </div>
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b bg-slate-50 print:hidden">
+          <span className="text-sm font-medium">Visualização</span>
+          <Button size="sm" variant={simpleView?'default':'outline'} aria-pressed={simpleView} onClick={()=>setSimpleView(true)}>Resumida</Button>
+          <Button size="sm" variant={!simpleView?'default':'outline'} aria-pressed={!simpleView} onClick={()=>setSimpleView(false)}>Completa</Button>
+          <span className="text-xs text-muted-foreground">{assinaturaExistente?'Período fechado':'Fechar período abrange toda a empresa selecionada.'}</span>
+        </div>
         <div className="flex-1 overflow-auto">
           {gridRows.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-400">Selecione um funcionário para exibir o cartão ponto.</div>
+          ) : simpleView && !printing ? (
+            <table className="w-full border-collapse text-sm min-w-[560px]">
+              <thead className="sticky top-0 bg-slate-100 text-slate-700"><tr>{['Data','Entrada','Saída / intervalo','Retorno','Saída','Situação'].map(label=><th key={label} className="text-left p-2 border-b">{label}</th>)}</tr></thead>
+              <tbody>{gridRows.map(row=><tr key={row.dateObj} className="border-b hover:bg-slate-50">
+                <td className="p-2 font-medium">{format(parseISO(row.dateObj),'dd/MM')} · {row.weekday}</td>
+                {(['e1','s1','e2','s2'] as const).map(field=>{const value=getTimeValue(row.dateObj,field,row[field]);return <td key={field} className="p-2"><button type="button" disabled={!cardReady||Boolean(assinaturaExistente)} className="rounded border px-2 py-1 tabular-nums hover:bg-slate-100" aria-label={`Editar ${field} em ${row.dateObj}`} onClick={()=>openEditDialog(row.dateObj,field,value)}>{value||'--:--'}</button></td>})}
+                <td className="p-2 text-xs">{getJustificativa(row.dateObj)?JUSTIFICATIVAS_CONFIG[getJustificativa(row.dateObj)!.tipo].label:row.isFolga?'Folga':timecardReportNotes(row).join(' · ')||'—'}{row.additionalPunches?.length>0&&<span className="block">Mais marcações na visão completa</span>}</td>
+              </tr>)}</tbody>
+            </table>
           ) : (
             <table className="w-full text-[11px] border-collapse min-w-[1400px]">
               <thead className="sticky top-0 z-10">
