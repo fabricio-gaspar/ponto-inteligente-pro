@@ -73,3 +73,7 @@
   .employee-home__greeting { margin: 26px 0 22px; }
   .employee-home__greeting h1 { font-size: 32px; }
 }
+
+.terminal-history-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.terminal-history-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 10px 0; border-top: 1px solid #d9dcde; }
+.terminal-history-list li span:first-child { font-weight: 700; overflow-wrap: anywhere; }

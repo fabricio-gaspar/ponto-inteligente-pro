@@ -78,6 +78,9 @@ export function FacialIdentification({ companyId, scope, stream, onIdentified, o
               await new Promise<void>(resolve=>window.setTimeout(resolve,900));
               continue;
             }
+            if (failure.code==='FACE_NOT_IDENTIFIED') {
+              throw new Error('Rosto não identificado com segurança. Olhe de frente, aproxime-se e procure uma luz uniforme. Se o erro continuar, peça ao responsável para conferir sua foto cadastrada.');
+            }
             throw new Error(failure.message);
           }
           if (!active) return;

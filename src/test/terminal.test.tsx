@@ -113,3 +113,37 @@ it('reabre a identificação sem preservar a pessoa anterior após falha facial'
   expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);
   expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch')).toBe(false);
 });
+
+it('mantém a tela inicial e o botão de ponto durante a captura',async()=>{
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Bater ponto'}));
+  expect(await screen.findByText('Simular identificação')).toBeInTheDocument();
+  expect(screen.getByRole('heading',{name:'Olá!'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Bater ponto'})).toBeDisabled();
+});
+it('exibe o histórico mínimo recebido do servidor',async()=>{
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):body.action==='history'?ok({items:[{name:'Pessoa Teste',timestamp:'2026-12-16T12:00:00Z',type:'INICIO_INTERVALO'}]}):ok({}));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Histórico'}));
+  expect(await screen.findByText('Pessoa Teste')).toBeInTheDocument();expect(screen.getByText(/Início do intervalo/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Fechar histórico'}));expect(screen.queryByText('Pessoa Teste')).not.toBeInTheDocument();
+});
+
+it('informa quando o histórico não puder ser consultado',async()=>{
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):fail(503));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Histórico'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar o histórico.');
+  expect(screen.queryByText('Nenhuma marcação hoje.')).not.toBeInTheDocument();
+});
+it('usa o relógio fornecido pelo servidor para iniciar uma marcação',async()=>{
+  const serverTime=new Date(Date.now()-3_600_000).toISOString();
+  mocks.invoke.mockImplementation(async (name,{body})=>{
+    if(name==='kiosk-terminal'&&body.action==='status')return ok({...config,serverTime,autoReturn:false});
+    if(name==='record-punch')return ok({punch:{punchId:'punch',timestamp:serverTime,type:'ENTRADA'},receipt:{number:'123',payloadHash:'abc'}});
+    if(name==='kiosk-terminal'&&body.action==='today')return ok({items:[]});return ok({});
+  });
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Bater ponto'}));
+  fireEvent.click(await screen.findByText('Simular identificação'));fireEvent.click(screen.getByText('Simular validação'));
+  await screen.findByText('Olá, Fabrício!');
+  const captured=mocks.invoke.mock.calls.find(call=>call[0]==='record-punch')?.[1].body.capturedAt;
+  expect(Math.abs(Date.parse(captured)-Date.parse(serverTime))).toBeLessThan(5000);
+});

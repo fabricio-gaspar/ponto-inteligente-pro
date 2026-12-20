@@ -13,6 +13,7 @@ interface EmployeeTimeClockProps {
   status: string;
   steps?: EmployeeClockStep[] | null;
   emptyMessage?: string;
+  beforeAction?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -27,7 +28,7 @@ function CornerLines({ className }: { className: string }) {
 }
 
 /** Visual shell only: callers supply the real clock, punches and action. */
-export function EmployeeTimeClock({ time, status, steps, emptyMessage, children }: EmployeeTimeClockProps) {
+export function EmployeeTimeClock({ time, status, steps, emptyMessage, beforeAction, children }: EmployeeTimeClockProps) {
   return (
     <section className="employee-clock-card" aria-label="Registro de ponto">
       <CornerLines className="employee-clock-card__lines employee-clock-card__lines--top" />
@@ -48,6 +49,7 @@ export function EmployeeTimeClock({ time, status, steps, emptyMessage, children 
             ))}
           </ol>
         ) : emptyMessage ? <p className="employee-clock-card__hint">{emptyMessage}</p> : null}
+        {beforeAction && <div className="employee-clock-card__before-action">{beforeAction}</div>}
         <div className="employee-clock-card__action">{children}</div>
       </div>
     </section>

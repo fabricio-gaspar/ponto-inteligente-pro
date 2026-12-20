@@ -24,3 +24,13 @@
 @keyframes face-capture-spin { to { transform: rotate(360deg); } }
 @media (max-height: 600px) and (orientation: landscape) { .terminal-face-stage { align-items: flex-start; } .face-capture__preview { height: 44vh; min-height: 160px; } }
 @media (prefers-reduced-motion: reduce) { .face-capture__spinner { animation: none; } }
+
+/* Embedded capture keeps the clock and primary action visible. */
+.employee-clock-card__before-action { margin: 0 0 16px; }
+.employee-clock-card__before-action .face-capture { padding: 16px; border-radius: 16px; background: #282e34; color: #f5f6f7; text-align: left; }
+.employee-clock-card__before-action .face-capture__preview { height: min(43svh, 380px); min-height: 200px; }
+.employee-clock-card__before-action .terminal-inline-status { padding: 20px 12px; border-radius: 12px; background: #f1f3f5; text-align: center; }
+.employee-clock-card__before-action .terminal-inline-status p { margin: 8px 0; }
+
+.employee-clock-card__before-action .terminal-inline-face { padding: 16px; border-radius: 16px; background: #282e34; color: #f5f6f7; }
+.employee-clock-card__before-action .terminal-inline-face .face-capture { padding: 0; }

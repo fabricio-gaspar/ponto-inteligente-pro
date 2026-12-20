@@ -31,6 +31,7 @@ interface EmployeeHomeProps {
   registerLabel?: string;
   registerIcon?: LucideIcon;
   registerAction?: React.ReactNode;
+  beforeRegister?: React.ReactNode;
   headerAction?: React.ReactNode;
   notice?: string;
   children?: React.ReactNode;
@@ -43,7 +44,7 @@ interface EmployeeHomeProps {
 export function EmployeeHome({
   brand, logo, employeeName, date, time, status, steps, timelineMessage, location,
   actions, navigation, onRegister, registerDisabled, registerLabel = 'Registrar ponto',
-  registerIcon: RegisterIcon = ScanFace, registerAction, headerAction, notice, children,
+  registerIcon: RegisterIcon = ScanFace, registerAction, beforeRegister, headerAction, notice, children,
   onSwitchUser, onNotifications, unreadNotifications,
 }: EmployeeHomeProps) {
   const name = employeeName?.trim().split(/\s+/)[0];
@@ -75,7 +76,7 @@ export function EmployeeHome({
           <p>{date}</p>
         </div>
 
-        <EmployeeTimeClock time={time} status={status} steps={steps} emptyMessage={timelineMessage}>
+        <EmployeeTimeClock time={time} status={status} steps={steps} emptyMessage={timelineMessage} beforeAction={beforeRegister}>
           {registerAction || <button className="employee-home__register" type="button" onClick={onRegister} disabled={registerDisabled}>
             <RegisterIcon size={27} strokeWidth={2} aria-hidden="true" />
             <span>{registerLabel}</span>
