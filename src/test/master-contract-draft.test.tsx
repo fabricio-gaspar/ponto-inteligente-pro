@@ -33,3 +33,24 @@ it('permite editar a minuta e salva apenas como rascunho', async () => {
   await waitFor(() => expect(mock.rpc).toHaveBeenCalledWith('master_saas', { p_action: 'contracts.create', p_payload: { organization_id: 'org-teste', title: 'Contrato de teste', content: edited } }));
   expect(mock.rpc.mock.calls.some(([, args]) => args.p_action === 'contracts.offer')).toBe(false);
 });
+
+it('não disponibiliza para aceite uma minuta com pendências marcadas', async () => {
+  mock.rpc.mockImplementation(async (_name, args) => {
+    switch (args.p_action) {
+      case 'session': return { data: { user_id: 'test-user', name: 'Teste', role: 'admin', permissions: ['contracts.read', 'contracts.write'] }, error: null };
+      case 'customers.list': return { data: { items: [], total: 0 }, error: null };
+      case 'contracts.list': return { data: { items: [{ id: 'contrato', version_id: 'versao', title: 'Minuta', organization_name: 'Cliente fictício', version: 1, status: 'draft', accepted_at: null }] }, error: null };
+      case 'contracts.versions': return { data: { items: [{ id: 'versao', version: 1, status: 'draft' }] }, error: null };
+      case 'contracts.get': return { data: { status: 'draft', content: 'Contrato [PENDENTE: completar]', content_hash: '123', accepted_at: null }, error: null };
+      default: return { data: {}, error: null };
+    }
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/master/contratos']}><Routes><Route path="/master/*" element={<Master/>}/></Routes></MemoryRouter></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Abrir contrato' }));
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Disponibilizar para aceite' }));
+  expect(await screen.findByText('Preencha as pendências do contrato antes de disponibilizá-lo.')).toBeInTheDocument();
+  expect(mock.rpc.mock.calls.some(([, args]) => args.p_action === 'contracts.offer')).toBe(false);
+  confirm.mockRestore();
+});
