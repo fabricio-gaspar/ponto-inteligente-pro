@@ -35,6 +35,8 @@ import { useOrganization } from '@/contexts/OrganizationContext';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
+import { BIOMETRIC_TERM_VERSION } from '../../../supabase/functions/_shared/employee-confirmation';
+import { isBiometricConsentCurrent } from '@/services/biometricConsentStatus';
 import {
   Dialog,
   DialogContent,
@@ -150,15 +152,22 @@ export default function FuncionarioForm() {
 
     if (error || !employee) return;
 
-    const { data: biometricConsent } = await supabase
-      .from('biometric_consents')
-      .select('id')
-      .eq('organization_id', activeOrganizationId)
-      .eq('employee_id', employeeId)
-      .order('data_aceite', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    setLgpdConsentRegistered(Boolean(biometricConsent));
+    const [consentResult, revocationResult] = await Promise.all([
+      supabase.from('biometric_consents').select('data_aceite')
+        .eq('organization_id', activeOrganizationId).eq('employee_id', employeeId)
+        .eq('versao_termo', BIOMETRIC_TERM_VERSION)
+        .order('data_aceite', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('audit_logs').select('timestamp')
+        .eq('organization_id', activeOrganizationId).eq('entity_id', employeeId)
+        .eq('action', 'EMPLOYEE_BIOMETRIC_CONSENT_REVOKED')
+        .order('timestamp', { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    const acceptedAt = consentResult.data?.data_aceite;
+    const revokedAt = revocationResult.data?.timestamp;
+    setLgpdConsentRegistered(!consentResult.error && !revocationResult.error && isBiometricConsentCurrent(acceptedAt, revokedAt));
+    if (consentResult.error || revocationResult.error) {
+      toast({ title: 'Não foi possível verificar a autorização facial', description: 'Atualize a página e tente novamente.', variant: 'destructive' });
+    }
 
     setFormData({
       nome: employee.nome,
@@ -225,7 +234,7 @@ export default function FuncionarioForm() {
       const d = new Date(employee.data_demissao + 'T00:00:00');
       setDemissaoText(format(d, 'dd/MM/yyyy'));
     }
-  }, [activeOrganizationId]);
+  }, [activeOrganizationId, toast]);
 
   useEffect(() => {
     void loadRelatedData();
@@ -926,7 +935,6 @@ export default function FuncionarioForm() {
                           setLgpdConsentDialogOpen(true);
                         } else {
                           setFormData({ ...formData, facial_enabled: checked });
-                          if (!checked) setLgpdConsentRegistered(false);
                         }
                       }}
                       disabled={!formData.foto_base64}
@@ -1049,10 +1057,10 @@ export default function FuncionarioForm() {
             <div className="space-y-4 py-2 text-sm text-foreground">
               <div className="bg-muted/40 rounded-lg p-4 space-y-2 text-xs leading-relaxed border">
                 <p className="font-semibold text-foreground">CONSENTIMENTO PESSOAL NECESSÁRIO</p>
-                <p>A gestão não pode declarar aceite pelo funcionário. Solicite que ele acesse Consentimento biométrico no portal, leia o termo e confirme sua própria senha.</p>
-                <p>A biometria só pode ser ativada após o aceite pessoal. A recusa ou revogação exige que a empresa ofereça alternativa de registro.</p>
+                <p>Salve o cadastro e a foto. No quiosque, peça ao funcionário que escolha “Autorizar biometria”, entre com seu número identificador e senha pessoal e leia o termo.</p>
+                <p>A biometria só pode ser ativada após a autorização pessoal. A recusa ou revogação exige que a empresa ofereça alternativa de registro.</p>
                 <p className="text-muted-foreground">
-                  O próprio funcionário deve ler e aceitar o termo no portal, confirmando sua senha. Este painel não registra aceite em nome dele.
+                  O responsável pode configurar a senha inicial na aba Equipamentos. O funcionário pode autorizar no quiosque ou no portal; este painel não registra o aceite em seu nome.
                 </p>
               </div>
             </div>
@@ -1070,7 +1078,7 @@ export default function FuncionarioForm() {
               <Button type="button" onClick={() => {
                 setFormData(prev => ({ ...prev, facial_enabled: false }));
                 setLgpdConsentDialogOpen(false);
-                toast({ title: 'Consentimento pessoal necessário', description: 'O próprio funcionário deve autorizar a biometria no portal. A gestão não pode assinar em seu nome.' });
+                toast({ title: 'Autorização pessoal necessária', description: 'Após salvar a foto, o próprio funcionário pode autorizar a biometria no quiosque.' });
               }}>Entendi</Button>
             </DialogFooter>
           </DialogContent>

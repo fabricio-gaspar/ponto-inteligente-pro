@@ -3,8 +3,10 @@ import { requirePaidFeature } from "../_shared/paid-access.ts";
 import {
   BIOMETRIC_TERM,
   BIOMETRIC_TERM_VERSION,
+  biometricTermVersionMatches,
   employeeMayConfirm,
   portalLevelAllowed,
+  portalSessionAllows,
 } from "../_shared/employee-confirmation.ts";
 import { portalPasswordFitsBcrypt } from "../_shared/portal-password.ts";
 import { corsHeaders } from "../_shared/http.ts";
@@ -50,6 +52,10 @@ interface PortalRequest {
   novaSenha?: string;
   confirmed?: boolean;
   occurrenceId?: string;
+  termVersion?: string;
+  termHash?: string;
+  sessionScope?: "kiosk_biometric";
+  companyId?: string;
 }
 
 interface PortalSession {
@@ -57,6 +63,7 @@ interface PortalSession {
   organizationId: string;
   employeeId: string;
   companyId: string;
+  scope: string;
 }
 
 async function sha256(value: string): Promise<string> {
@@ -93,7 +100,7 @@ async function authenticatePortal(req: Request): Promise<PortalSession> {
   const supabase = serviceClient();
   const { data: session, error } = await supabase
     .from("employee_portal_sessions")
-    .select("id, organization_id, employee_id, expires_at, revoked_at")
+    .select("id, organization_id, employee_id, expires_at, revoked_at, session_scope")
     .eq("token_hash", await sha256(token))
     .maybeSingle();
   if (
@@ -112,7 +119,8 @@ async function authenticatePortal(req: Request): Promise<PortalSession> {
     .eq("id", session.employee_id)
     .eq("organization_id", session.organization_id)
     .maybeSingle();
-  if (!employee?.ativo || !portalLevelAllowed(employee.portal_nivel)) {
+  if (!employee?.ativo ||
+      (session.session_scope !== "kiosk_biometric" && !portalLevelAllowed(employee.portal_nivel))) {
     throw new HttpError(
       403,
       "Acesso do funcionário inativo.",
@@ -127,6 +135,7 @@ async function authenticatePortal(req: Request): Promise<PortalSession> {
     organizationId: session.organization_id,
     employeeId: employee.id,
     companyId: employee.empresa_id,
+    scope: session.session_scope,
   };
 }
 
@@ -202,6 +211,10 @@ Deno.serve(async (req) => {
       occurrenceId: z.guid().optional(),
       novaSenha: z.string().max(1024).optional(),
       confirmed: z.boolean().optional(),
+      termVersion: z.string().optional(),
+      termHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+      sessionScope: z.literal("kiosk_biometric").optional(),
+      companyId: z.guid().optional(),
     }).safeParse(await req.json());
     if (!parsed.success) throw new HttpError(400, "Dados inválidos.");
     const body = parsed.data as PortalRequest;
@@ -224,7 +237,7 @@ Deno.serve(async (req) => {
         .in("status", ["active", "ATIVA", "ativa", "ACTIVE"])
         .maybeSingle();
       if (!organization) throw new HttpError(401, "Credenciais inválidas.");
-      await requirePaidFeature(organization.id, "portal");
+      await requirePaidFeature(organization.id, body.sessionScope === "kiosk_biometric" ? "kiosk" : "portal");
 
       const identifierHash = await sha256(`${organization.id}|${identifier}`);
       // Reserve before bcrypt so concurrent requests share the same limit.
@@ -248,7 +261,7 @@ Deno.serve(async (req) => {
         .maybeSingle();
       let authenticated = false;
       let mustChangePassword = false;
-      if (employee && portalLevelAllowed(employee.portal_nivel)) {
+      if (employee && (body.sessionScope === "kiosk_biometric" || portalLevelAllowed(employee.portal_nivel))) {
         const { data: credential } = await supabase
           .from("employee_portal_credentials")
           .select(
@@ -279,12 +292,14 @@ Deno.serve(async (req) => {
         }
       }
 
+      const scopeMatches = body.sessionScope !== "kiosk_biometric" ||
+        Boolean(body.companyId && employee?.empresa_id === body.companyId);
       // Record the outcome even when credentials are invalid. Forwarded IP is
       // diagnostic metadata and must not be used as an authorization signal.
       const { error: attemptError } = await supabase.from("portal_login_attempts")
-        .update({ succeeded: authenticated, source_ip: sourceIp(req) }).eq("id", attemptId);
+        .update({ succeeded: authenticated && scopeMatches, source_ip: sourceIp(req) }).eq("id", attemptId);
       if (attemptError) throw new HttpError(503, "Não foi possível validar o acesso agora.");
-      if (!employee || !authenticated) {
+      if (!employee || !authenticated || !scopeMatches) {
         throw new HttpError(401, "Credenciais inválidas.");
       }
       await supabase.from("employee_portal_credentials").update({
@@ -293,11 +308,13 @@ Deno.serve(async (req) => {
       }).eq("employee_id", employee.id);
 
       const token = randomToken();
-      const expiresAt = new Date(Date.now() + 8 * 60 * 60_000);
+      const scope = body.sessionScope === "kiosk_biometric" ? "kiosk_biometric" : "portal";
+      const expiresAt = new Date(Date.now() + (scope === "kiosk_biometric" ? 5 * 60_000 : 8 * 60 * 60_000));
       const { error: sessionError } = await supabase.from("employee_portal_sessions").insert({
         organization_id: organization.id,
         employee_id: employee.id,
         token_hash: await sha256(token),
+        session_scope: scope,
         expires_at: expiresAt.toISOString(),
         ip: sourceIp(req),
         user_agent: req.headers.get("user-agent"),
@@ -326,14 +343,18 @@ Deno.serve(async (req) => {
     }
 
     const portal = await authenticatePortal(req);
+    if (!portalSessionAllows(portal.scope, body.action)) {
+      throw new HttpError(403, "Operação não permitida para esta sessão.", "PORTAL_SCOPE_FORBIDDEN");
+    }
     if (body.action === "logout") {
-      await supabase.from("employee_portal_sessions")
+      const { error } = await supabase.from("employee_portal_sessions")
         .update({ revoked_at: new Date().toISOString() })
         .eq("id", portal.sessionId);
+      if (error) throw new HttpError(503, "Não foi possível encerrar a sessão.");
       return json(req, { success: true });
     }
 
-    await requirePaidFeature(portal.organizationId, "portal");
+    await requirePaidFeature(portal.organizationId, portal.scope === "kiosk_biometric" ? "kiosk" : "portal");
 
     if (body.action === "alterar-senha") {
       if (
@@ -613,6 +634,7 @@ Deno.serve(async (req) => {
       return json(req, {
         term: BIOMETRIC_TERM,
         version: BIOMETRIC_TERM_VERSION,
+        termHash: await sha256(BIOMETRIC_TERM),
         consent: consents?.[0] || null,
       });
     }
@@ -620,58 +642,34 @@ Deno.serve(async (req) => {
       body.action === "consentir-biometria" ||
       body.action === "revogar-biometria"
     ) {
+      const revoke = body.action === "revogar-biometria";
+      const termHash = await sha256(BIOMETRIC_TERM);
+      if (!revoke && ((portal.scope === "kiosk_biometric" && (!body.termVersion || !body.termHash)) ||
+          !biometricTermVersionMatches(body.termVersion) ||
+          (body.termHash !== undefined && body.termHash !== termHash))) {
+        throw new HttpError(409, "O termo foi atualizado. Consulte a versão vigente antes de consentir.", "BIOMETRIC_TERM_VERSION_MISMATCH");
+      }
       if (
         !employeeMayConfirm(
           body.confirmed,
           await verifyPassword(portal.employeeId, body.senha || ""),
         )
       ) throw new HttpError(401, "Confirme sua escolha e senha.");
-      const revoke = body.action === "revogar-biometria";
-      if (!revoke) {
-        await requirePaidFeature(portal.organizationId, "biometria");
-        const { error } = await supabase.from("biometric_consents").insert({
-          organization_id: portal.organizationId,
-          employee_id: portal.employeeId,
-          versao_termo: BIOMETRIC_TERM_VERSION,
-          hash_termo: await sha256(BIOMETRIC_TERM),
-          ip: sourceIp(req),
-          data_aceite: new Date().toISOString(),
-        });
-        if (error) throw error;
-      }
-      const { error: updateError } = await supabase.from("employees").update({
-        facial_enabled: !revoke,
-      }).eq("id", portal.employeeId).eq(
-        "organization_id",
-        portal.organizationId,
-      );
-      if (updateError) throw updateError;
-      if (revoke) {
-        const { error: sessionError } = await supabase.from(
-          "biometric_sessions",
-        ).update({ status: "failed" })
-          .eq("organization_id", portal.organizationId).eq(
-            "employee_id",
-            portal.employeeId,
-          ).in("status", ["created", "passed"]);
-        if (sessionError) throw sessionError;
-      }
-      const { error: auditError } = await supabase.from("audit_logs").insert({
-        organization_id: portal.organizationId,
-        action: revoke
-          ? "EMPLOYEE_BIOMETRIC_CONSENT_REVOKED"
-          : "EMPLOYEE_BIOMETRIC_CONSENT_SIGNED",
-        entity_type: "employee",
-        entity_id: portal.employeeId,
-        details: {
-          employeeId: portal.employeeId,
-          sessionId: portal.sessionId,
-          version: BIOMETRIC_TERM_VERSION,
-          ip: sourceIp(req),
-          termHash: await sha256(BIOMETRIC_TERM),
-        },
+      if (!revoke) await requirePaidFeature(portal.organizationId, "biometria");
+      const { error } = await supabase.rpc("record_employee_biometric_choice", {
+        p_session_id: portal.sessionId,
+        p_organization_id: portal.organizationId,
+        p_employee_id: portal.employeeId,
+        p_company_id: portal.companyId,
+        p_revoke: revoke,
+        p_version: BIOMETRIC_TERM_VERSION,
+        p_term_hash: termHash,
+        p_ip: sourceIp(req),
       });
-      if (auditError) throw auditError;
+      if (error?.code === "P0001") {
+        throw new HttpError(401, "Sessão do portal inválida ou expirada.", "INVALID_PORTAL_SESSION");
+      }
+      if (error) throw error;
       return json(req, { success: true });
     }
     if (body.action === "ocorrencias") {

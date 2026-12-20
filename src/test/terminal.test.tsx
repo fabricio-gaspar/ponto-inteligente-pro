@@ -10,6 +10,7 @@ vi.mock('@/services/terminalMode',()=>({isTerminalMode:()=>mocks.mode,setTermina
 vi.mock('@/integrations/supabase/client',()=>({supabase:{auth:{getSession:mocks.getSession,signOut:mocks.signOut}}}));
 vi.mock('@/components/kiosk/FacialIdentification',()=>({FacialIdentification:({onIdentified}:{onIdentified:(person:unknown)=>void})=><button onClick={()=>onIdentified({employeeId:'10000000-0000-4000-8000-000000000002',employeeName:'Fabrício Gaspar',companyId:'company'})}>Simular identificação</button>}));
 vi.mock('@/components/kiosk/BiometricLiveness',()=>({BiometricLiveness:({onVerified,onRetryIdentification}:{onVerified:(session:string,scores:object,frame:string)=>void;onRetryIdentification?:()=>void})=><><button onClick={()=>onVerified('10000000-0000-4000-8000-000000000003',{},'image')}>Simular validação</button>{onRetryIdentification&&<button onClick={onRetryIdentification}>Simular nova tentativa</button>}</>}));
+vi.mock('@/components/kiosk/KioskBiometricConsent',()=>({KioskBiometricConsent:({organizationSlug,companyId,onCancel,onComplete}:{organizationSlug:string;companyId:string;onCancel:()=>void;onComplete:()=>void})=><div><p>Autorização de {organizationSlug} / {companyId}</p><button onClick={onCancel}>Cancelar autorização</button><button onClick={onComplete}>Concluir autorização simulada</button></div>}));
 const config={organizationId:'10000000-0000-4000-8000-000000000001',companyId:'company',organizationName:'ANJOLAV',companyName:'São Roque',timezone:'America/Sao_Paulo',registrationRequired:false,biometricsRequired:true,locationRequired:false,fullscreenAuto:false,soundEnabled:false,autoReturn:true,returnSeconds:5};
 const renderTerminal=(path='/terminal')=>render(<MemoryRouter initialEntries={[path]}><Terminal/></MemoryRouter>);
 const ok=(data:unknown)=>({data,error:null});
@@ -21,6 +22,27 @@ it('recusa usar um aparelho vinculado ao abrir o endereço de outra empresa',asy
   render(<MemoryRouter initialEntries={['/quiosque/empresa-b']}><Routes><Route path="/quiosque/:slug" element={<Terminal/>}/></Routes></MemoryRouter>);
   expect(await screen.findByText('Endereço indisponível')).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Registrar ponto'})).not.toBeInTheDocument();
+});
+it('oferece autorização pessoal sem iniciar a câmera ou registrar ponto',async()=>{
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok({...config,organizationSlug:'empresa-a'}):ok({}));
+  renderTerminal(); fireEvent.click(await screen.findByRole('button',{name:'Autorizar biometria'}));
+  expect(screen.getByText('Autorização de empresa-a / company')).toBeInTheDocument();
+  expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+  expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch')).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Concluir autorização simulada'}));
+  expect(await screen.findByText(/Autorização registrada/)).toBeInTheDocument();
+});
+it('oferece autorização ao informar matrícula sem biometria ativa',async()=>{
+  mocks.invoke.mockImplementation(async (name,{body})=>{
+    if(name==='kiosk-terminal'&&body.action==='status')return ok({...config,organizationSlug:'empresa-a',registrationRequired:true});
+    if(name==='kiosk-directory')return ok({employees:[{id:'employee',nome:'Teste',empresa_id:'company',facial_enabled:false}]});
+    return ok({});
+  });
+  renderTerminal(); fireEvent.change(await screen.findByLabelText('Matrícula'),{target:{value:'9001'}});
+  fireEvent.click(screen.getByRole('button',{name:'Continuar'}));
+  expect(await screen.findByText('Autorização de empresa-a / company')).toBeInTheDocument();
+  expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+  expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch')).toBe(false);
 });
 it('envia o identificador da empresa junto ao código de vinculação',async()=>{
   mocks.getSession.mockResolvedValue({data:{session:null}});

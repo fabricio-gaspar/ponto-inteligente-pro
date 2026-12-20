@@ -387,4 +387,9 @@ assert.ok(documentBucket.rows[0].allowed_mime_types.includes('application/pdf'))
 assert.ok(!documentBucket.rows[0].allowed_mime_types.includes('text/html'));
 console.log('private document upload limits validated');
 
+await database.exec('BEGIN');
+await database.exec(await readFile(resolve('scripts/test-transactional-biometric-consent.sql'), 'utf8'));
+await database.exec('ROLLBACK');
+console.log('transactional biometric consent and revocation validated');
+
 await database.close();
