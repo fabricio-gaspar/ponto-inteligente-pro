@@ -13,7 +13,7 @@ REVOKE ALL ON license_private.contract_links FROM PUBLIC, anon, authenticated;
 -- offered text. It cannot detect conflicting clauses elsewhere in that text.
 CREATE FUNCTION license_private.proposal_contract_block(p license_private.proposals)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
-  SELECT format(E'Proposta de licenças: %s\nQuantidade: %s\nPreço por licença/mês: R$ 6,99\nTotal mensal: %s centavos\nPagamento antecipado.\nPrazo: 12 meses, cancelável sem multa.\nAcréscimos no mês: cobrança proporcional aos dias restantes do ciclo.\nRenovação automática após 12 meses, com aviso prévio.',
+  SELECT format(E'Proposta de licenças: %s\nQuantidade: %s\nPreço por licença/mês: R$ 6,99\nTotal mensal: %s centavos\nPagamento antecipado.\nPrazo: 12 meses, cancelável sem multa.\nCiclo mensal a partir do dia da contratação; na ausência do dia, usar o último dia do mês e preservar a âncora.\nAcréscimos no ciclo: cobrança proporcional aos dias restantes.\nRenovação automática após 12 meses, com aviso prévio por e-mail 30 dias antes.',
     p.id, p.quantity, p.monthly_total_cents);
 $$;
 REVOKE ALL ON FUNCTION license_private.proposal_contract_block(license_private.proposals) FROM PUBLIC, anon, authenticated;
