@@ -1,6 +1,6 @@
 {
-  "name": "PontoWeb Pro",
-  "short_name": "PontoWeb",
+  "name": "WF Ponto",
+  "short_name": "WF Ponto",
   "description": "REP-P Digital - Registro Eletrônico de Ponto via Programa",
   "start_url": "#/kiosk",
   "display": "standalone",

@@ -116,7 +116,7 @@ export default function PortalLogin() {
         </div>
 
         <p className="text-center text-xs text-[hsl(210,12%,40%)] mt-6">
-          PontoWeb Pro &bull; Portal do Funcionário
+          WF Ponto &bull; Portal do Funcionário
         </p>
       </div>
     </div>

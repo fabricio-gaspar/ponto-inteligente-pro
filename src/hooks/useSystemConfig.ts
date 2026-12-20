@@ -11,7 +11,7 @@ interface SystemConfig {
 }
 
 const defaultConfig: SystemConfig = {
-  systemTitle: 'PontoWeb Pro',
+  systemTitle: 'WF Ponto',
   timezone: 'America/Sao_Paulo',
   timeFormat: '24h',
   language: 'pt-BR',

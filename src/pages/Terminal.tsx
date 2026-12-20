@@ -73,7 +73,9 @@ export default function Terminal() {
   const {slug}=useParams();
   const testMode=new URLSearchParams(search).get('teste')==='1';
   const testCaptureRef=useRef(false);const positionRef=useRef<Position|null>(null);
-  const [config,setConfig]=useState<TerminalConfig|null>(null);const [loading,setLoading]=useState(true);const [code,setCode]=useState('');const [busy,setBusy]=useState(false);const [wrongTenant,setWrongTenant]=useState(false);
+  const [config,setConfig]=useState<TerminalConfig|null>(null);
+  useEffect(() => { document.title = config?.organizationName ? `${config.organizationName} | WF Ponto` : 'WF Ponto | Quiosque'; }, [config?.organizationName]);
+  const [loading,setLoading]=useState(true);const [code,setCode]=useState('');const [busy,setBusy]=useState(false);const [wrongTenant,setWrongTenant]=useState(false);
   const [view,setView]=useState<View>('home');const [message,setMessage]=useState('');const [employee,setEmployee]=useState<TerminalEmployee|null>(null);const [registration,setRegistration]=useState('');
   const [stream,setStream]=useState<MediaStream|null>(null);const streamRef=useRef<MediaStream|null>(null);const audioRef=useRef<AudioContext|null>(null);const attemptRef=useRef(0);const resetTimer=useRef<number|null>(null);
   const [punch,setPunch]=useState<RecordResult['punch']|null>(null);const [receipt,setReceipt]=useState<Receipt|null>(null);const [today,setToday]=useState<PunchItem[]>([]);const [now,setNow]=useState(new Date());

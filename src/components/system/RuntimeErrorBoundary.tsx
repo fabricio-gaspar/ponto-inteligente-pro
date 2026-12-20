@@ -38,7 +38,7 @@ export class RuntimeErrorBoundary extends Component<
           role="alert"
         >
           <p className="text-sm font-semibold uppercase tracking-wide text-primary">
-            PontoWeb Pro
+            WF Ponto
           </p>
           <h1 className="mt-3 text-2xl font-bold">
             Não foi possível abrir esta tela

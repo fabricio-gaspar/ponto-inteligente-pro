@@ -63,7 +63,7 @@ export default function Ajuda() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Central de Ajuda</h1>
           <p className="text-muted-foreground">
-            Tire suas dúvidas sobre o PontoWeb Pro
+            Tire suas dúvidas sobre o WF Ponto
           </p>
         </div>
 

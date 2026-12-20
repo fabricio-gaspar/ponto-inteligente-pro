@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useTenantBranding } from '@/hooks/useTenantBranding';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { tenantPath, validTenantSlug } from '@/services/tenantLinks';
 import { supabase } from '@/integrations/supabase/client';
@@ -23,6 +24,8 @@ export default function Auth() {
   const navigate = useNavigate();
   const location = useLocation();
   const requested = new URLSearchParams(location.search).get('empresa') || undefined;
+  const { branding } = useTenantBranding(validTenantSlug(requested) ? requested : null);
+  useEffect(() => { document.title = branding?.name ? `${branding.name} | WF Ponto` : 'WF Ponto | Acesso'; }, [branding?.name]);
   const destination = validTenantSlug(requested) ? tenantPath(requested, 'gestao') : '/dashboard';
   const { user } = useAuth();
 
@@ -80,7 +83,7 @@ export default function Auth() {
             <Clock className="w-9 h-9 text-primary-foreground" />
           </div>
           <div className="text-center">
-            <h1 className="text-xl font-semibold text-[#20262c] tracking-wide">PontoWeb Pro</h1>
+            <h1 className="text-xl font-semibold text-[#20262c] tracking-wide">{branding?.name || "WF Ponto"}</h1>
             <p className="text-sm text-[#68747e] mt-1">Gestão de jornada</p>
           </div>
         </div>
