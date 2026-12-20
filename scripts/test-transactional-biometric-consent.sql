@@ -102,22 +102,6 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 
--- The regression fixture replays older Drizzle guards after Supabase migrations.
--- Restore the current guard only when the administrative migration is present.
-DO $restore_guard$ BEGIN
- IF to_regprocedure('public.biometric_employee_eligible(uuid,uuid)') IS NOT NULL THEN
-  EXECUTE $guard$CREATE OR REPLACE FUNCTION public.guard_employee_biometric_enable() RETURNS trigger
-   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $body$
-   BEGIN
-    IF NEW.facial_enabled AND (TG_OP='INSERT' OR NOT OLD.facial_enabled) AND
-     NOT public.biometric_employee_eligible(NEW.organization_id,NEW.id) THEN
-     RAISE EXCEPTION 'Funcionário sem autorização biométrica vigente' USING ERRCODE='42501';
-    END IF;
-    RETURN NEW;
-   END $body$$guard$;
- END IF;
-END $restore_guard$;
-
 -- Synthetic data only; run inside a transaction that will be rolled back.
 DO $$
 DECLARE f record; emp uuid; aid uuid; sid uuid; consent_session uuid; digest_value text;
@@ -127,7 +111,6 @@ DECLARE f record; emp uuid; aid uuid; sid uuid; consent_session uuid; digest_val
  operator_id uuid := '10000000-0000-4000-8000-000000000003';
  n int;
 BEGIN
- IF to_regprocedure('public.biometric_employee_eligible(uuid,uuid)') IS NULL OR to_regclass('public.aws_face_enrollments') IS NULL THEN RETURN; END IF;
  SELECT * INTO STRICT f FROM punch_fixture;
  INSERT INTO public.employees(nome,cpf,matricula,empresa_id,horario_id,organization_id,foto_base64)
  SELECT 'Teste autorização','11111111111','ADMIN-BIO',empresa_id,horario_id,organization_id,'synthetic-photo'
@@ -174,16 +157,20 @@ BEGIN
  ASSERT EXISTS(SELECT FROM public.audit_logs WHERE entity_id=emp::text AND action='BIOMETRIC_ADMIN_AUTHORIZED' AND user_id=owner_id AND details->>'authorizationId'=aid::text);
  BEGIN PERFORM public.set_biometric_administrative_authorization(f.organization_id,emp,true,'outra',NULL);
   RAISE EXCEPTION 'duplicata aceita'; EXCEPTION WHEN unique_violation THEN NULL; END;
- digest_value := encode(digest(convert_to('synthetic-photo','UTF8'),'sha256'),'hex');
- ASSERT public.store_uniface_face_reference(f.organization_id,emp,digest_value,repeat('x',80),'admin',NULL,NULL,owner_id);
- INSERT INTO public.aws_face_enrollments(organization_id,company_id,employee_id,administrative_authorization_id,face_id,photo_sha256)
- VALUES(f.organization_id,f.empresa_id,emp,aid,'synthetic-face',repeat('a',64));
- BEGIN UPDATE public.aws_face_enrollments SET administrative_authorization_id=gen_random_uuid() WHERE employee_id=emp;
-  RAISE EXCEPTION 'autorização AWS inexistente aceita'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- INSERT INTO public.aws_liveness_attempts(organization_id,company_id,user_id,provider_session_id,status,expires_at)
- VALUES(f.organization_id,f.empresa_id,owner_id,'synthetic-aws-admin','processing',clock_timestamp()+interval '5 minutes') RETURNING id INTO aws_attempt;
- aws_session := public.finish_aws_liveness_attempt(aws_attempt,emp,0.9,0.99,repeat('b',64));
- ASSERT EXISTS(SELECT FROM public.biometric_sessions WHERE id=aws_session AND status='passed');
+ IF to_regprocedure('public.store_uniface_face_reference(uuid,uuid,text,text,text,uuid,text,uuid)') IS NOT NULL THEN
+  digest_value := encode(digest(convert_to('synthetic-photo','UTF8'),'sha256'),'hex');
+  ASSERT public.store_uniface_face_reference(f.organization_id,emp,digest_value,repeat('x',80),'admin',NULL,NULL,owner_id);
+ END IF;
+ IF to_regclass('public.aws_face_enrollments') IS NOT NULL THEN
+  INSERT INTO public.aws_face_enrollments(organization_id,company_id,employee_id,administrative_authorization_id,face_id,photo_sha256)
+  VALUES(f.organization_id,f.empresa_id,emp,aid,'synthetic-face',repeat('a',64));
+  BEGIN UPDATE public.aws_face_enrollments SET administrative_authorization_id=gen_random_uuid() WHERE employee_id=emp;
+   RAISE EXCEPTION 'autorização AWS inexistente aceita'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  INSERT INTO public.aws_liveness_attempts(organization_id,company_id,user_id,provider_session_id,status,expires_at)
+  VALUES(f.organization_id,f.empresa_id,owner_id,'synthetic-aws-admin','processing',clock_timestamp()+interval '5 minutes') RETURNING id INTO aws_attempt;
+  aws_session := public.finish_aws_liveness_attempt(aws_attempt,emp,0.9,0.99,repeat('b',64));
+  ASSERT EXISTS(SELECT FROM public.biometric_sessions WHERE id=aws_session AND status='passed');
+ END IF;
  INSERT INTO public.biometric_sessions(organization_id,employee_id,provider,provider_session_id,status,expires_at)
  VALUES(f.organization_id,emp,'uniface-4.5.0-passive-v1','synthetic-admin-proof','passed',clock_timestamp()+interval '5 minutes') RETURNING id INTO sid;
  ALTER TABLE public.audit_logs ADD CONSTRAINT test_admin_revoke_audit_failure CHECK (action <> 'BIOMETRIC_ADMIN_REVOKED') NOT VALID;
@@ -197,8 +184,10 @@ BEGIN
  ASSERT NOT public.biometric_employee_eligible(f.organization_id,emp);
  ASSERT (SELECT NOT facial_enabled FROM public.employees WHERE id=emp);
  ASSERT (SELECT status='failed' FROM public.biometric_sessions WHERE id=sid);
- ASSERT (SELECT status='failed' FROM public.biometric_sessions WHERE id=aws_session);
- ASSERT NOT EXISTS(SELECT FROM public.uniface_face_references WHERE employee_id=emp);
+ IF aws_session IS NOT NULL THEN ASSERT (SELECT status='failed' FROM public.biometric_sessions WHERE id=aws_session); END IF;
+ IF to_regclass('public.uniface_face_references') IS NOT NULL THEN
+  ASSERT NOT EXISTS(SELECT FROM public.uniface_face_references WHERE employee_id=emp);
+ END IF;
  ASSERT EXISTS(SELECT FROM public.biometric_administrative_authorizations WHERE id=aid AND revoked_by=owner_id AND revocation_reason='encerramento');
  ASSERT EXISTS(SELECT FROM public.audit_logs WHERE entity_id=emp::text AND action='BIOMETRIC_ADMIN_REVOKED' AND user_id=owner_id);
  BEGIN UPDATE public.employees SET facial_enabled=true WHERE id=emp;

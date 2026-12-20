@@ -21,9 +21,11 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `../../supabase/migrations/20261226000000_sao_roque_2027_holidays.sql` | Datas móveis de São Roque em 2027 conforme calendário consultado |
 | `../../supabase/migrations/20261227000000_hour_bank_balance.sql` | Extrato e validação do saldo do banco de horas |
 | `../../supabase/migrations/20261230000000_transactional_biometric_consent.sql` | Sessão restrita e registro transacional da decisão biométrica |
+| `../../supabase/migrations/20261231000000_biometric_request.sql` | Solicitação administrativa de biometria |
+| `../../supabase/migrations/20270101000000_biometric_administrative_authorization.sql` | Autorização administrativa de biometria e auditoria |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
 
-Com as migrações incluídas, a instalação final contém 48 tabelas e 61 funções públicas, 143 índices, 65 triggers e 84 políticas públicas.
+Com as migrações incluídas, a instalação final contém 49 tabelas e 65 funções públicas, 145 índices, 66 triggers e 85 políticas públicas.
 
 A estrutura foi extraída por definições de catálogo do banco atual, sem exportar seus registros. A origem usa PostgreSQL 17.6.
 

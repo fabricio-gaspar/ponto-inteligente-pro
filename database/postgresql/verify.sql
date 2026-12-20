@@ -7,39 +7,39 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');
-  IF actual <> 48 THEN
-    RAISE EXCEPTION 'Esperadas 48 tabelas públicas; encontradas %', actual;
+  IF actual <> 49 THEN
+    RAISE EXCEPTION 'Esperadas 49 tabelas públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public';
-  IF actual <> 61 THEN
-    RAISE EXCEPTION 'Esperadas 61 funções públicas; encontradas %', actual;
+  IF actual <> 65 THEN
+    RAISE EXCEPTION 'Esperadas 65 funções públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public';
-  IF actual <> 143 THEN
-    RAISE EXCEPTION 'Esperados 143 índices públicos; encontrados %', actual;
+  IF actual <> 145 THEN
+    RAISE EXCEPTION 'Esperados 145 índices públicos; encontrados %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND NOT t.tgisinternal;
-  IF actual <> 65 THEN
-    RAISE EXCEPTION 'Esperados 65 triggers públicos; encontrados %', actual;
+  IF actual <> 66 THEN
+    RAISE EXCEPTION 'Esperados 66 triggers públicos; encontrados %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public';
-  IF actual <> 84 THEN
-    RAISE EXCEPTION 'Esperadas 84 políticas públicas; encontradas %', actual;
+  IF actual <> 85 THEN
+    RAISE EXCEPTION 'Esperadas 85 políticas públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -69,13 +69,15 @@ $structure$;
 BEGIN;
 INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
   ('10000000-0000-4000-8000-000000000001', 'tenant-a@example.test', '{"nome":"Teste A"}'),
-  ('10000000-0000-4000-8000-000000000002', 'tenant-b@example.test', '{"nome":"Teste B"}');
+  ('10000000-0000-4000-8000-000000000002', 'tenant-b@example.test', '{"nome":"Teste B"}'),
+  ('10000000-0000-4000-8000-000000000003', 'operator@example.test', '{"nome":"Operador"}');
 INSERT INTO public.organizations (id, nome, slug) VALUES
   ('20000000-0000-4000-8000-000000000001', 'Tenant A', 'tenant-a'),
   ('20000000-0000-4000-8000-000000000002', 'Tenant B', 'tenant-b');
 INSERT INTO public.organization_memberships (organization_id, user_id, role) VALUES
   ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'owner'),
-  ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 'owner');
+  ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000002', 'owner'),
+  ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000003', 'operator');
 INSERT INTO public.companies (
   nome, tipo_documento, cnpj, responsavel_nome, responsavel_cargo, organization_id
 ) VALUES

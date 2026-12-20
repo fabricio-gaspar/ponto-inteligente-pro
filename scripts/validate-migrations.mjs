@@ -110,6 +110,13 @@ for (const file of (await readdir(drizzleDirectory)).filter(file => file.endsWit
   console.log(`ok drizzle ${file}`);
 }
 
+// Drizzle 0006 predates the administrative authorization migration. Replay
+// its actual employee guard, not a test copy, after the older Drizzle functions.
+const biometricMigration = await readFile(resolve('supabase/migrations/20270101000000_biometric_administrative_authorization.sql'), 'utf8');
+const biometricGuardMatches = [...biometricMigration.matchAll(/CREATE OR REPLACE FUNCTION public\.guard_employee_biometric_enable\(\) RETURNS trigger[\s\S]*?END \$\$;/g)];
+assert.equal(biometricGuardMatches.length, 1, 'Expected exactly one biometric employee guard in the migration');
+await database.exec(biometricGuardMatches[0][0]);
+
 // Drizzle 0006 predates the merged fiscal policy; restore the newer guard.
 await database.exec(await readFile(resolve('supabase/migrations/20261217103000_reconcile_period_reopening.sql'), 'utf8'));
 
@@ -388,6 +395,10 @@ assert.ok(!documentBucket.rows[0].allowed_mime_types.includes('text/html'));
 console.log('private document upload limits validated');
 
 await database.exec('BEGIN');
+const biometricProofFixtures = await database.sql`SELECT
+  to_regclass('public.aws_face_enrollments') IS NOT NULL AS aws,
+  to_regprocedure('public.store_uniface_face_reference(uuid,uuid,text,text,text,uuid,text,uuid)') IS NOT NULL AS uniface`;
+assert.deepEqual(biometricProofFixtures.rows[0], { aws: true, uniface: true }, 'Full biometric proof fixtures are required');
 await database.exec(await readFile(resolve('scripts/test-transactional-biometric-consent.sql'), 'utf8'));
 await database.exec('ROLLBACK');
 console.log('transactional biometric consent and revocation validated');
