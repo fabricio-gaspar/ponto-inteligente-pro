@@ -36,6 +36,7 @@ psql "$DATABASE_URL" \
   -f "$script_dir/../../supabase/migrations/20261227000000_hour_bank_balance.sql" \
   -f "$script_dir/../../supabase/migrations/20261228000000_secure_portal_login_reservations.sql" \
   -f "$script_dir/../../supabase/migrations/20261228010000_limit_employee_document_uploads.sql" \
-  -f "$script_dir/../../supabase/migrations/20261230000000_transactional_biometric_consent.sql"
+  -f "$script_dir/../../supabase/migrations/20261230000000_transactional_biometric_consent.sql" \
+  -f "$script_dir/../../supabase/migrations/20270102000000_prepaid_license_proposals.sql"
 
 printf 'Estrutura instalada. Execute verify.sql para validar a instalação.\n'
