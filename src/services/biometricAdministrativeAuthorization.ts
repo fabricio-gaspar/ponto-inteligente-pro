@@ -1,6 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 
-// Contrato pendente no backend; os tipos gerados serão atualizados quando a RPC existir.
+// A tipagem da RPC acompanha a migração de autorização administrativa.
 type AdministrativeRpc = (name: 'set_biometric_administrative_authorization', args: {
   p_organization_id: string;
   p_employee_id: string;

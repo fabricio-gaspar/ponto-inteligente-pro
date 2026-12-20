@@ -148,10 +148,9 @@ export default function FuncionarioForm() {
 
     if (error || !employee) return;
 
-    setSavedBiometricRequested(employee.biometric_requested ?? employee.facial_enabled);
     setBiometricJustification('');
 
-    const [consentResult, revocationResult] = await Promise.all([
+    const [consentResult, revocationResult, administrativeResult] = await Promise.all([
       supabase.from('biometric_consents').select('data_aceite')
         .eq('organization_id', activeOrganizationId).eq('employee_id', employeeId)
         .eq('versao_termo', BIOMETRIC_TERM_VERSION)
@@ -160,7 +159,16 @@ export default function FuncionarioForm() {
         .eq('organization_id', activeOrganizationId).eq('entity_id', employeeId)
         .eq('action', 'EMPLOYEE_BIOMETRIC_CONSENT_REVOKED')
         .order('timestamp', { ascending: false }).limit(1).maybeSingle(),
+      (supabase as any).from('biometric_administrative_authorizations').select('id')
+        .eq('organization_id', activeOrganizationId).eq('employee_id', employeeId)
+        .is('revoked_at', null).limit(1).maybeSingle(),
     ]);
+    if (administrativeResult.error) {
+      toast({ title: 'Não foi possível verificar a habilitação administrativa', variant: 'destructive' });
+      return;
+    }
+    const administrativeEnabled = Boolean(administrativeResult.data);
+    setSavedBiometricRequested(administrativeEnabled);
     const acceptedAt = consentResult.data?.data_aceite;
     const revokedAt = revocationResult.data?.timestamp;
     setLgpdConsentRegistered(!consentResult.error && !revocationResult.error && isBiometricConsentCurrent(acceptedAt, revokedAt));
@@ -194,7 +202,7 @@ export default function FuncionarioForm() {
       observacoes: employee.observacoes || '',
       matricula: employee.matricula,
       facial_enabled: employee.facial_enabled,
-      biometric_requested: employee.biometric_requested ?? employee.facial_enabled,
+      biometric_requested: administrativeEnabled,
       ativo: employee.ativo,
       // Dados Adicionais
       endereco: (employee as any).endereco || '',
