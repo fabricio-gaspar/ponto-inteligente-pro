@@ -22,3 +22,11 @@ export function resolvePontoHost(hostname: string): PontoHost {
   }
   return { kind: 'organization', slug };
 }
+
+/** Device cookies must be issued and read on the kiosk's own HTTPS origin. */
+export function terminalApiUrl(hostname: string, origin: string, configuredUrl: string): string {
+  const host = resolvePontoHost(hostname);
+  return (host.kind === 'master' || host.kind === 'organization') && origin.startsWith('https://')
+    ? origin
+    : configuredUrl;
+}

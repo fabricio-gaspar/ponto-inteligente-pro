@@ -2,6 +2,7 @@ import { TerminalEnrollment } from '@/components/kiosk/TerminalEnrollment';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { validTenantSlug } from '@/services/tenantLinks';
+import { resolvePontoHost } from '@/services/tenantHostname';
 import '@/components/kiosk/face-capture.css';
 import '@/components/kiosk/terminal-shell.css';
 import { AlertTriangle, CheckCircle2, Loader2, ScanFace, ShieldCheck } from 'lucide-react';
@@ -71,7 +72,10 @@ function punchLabel(type:string){return type==='ENTRADA'||type==='FIM_INTERVALO'
 
 export default function Terminal() {
   const {search}=useLocation();
-  const {slug}=useParams();
+  const {slug:routeSlug}=useParams();
+  const host=resolvePontoHost(window.location.hostname);
+  const slug=routeSlug ?? (host.kind==='organization'?host.slug:undefined);
+  const mismatchedHost=host.kind==='organization' && !!routeSlug && routeSlug!==host.slug;
   const testMode=new URLSearchParams(search).get('teste')==='1';
   const testCaptureRef=useRef(false);const positionRef=useRef<Position|null>(null);
   const [config,setConfig]=useState<TerminalConfig|null>(null);
@@ -88,9 +92,9 @@ export default function Terminal() {
   const scope=useMemo<BiometricScope|undefined>(()=>config?{organizationId:config.organizationId,client:terminalClient}:undefined,[config]);
   const stopCamera=useCallback(()=>{attemptRef.current+=1;streamRef.current?.getTracks().forEach(track=>track.stop());streamRef.current=null;setStream(null);},[]);
   const reset=useCallback(()=>{if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);resetTimer.current=null;stopCamera();positionRef.current=null;setView('home');setMessage('');setEmployee(null);setRegistration('');setPunch(null);setReceipt(null);setToday([]);},[stopCamera]);
-  const loadStatus=useCallback(async()=>{const result=await terminalCall<TerminalConfig>('kiosk-terminal',{action:'status'});if(slug&&result.organizationSlug!==slug){setWrongTenant(true);setConfig(null);throw new Error('Este aparelho está vinculado a outra empresa.');}setWrongTenant(false);setConfig(result);setTerminalMode(true);const pending=readPending();if(pending&&pending.organizationId===result.organizationId){setMessage('A confirmação da última tentativa ficou pendente. Confira antes de iniciar outra.');setView('uncertain');}return result;},[slug]);
+  const loadStatus=useCallback(async()=>{if(mismatchedHost)throw new Error('Endereço da empresa incompatível.');const result=await terminalCall<TerminalConfig>('kiosk-terminal',{action:'status'});if(slug&&result.organizationSlug!==slug){setWrongTenant(true);setConfig(null);throw new Error('Este aparelho está vinculado a outra empresa.');}setWrongTenant(false);setConfig(result);setTerminalMode(true);const pending=readPending();if(pending&&pending.organizationId===result.organizationId){setMessage('A confirmação da última tentativa ficou pendente. Confira antes de iniciar outra.');setView('uncertain');}return result;},[slug,mismatchedHost]);
   useEffect(()=>{let active=true;const initialize=async()=>{try{await loadStatus();}catch{if(active&&isTerminalMode()){setMessage('Este terminal está sem conexão ou foi desativado. Solicite ajuda ao responsável.');setView('error');}}finally{if(active)setLoading(false);}};void initialize();const timer=window.setInterval(()=>setNow(new Date()),1000);return()=>{active=false;window.clearInterval(timer);if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);stopCamera();if(audioRef.current)void audioRef.current.close().catch(()=>undefined);};},[loadStatus,stopCamera]);
-  const pair=async(event:React.FormEvent)=>{event.preventDefault();setBusy(true);setMessage('');try{
+  const pair=async(event:React.FormEvent)=>{event.preventDefault();if(mismatchedHost)return;setBusy(true);setMessage('');try{
     const session=await supabase.auth.getSession();if(session.data.session){const result=await supabase.auth.signOut({scope:'local'});if(result.error)throw result.error;}
     await terminalCall('kiosk-terminal',{action:'pair',code,...(slug?{slug}:{})});setCode('');await loadStatus();
   }catch(cause){setMessage(cause instanceof Error?cause.message:'Não foi possível vincular o aparelho.');}finally{setBusy(false);}};
@@ -147,7 +151,7 @@ export default function Terminal() {
     }catch(cause){setMessage(cause instanceof Error?cause.message:'Cadastro não localizado.');setView('error');}
   };
   if(loading)return <main className="grid min-h-screen place-items-center" role="status">Preparando terminal...</main>;
-  if((slug&&!validTenantSlug(slug))||wrongTenant||(slug&&config&&config.organizationSlug!==slug))return <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6"><h1 className="text-2xl font-semibold">Endereço indisponível</h1><p role="alert" className="text-sm text-muted-foreground">Este endereço não corresponde ao vínculo deste aparelho. Solicite o endereço correto ao responsável.</p><Link className="underline" to="/terminal">Abrir quiosque vinculado</Link></main>;
+  if(mismatchedHost||(slug&&!validTenantSlug(slug))||wrongTenant||(slug&&config&&config.organizationSlug!==slug))return <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6"><h1 className="text-2xl font-semibold">Endereço indisponível</h1><p role="alert" className="text-sm text-muted-foreground">Este endereço não corresponde ao vínculo deste aparelho. Solicite o endereço correto ao responsável.</p><Link className="underline" to="/terminal">Abrir quiosque vinculado</Link></main>;
   if(!config)return <TerminalEnrollment code={code} busy={busy} message={message} onCodeChange={setCode} onSubmit={pair}/>;
   if(view==='consent')return config.organizationSlug ? <KioskBiometricConsent organizationSlug={config.organizationSlug} companyId={config.companyId} onCancel={reset} onComplete={()=>{reset();setMessage('Autorização registrada. Se sua foto já estiver cadastrada, você pode iniciar a identificação facial.');}}/> : <main className="terminal-face-stage"><section className="w-full max-w-md space-y-4 text-center"><p role="alert">Não foi possível identificar a empresa para registrar sua autorização. Solicite ajuda ao responsável.</p><Button onClick={reset}>Voltar</Button></section></main>;
   if(view==='test-success')return <main className="terminal-face-stage"><section className="w-full max-w-md space-y-5 text-center"><CheckCircle2 className="mx-auto h-16 w-16 text-emerald-400"/><h1 className="text-2xl font-semibold">Identificação confirmada</h1><p className="text-lg">{employee?.employeeName}</p><p>Nenhum ponto foi registrado neste teste.</p><Button className="w-full" onClick={reset}>Testar novamente</Button><Link className="block py-2 underline" to="/terminal" onClick={reset}>Voltar ao quiosque</Link></section></main>;
