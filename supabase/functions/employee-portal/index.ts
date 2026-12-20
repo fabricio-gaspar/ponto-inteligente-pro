@@ -655,7 +655,16 @@ Deno.serve(async (req) => {
           await verifyPassword(portal.employeeId, body.senha || ""),
         )
       ) throw new HttpError(401, "Confirme sua escolha e senha.");
-      if (!revoke) await requirePaidFeature(portal.organizationId, "biometria");
+      if (!revoke) {
+        await requirePaidFeature(portal.organizationId, "biometria");
+        const { data: employee, error: requestError } = await supabase.from("employees")
+          .select("biometric_requested,foto_base64").eq("id", portal.employeeId)
+          .eq("organization_id", portal.organizationId).eq("empresa_id", portal.companyId).maybeSingle();
+        if (requestError) throw requestError;
+        if (!employee?.biometric_requested || !employee.foto_base64) {
+          throw new HttpError(403, "O responsável precisa solicitar a biometria e cadastrar a foto antes da autorização.");
+        }
+      }
       const { error } = await supabase.rpc("record_employee_biometric_choice", {
         p_session_id: portal.sessionId,
         p_organization_id: portal.organizationId,

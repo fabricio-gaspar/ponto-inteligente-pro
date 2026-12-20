@@ -54,7 +54,7 @@ BEGIN
   -- Synthetic eligibility is required before creating a biometric proof.
   INSERT INTO public.biometric_consents(employee_id,organization_id,versao_termo,hash_termo)
     VALUES(f.id,f.organization_id,'2.0','synthetic-test-consent');
-  UPDATE public.employees SET facial_enabled=true WHERE id=f.id;
+  UPDATE public.employees SET biometric_requested=true, facial_enabled=true WHERE id=f.id;
   INSERT INTO public.biometric_sessions (organization_id,employee_id,provider,provider_session_id,
     status,expires_at,proof_hash) VALUES (f.organization_id,f.id,'aws_rekognition','qa-valid',
     'passed',clock_timestamp()+interval '10 minutes','qa-hash') RETURNING id INTO proof_id;

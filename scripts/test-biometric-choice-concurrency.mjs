@@ -29,6 +29,7 @@ async function run() {
   await setup`insert into public.companies(id,nome,tipo_documento,cnpj,responsavel_nome,responsavel_cargo,organization_id) values (${company},'QA','CNPJ','00000000000001','QA','QA',${org})`;
   await setup`insert into public.schedules(id,numero,descricao,tipo,empresa_id,config,organization_id) values ('70000000-0000-4000-8000-000000000001','1','Teste','SEMANAL',${company},'{}',${org})`;
   await setup`insert into public.employees(id,nome,cpf,matricula,empresa_id,horario_id,organization_id,ativo,portal_nivel) values (${employee},'Teste','00000000000','QA-1',${company},'70000000-0000-4000-8000-000000000001',${org},true,'leitura')`;
+  await setup`update public.employees set biometric_requested=true where id=${employee}`;
   await setup`insert into public.employee_portal_sessions(id,organization_id,employee_id,token_hash,expires_at) values (${portal},${org},${employee},'synthetic-race',clock_timestamp()+interval '1 hour')`;
   for (const db of [a, b, setup]) await db`set statement_timeout='5s'`;
   await choice(setup, false);

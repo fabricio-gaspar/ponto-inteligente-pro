@@ -1240,6 +1240,7 @@ export type Database = {
           estado: string | null
           estado_civil: string | null
           estrutura: string | null
+          biometric_requested: boolean
           facial_enabled: boolean
           foto_base64: string | null
           funcao: string | null
@@ -1294,6 +1295,7 @@ export type Database = {
           estado?: string | null
           estado_civil?: string | null
           estrutura?: string | null
+          biometric_requested?: boolean
           facial_enabled?: boolean
           foto_base64?: string | null
           funcao?: string | null
@@ -1347,6 +1349,7 @@ export type Database = {
           estado?: string | null
           estado_civil?: string | null
           estrutura?: string | null
+          biometric_requested?: boolean
           facial_enabled?: boolean
           foto_base64?: string | null
           funcao?: string | null

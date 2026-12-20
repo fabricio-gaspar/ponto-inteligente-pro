@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
     const client = serviceClient();
     const data = await readAllPages((from, to) => {
       let query = client.from("employees").select(
-        "id, organization_id, nome, matricula, empresa_id, facial_enabled, ativo",
+        "id, organization_id, nome, matricula, empresa_id, facial_enabled, biometric_requested, ativo",
       )
         .eq("organization_id", organizationId).eq("ativo", true).order("id");
       if (companyId) query = query.eq("empresa_id", companyId);

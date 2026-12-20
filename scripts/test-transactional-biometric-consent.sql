@@ -3,6 +3,7 @@ DO $$
 DECLARE f record; sid uuid; n integer; h text := repeat('a', 64);
 BEGIN
  SELECT * INTO STRICT f FROM punch_fixture;
+ UPDATE public.employees SET biometric_requested=true WHERE id=f.id;
  INSERT INTO public.employee_portal_sessions(organization_id,employee_id,token_hash,expires_at)
  VALUES(f.organization_id,f.id,'synthetic-biometric-consent',clock_timestamp()+interval '1 hour') RETURNING id INTO sid;
  ASSERT NOT has_function_privilege('authenticated','public.record_employee_biometric_choice(uuid,uuid,uuid,uuid,boolean,text,text,text)','EXECUTE');
@@ -79,5 +80,24 @@ BEGIN
   INSERT INTO public.biometric_sessions(organization_id,employee_id,provider,provider_session_id,status,expires_at)
   VALUES(f.organization_id,f.id,'synthetic','after-revocation','created',clock_timestamp()+interval '1 hour');
   RAISE EXCEPTION 'session created after revocation';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+
+-- Administrative request never grants consent by itself.
+DO $$
+DECLARE f record;
+BEGIN
+ SELECT * INTO STRICT f FROM punch_fixture;
+ UPDATE public.employees SET biometric_requested=false WHERE id=f.id;
+ UPDATE public.employees SET biometric_requested=true WHERE id=f.id;
+ ASSERT NOT (SELECT facial_enabled FROM public.employees WHERE id=f.id);
+ BEGIN
+  UPDATE public.employees SET facial_enabled=true WHERE id=f.id;
+  RAISE EXCEPTION 'administrative request bypassed personal consent';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.employees SET biometric_requested=false WHERE id=f.id;
+ BEGIN
+  UPDATE public.employees SET facial_enabled=true WHERE id=f.id;
+  RAISE EXCEPTION 'biometrics enabled without request';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;

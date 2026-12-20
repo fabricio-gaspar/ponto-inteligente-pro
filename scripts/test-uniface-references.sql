@@ -12,7 +12,7 @@ BEGIN
   SELECT * INTO STRICT f FROM punch_fixture;
   INSERT INTO public.biometric_consents (employee_id, organization_id, hash_termo, versao_termo)
   VALUES (f.id, f.organization_id, 'synthetic-consent', '2.0');
-  UPDATE public.employees SET foto_base64 = 'synthetic-reference', facial_enabled = true WHERE id = f.id;
+  UPDATE public.employees SET foto_base64 = 'synthetic-reference', biometric_requested = true, facial_enabled = true WHERE id = f.id;
   digest_value := encode(digest(convert_to('synthetic-reference', 'UTF8'), 'sha256'), 'hex');
 
   ASSERT NOT public.store_uniface_face_reference(f.organization_id, f.id, digest_value, repeat('x', 80),

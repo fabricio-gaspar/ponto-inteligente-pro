@@ -37,14 +37,6 @@ import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { BIOMETRIC_TERM_VERSION } from '../../../supabase/functions/_shared/employee-confirmation';
 import { isBiometricConsentCurrent } from '@/services/biometricConsentStatus';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from '@/components/ui/dialog';
 
 // Máscaras
 const formatCPF = (value: string) => {
@@ -64,7 +56,6 @@ export default function FuncionarioForm() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isEditing = Boolean(id);
   const [loading, setLoading] = useState(false);
-  const [lgpdConsentDialogOpen, setLgpdConsentDialogOpen] = useState(false);
   const [lgpdConsentRegistered, setLgpdConsentRegistered] = useState(false);
 
   const [companies, setCompanies] = useState<{ id: string; nome: string }[]>([]);
@@ -95,6 +86,7 @@ export default function FuncionarioForm() {
     observacoes: '',
     matricula: '',
     facial_enabled: false,
+    biometric_requested: false,
     ativo: true,
     // Dados Adicionais
     endereco: '',
@@ -195,6 +187,7 @@ export default function FuncionarioForm() {
       observacoes: employee.observacoes || '',
       matricula: employee.matricula,
       facial_enabled: employee.facial_enabled,
+      biometric_requested: employee.biometric_requested ?? employee.facial_enabled,
       ativo: employee.ativo,
       // Dados Adicionais
       endereco: (employee as any).endereco || '',
@@ -343,7 +336,7 @@ export default function FuncionarioForm() {
         ctps: formData.ctps || null,
         observacoes: formData.observacoes || null,
         matricula: formData.matricula || formData.numero_folha,
-        facial_enabled: formData.foto_base64 ? formData.facial_enabled : false,
+        biometric_requested: Boolean(formData.foto_base64 && formData.biometric_requested),
         ativo: formData.data_demissao ? false : formData.ativo,
         // Dados Adicionais
         endereco: formData.endereco || null,
@@ -920,26 +913,25 @@ export default function FuncionarioForm() {
                       )}
                       <div>
                         <p className="font-medium text-sm text-foreground">
-                          {formData.foto_base64 ? (formData.facial_enabled ? 'Biometria Facial Ativa' : 'Biometria Facial Desativada') : 'Sem foto cadastrada'}
+                          {formData.foto_base64 ? (formData.facial_enabled ? 'Biometria Facial Ativa' : formData.biometric_requested ? 'Biometria aguardando autorização' : 'Biometria Facial Desativada') : 'Sem foto cadastrada'}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {formData.foto_base64 ? 'A foto será usada para validação no quiosque' : 'Adicione uma foto na seção de identificação acima'}
+                          {formData.foto_base64 ? 'Solicite a biometria e salve. A ativação depende da autorização pessoal no quiosque.' : 'Adicione uma foto na seção de identificação acima'}
                         </p>
                       </div>
                     </div>
                     <Switch
-                      checked={formData.facial_enabled}
-                      onCheckedChange={(checked) => {
-                        if (checked && !lgpdConsentRegistered) {
-                          // LGPD Art. 11 — exibir termo de consentimento antes de ativar
-                          setLgpdConsentDialogOpen(true);
-                        } else {
-                          setFormData({ ...formData, facial_enabled: checked });
-                        }
-                      }}
+                      aria-label="Solicitar biometria facial"
+                      checked={formData.biometric_requested}
+                      onCheckedChange={(checked) => setFormData(prev => ({ ...prev, biometric_requested: checked, facial_enabled: checked ? prev.facial_enabled : false }))}
                       disabled={!formData.foto_base64}
                     />
                   </div>
+                  {formData.biometric_requested && !formData.facial_enabled && (
+                    <p role="status" className="text-sm text-amber-700">
+                      Solicitação pendente. Salve o cadastro. No primeiro uso, o funcionário deverá autorizar a biometria no quiosque.
+                    </p>
+                  )}
                   {lgpdConsentRegistered && (
                     <div className="flex items-center gap-2 p-3 rounded-lg border border-primary/30 bg-primary/5">
                       <ShieldAlert className="w-4 h-4 text-primary shrink-0" />
@@ -1041,48 +1033,6 @@ export default function FuncionarioForm() {
           </div>
         </form>
 
-        {/* Diálogo de Consentimento LGPD — Art. 11, Lei 13.709/2018 */}
-        <Dialog open={lgpdConsentDialogOpen} onOpenChange={setLgpdConsentDialogOpen}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <ShieldAlert className="h-5 w-5 text-primary" />
-                Termo de Consentimento — LGPD
-              </DialogTitle>
-              <DialogDescription>
-                Dados biométricos são dados sensíveis conforme Art. 11 da Lei 13.709/2018
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-4 py-2 text-sm text-foreground">
-              <div className="bg-muted/40 rounded-lg p-4 space-y-2 text-xs leading-relaxed border">
-                <p className="font-semibold text-foreground">CONSENTIMENTO PESSOAL NECESSÁRIO</p>
-                <p>Salve o cadastro e a foto. No quiosque, peça ao funcionário que escolha “Autorizar biometria”, entre com seu número identificador e senha pessoal e leia o termo.</p>
-                <p>A biometria só pode ser ativada após a autorização pessoal. A recusa ou revogação exige que a empresa ofereça alternativa de registro.</p>
-                <p className="text-muted-foreground">
-                  O responsável pode configurar a senha inicial na aba Equipamentos. O funcionário pode autorizar no quiosque ou no portal; este painel não registra o aceite em seu nome.
-                </p>
-              </div>
-            </div>
-
-            <DialogFooter className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setLgpdConsentDialogOpen(false);
-                  setFormData(prev => ({ ...prev, facial_enabled: false }));
-                }}
-              >
-                Cancelar
-              </Button>
-              <Button type="button" onClick={() => {
-                setFormData(prev => ({ ...prev, facial_enabled: false }));
-                setLgpdConsentDialogOpen(false);
-                toast({ title: 'Autorização pessoal necessária', description: 'Após salvar a foto, o próprio funcionário pode autorizar a biometria no quiosque.' });
-              }}>Entendi</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
       </div>
     </AppLayout>
   );
