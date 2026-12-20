@@ -5,11 +5,11 @@ import { CustomerPasswordReset } from '@/pages/master/CustomerPasswordReset';
 const state = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { functions: { invoke: state.invoke } } }));
 function fill(confirm: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Redefinir senha do administrador' }));
-  fireEvent.change(screen.getByLabelText('E-mail do administrador'), { target: { value: 'admin@example.test' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Redefinir senha do gestor ou administrador' }));
+  fireEvent.change(screen.getByLabelText('E-mail do gestor ou administrador'), { target: { value: 'admin@example.test' } });
   fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Solicitação de suporte' } });
   fireEvent.change(screen.getByLabelText('Sua senha Master'), { target: { value: 'senha-master' } });
-  fireEvent.change(screen.getByLabelText('Nova senha do administrador'), { target: { value: 'nova-senha-123' } });
+  fireEvent.change(screen.getByLabelText('Nova senha do gestor ou administrador'), { target: { value: 'nova-senha-123' } });
   fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: confirm } });
   fireEvent.click(screen.getByRole('button', { name: 'Redefinir senha' }));
 }
@@ -25,12 +25,12 @@ describe('redefinição de senha do cliente', () => {
     render(<CustomerPasswordReset organizationId="org-1" />); fill('nova-senha-123');
     await waitFor(() => expect(state.invoke).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível');
-    expect(screen.queryByText('Senha do administrador alterada.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Senha do gestor ou administrador alterada.')).not.toBeInTheDocument();
   });
   it('mostra sucesso apenas após confirmação do serviço', async () => {
     state.invoke.mockResolvedValue({ data: { success: true, auditRecorded: true }, error: null });
     render(<CustomerPasswordReset organizationId="org-1" />); fill('nova-senha-123');
-    expect(await screen.findByRole('status')).toHaveTextContent('Senha do administrador alterada.');
+    expect(await screen.findByRole('status')).toHaveTextContent('Senha do gestor ou administrador alterada.');
     expect(screen.getByLabelText('Sua senha Master')).toHaveValue('');
   });
 });
