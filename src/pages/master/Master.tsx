@@ -1,5 +1,6 @@
 import { CustomerPlanChange } from './CustomerPlanChange';
 import { CustomerDiagnostics } from './CustomerDiagnostics';
+import MasterPassword from './MasterPassword';
 import React, { useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -626,11 +627,12 @@ function MasterShell({ session }: { session: MasterSession }) {
         <p>{group.label}</p>
         {items.map(({label,path,icon:Icon,end})=><NavLink to={path} end={end} key={path} className={({isActive})=>`master-nav__item${isActive?' is-active':''}`}><Icon size={19}/><span>{label}</span><ChevronRight size={15}/></NavLink>)}
       </div> : null;
-    })}</nav>
+    })}<div className="master-nav__group"><p>Minha conta</p><NavLink to="/master/minha-senha" className={({isActive})=>`master-nav__item${isActive?' is-active':''}`}><ShieldCheck size={19}/><span>Alterar minha senha</span><ChevronRight size={15}/></NavLink></div></nav>
     <div className="master-sidebar__footer"><div className="master-sidebar__security"><ShieldCheck size={18}/><div><strong>Acesso da plataforma</strong><span>Permissões por perfil</span></div></div><button onClick={()=>{void signOut().then(()=>navigate('/master/login',{replace:true}));}}><LogOut size={17}/> Sair do painel</button></div>
   </aside><div className="master-workspace"><header className="master-topbar"><div><span>WF Digital</span><ChevronRight size={15}/><strong>Painel Master</strong></div><div className="master-topbar__right"><span className="master-online"><span/> Plataforma</span><div className="master-avatar">{session.name.slice(0,1).toUpperCase()}</div><div className="master-user"><strong>{session.name}</strong><small>{roleLabels[session.role]}</small></div></div></header>
     <main className="master-content"><Routes>
       <Route index element={<Overview session={session}/>}/>
+      <Route path="minha-senha" element={<MasterPassword/>}/>
       {canMaster(session,'dashboard.read')&&<Route path="alertas" element={<AlertCenter session={session}/>}/>}
       {canMaster(session,'customers.read')&&<Route path="clientes" element={<Customers session={session}/>}/>}
       {canMaster(session,'customers.read')&&<Route path="clientes/:id" element={<CustomerDetail session={session}/>}/>}

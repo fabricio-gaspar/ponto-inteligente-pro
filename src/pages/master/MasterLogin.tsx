@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ArrowRight, Building2, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -12,6 +12,7 @@ export default function MasterLogin() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => { document.title = 'WF Ponto | Painel Master'; }, []);
   if (loading) return <div className="master-wait" role="status">Carregando acesso...</div>;
   if (user) return <Navigate to="/master" replace />;
 
@@ -31,14 +32,14 @@ export default function MasterLogin() {
   return <div className="master-login">
     <div className="master-login__visual" aria-hidden="true">
       <div className="master-login__visual-inner"><div className="master-symbol"><Building2 size={23} /></div>
-        <p className="master-login__eyebrow">WF DIGITAL · GESTÃO DE PONTO</p>
+        <p className="master-login__eyebrow">WF PONTO · GESTÃO DE PONTO</p>
         <h2>Seu negócio,<br /><span>sob controle.</span></h2>
         <p>Uma visão clara da sua operação, dos seus clientes e das oportunidades de crescimento.</p>
         <div className="master-login__visual-footer"><ShieldCheck size={19} /> Acesso exclusivo à equipe da plataforma</div>
       </div>
     </div>
     <main className="master-login__form-wrap"><div className="master-login__form">
-      <div className="master-brand"><span className="master-symbol"><Building2 size={20} /></span><span>WF<span>Digital</span><small>PAINEL MASTER</small></span></div>
+      <div className="master-brand"><span className="master-symbol"><Building2 size={20} /></span><span>WF<span>Ponto</span><small>PAINEL MASTER</small></span></div>
       <div className="master-login__heading"><p>BOAS-VINDAS</p><h1>Entre na sua conta</h1><span>Use seu acesso autorizado para administrar a plataforma.</span></div>
       <form onSubmit={submit} className="master-form">
         <label htmlFor="master-email">E-mail</label><div className="master-input-icon"><Mail size={18} /><input id="master-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required placeholder="seu@email.com" /></div>

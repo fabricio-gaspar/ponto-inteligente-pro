@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useTenantBranding } from '@/hooks/useTenantBranding';
 import { resolvePontoHost } from '@/services/tenantHostname';
@@ -30,6 +30,7 @@ export default function Auth() {
   const requested = host.kind === 'organization' ? host.slug : new URLSearchParams(location.search).get('empresa') || undefined;
   const destination = host.kind === 'master' ? '/master' : validTenantSlug(requested) ? tenantPath(requested, 'gestao') : '/dashboard';
   const { user } = useAuth();
+  useEffect(() => { if (host.kind === 'master') document.title = 'WF Ponto | Acesso'; }, [host.kind]);
   const recoveryExpired = new URLSearchParams(location.search).get('recuperacao') === 'expirada';
 
   if (user && !recoveryExpired) {
@@ -85,7 +86,7 @@ export default function Auth() {
           {branding?.logo ? <img src={branding.logo} alt={`Logotipo de ${branding.name}`} className="h-16 max-w-40 object-contain" /> :
             <div className="w-16 h-16 rounded-lg bg-primary flex items-center justify-center"><Clock className="w-9 h-9 text-primary-foreground" /></div>}
           <div className="text-center">
-            <h1 className="text-xl font-semibold text-[#20262c] tracking-wide">{branding?.name || "PontoWeb Pro"}</h1>
+            <h1 className="text-xl font-semibold text-[#20262c] tracking-wide">{branding?.name || (host.kind === "master" ? "WF Ponto" : "PontoWeb Pro")}</h1>
             <p className="text-sm text-[#68747e] mt-1">Gestão de jornada</p>
           </div>
         </div>
