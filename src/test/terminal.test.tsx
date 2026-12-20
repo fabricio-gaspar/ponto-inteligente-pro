@@ -32,7 +32,7 @@ it('oferece autorização pessoal sem iniciar a câmera ou registrar ponto',asyn
   fireEvent.click(screen.getByRole('button',{name:'Concluir autorização simulada'}));
   expect(await screen.findByText(/Autorização registrada/)).toBeInTheDocument();
 });
-it('oferece autorização ao informar matrícula sem biometria ativa',async()=>{
+it('orienta a procurar o administrador quando biometria está desativada',async()=>{
   mocks.invoke.mockImplementation(async (name,{body})=>{
     if(name==='kiosk-terminal'&&body.action==='status')return ok({...config,organizationSlug:'empresa-a',registrationRequired:true});
     if(name==='kiosk-directory')return ok({employees:[{id:'employee',nome:'Teste',empresa_id:'company',facial_enabled:false,biometric_requested:true}]});
@@ -40,7 +40,7 @@ it('oferece autorização ao informar matrícula sem biometria ativa',async()=>{
   });
   renderTerminal(); fireEvent.change(await screen.findByLabelText('Matrícula'),{target:{value:'9001'}});
   fireEvent.click(screen.getByRole('button',{name:'Continuar'}));
-  expect(await screen.findByText('Autorização de empresa-a / company')).toBeInTheDocument();
+  expect(await screen.findByText('A biometria ainda não está habilitada. Procure o administrador da empresa.')).toBeInTheDocument();
   expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
   expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch')).toBe(false);
 });
@@ -67,7 +67,7 @@ it('só mostra o nome depois da validação e recupera tentativa de registro sem
     if(name==='kiosk-terminal'&&body.action==='today')return ok({items:[{id:'punch',timestamp:'2026-12-16T12:00:00Z',type:'ENTRADA'}]});
     return ok({});
   });
-  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Registrar ponto'}));fireEvent.click(await screen.findByRole('button',{name:'Já autorizei — abrir câmera'}));fireEvent.click(await screen.findByText('Simular identificação'));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Registrar ponto'}));fireEvent.click(await screen.findByText('Simular identificação'));
   expect(screen.queryByText(/Fabrício/)).not.toBeInTheDocument();fireEvent.click(screen.getByText('Simular validação'));
   fireEvent.click(await screen.findByRole('button',{name:'Verificar novamente'}));
   expect(await screen.findByText('Olá, Fabrício!')).toBeInTheDocument();expect(screen.getByText(/Número: 123/)).toBeInTheDocument();expect(screen.queryByText('A tela retorna ao início automaticamente.')).not.toBeInTheDocument();
@@ -80,7 +80,7 @@ it('explica a localização negada antes da biometria e fecha a câmera',async()
   Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop}]})}});
   Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition:vi.fn((_ok,fail)=>fail({code:1}))}});
   mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok({...config,locationRequired:true}):ok({}));
-  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Registrar ponto'}));fireEvent.click(await screen.findByRole('button',{name:'Já autorizei — abrir câmera'}));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Registrar ponto'}));
   expect(await screen.findByText(/Permita a localização para este site no Safari/)).toBeInTheDocument();
   expect(stop).toHaveBeenCalled();expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch'||call[0]==='biometric-session')).toBe(false);
 });
@@ -100,7 +100,7 @@ it('envia a localização obtida antes da captura para uma marcação real',asyn
     if(name==='record-punch')return ok({punch:{punchId:'punch',timestamp:'2026-12-16T12:00:00Z',type:'ENTRADA'},receipt:{number:'123',payloadHash:'abc'}});
     if(name==='kiosk-terminal'&&body.action==='today')return ok({items:[]});return ok({});
   });
-  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Registrar ponto'}));fireEvent.click(await screen.findByRole('button',{name:'Já autorizei — abrir câmera'}));fireEvent.click(await screen.findByText('Simular identificação'));fireEvent.click(screen.getByText('Simular validação'));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Registrar ponto'}));fireEvent.click(await screen.findByText('Simular identificação'));fireEvent.click(screen.getByText('Simular validação'));
   expect(await screen.findByText('Olá, Fabrício!')).toBeInTheDocument();
   const call=mocks.invoke.mock.calls.find(item=>item[0]==='record-punch');expect(call?.[1].body).toMatchObject({latitude:-23.5,longitude:-47.1});
 });
@@ -116,7 +116,7 @@ it('não reenvia uma marcação pendente dentro do modo de teste',async()=>{
 
 it('reabre a identificação sem preservar a pessoa anterior após falha facial',async()=>{
   mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
-  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Registrar ponto'}));fireEvent.click(await screen.findByRole('button',{name:'Já autorizei — abrir câmera'}));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Registrar ponto'}));
   fireEvent.click(await screen.findByText('Simular identificação'));fireEvent.click(screen.getByText('Simular nova tentativa'));
   expect(await screen.findByText('Simular identificação')).toBeInTheDocument();
   expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(2);

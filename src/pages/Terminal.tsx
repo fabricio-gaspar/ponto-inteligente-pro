@@ -17,7 +17,7 @@ import { terminalClient, type BiometricScope } from '@/services/terminalClient';
 import { isTerminalMode, setTerminalMode } from '@/services/terminalMode';
 import { zonedTime } from '@/services/workdayService';
 
-type View='home'|'preflight'|'processing'|'identify'|'verify'|'consent'|'success'|'test-success'|'error'|'uncertain';
+type View='home'|'processing'|'identify'|'verify'|'consent'|'success'|'test-success'|'error'|'uncertain';
 interface TerminalConfig { organizationId:string; organizationSlug?:string; companyId:string;companyName:string;organizationName:string;timezone:string;registrationRequired:boolean;biometricsRequired:boolean;locationRequired:boolean;fullscreenAuto:boolean;soundEnabled:boolean;autoReturn:boolean;returnSeconds:number }
 interface TerminalEmployee { employeeId:string;employeeName:string;companyId:string }
 interface PunchItem { id:string;timestamp:string;type:string }
@@ -98,9 +98,8 @@ export default function Terminal() {
     const session=await supabase.auth.getSession();if(session.data.session){const result=await supabase.auth.signOut({scope:'local'});if(result.error)throw result.error;}
     await terminalCall('kiosk-terminal',{action:'pair',code,...(slug?{slug}:{})});setCode('');await loadStatus();
   }catch(cause){setMessage(cause instanceof Error?cause.message:'Não foi possível vincular o aparelho.');}finally{setBusy(false);}};
-  const startFace=useCallback(async(confirmed=false)=>{
+  const startFace=useCallback(async()=>{
     if(!config)return;
-    if(!confirmed&&!config.registrationRequired&&!testMode){setView('preflight');return;}
     testCaptureRef.current=testMode;positionRef.current=null;
     if(testMode&&!config.biometricsRequired){setMessage('A biometria está desativada para este estabelecimento.');setView('error');return;}
     prepareDevice();
@@ -147,7 +146,7 @@ export default function Terminal() {
       const result=await terminalCall<{employees:Array<{id:string;nome:string;empresa_id:string;facial_enabled:boolean;biometric_requested:boolean}>}>('kiosk-directory',{organizationId:config.organizationId,registration:registration.trim()});
       const match=result.employees.find(item=>item.empresa_id===config.companyId);if(!match)throw new Error('Funcionário não encontrado neste estabelecimento.');
       const person={employeeId:match.id,employeeName:match.nome,companyId:match.empresa_id};setEmployee(person);
-      if(config.biometricsRequired){if(!match.facial_enabled){setEmployee(null);if(match.biometric_requested)setView('consent');else throw new Error('A biometria ainda não foi solicitada pelo responsável.');}else setView('verify');}else await register(person);
+      if(config.biometricsRequired){if(!match.facial_enabled){setEmployee(null);throw new Error('A biometria ainda não está habilitada. Procure o administrador da empresa.');}else setView('verify');}else await register(person);
     }catch(cause){setMessage(cause instanceof Error?cause.message:'Cadastro não localizado.');setView('error');}
   };
   if(loading)return <main className="grid min-h-screen place-items-center" role="status">Preparando terminal...</main>;
@@ -156,17 +155,10 @@ export default function Terminal() {
   if(view==='consent')return config.organizationSlug ? <KioskBiometricConsent organizationSlug={config.organizationSlug} companyId={config.companyId} onCancel={reset} onComplete={()=>{reset();setMessage('Autorização registrada. Se sua foto já estiver cadastrada, você pode iniciar a identificação facial.');}}/> : <main className="terminal-face-stage"><section className="w-full max-w-md space-y-4 text-center"><p role="alert">Não foi possível identificar a empresa para registrar sua autorização. Solicite ajuda ao responsável.</p><Button onClick={reset}>Voltar</Button></section></main>;
   if(view==='test-success')return <main className="terminal-face-stage"><section className="w-full max-w-md space-y-5 text-center"><CheckCircle2 className="mx-auto h-16 w-16 text-emerald-400"/><h1 className="text-2xl font-semibold">Identificação confirmada</h1><p className="text-lg">{employee?.employeeName}</p><p>Nenhum ponto foi registrado neste teste.</p><Button className="w-full" onClick={reset}>Testar novamente</Button><Link className="block py-2 underline" to="/terminal" onClick={reset}>Voltar ao quiosque</Link></section></main>;
   const formatted=dateAndTime(config.timezone,now);const steps=today.map(item=>({id:item.id,label:punchLabel(item.type),time:zonedTime(item.timestamp,config.timezone)}));
-  if(view==='preflight')return <main className="terminal-face-stage"><section className="w-full max-w-xl space-y-4 rounded-2xl border border-white/20 bg-white/5 p-6">
-    <h1 className="text-xl font-semibold">Leitura facial</h1>
-    <p>No primeiro uso, autorize o tratamento da sua biometria com sua senha pessoal antes de abrir a câmera.</p>
-    <Button className="w-full" onClick={()=>setView('consent')}>Primeiro acesso — autorizar biometria</Button>
-    <Button className="w-full" variant="outline" onClick={()=>void startFace(true)}>Já autorizei — abrir câmera</Button>
-    <Button variant="ghost" onClick={reset}>Voltar</Button>
-  </section></main>;
   if(view==='home'||view==='success')return <EmployeeHome brand={config.organizationName} date={formatted.date.charAt(0).toUpperCase()+formatted.date.slice(1)} time={formatted.time} status={view==='success'?'Ponto registrado':'Aguardando identificação'} employeeName={view==='success'?employee?.employeeName:undefined} location={config.companyName} steps={view==='success'?steps:null} timelineMessage={testMode?'Teste de câmera: nenhum ponto será registrado.':'Toque para registrar seu ponto.'} onRegister={view==='success'?reset:()=>{if(config.registrationRequired)document.getElementById('terminal-registration')?.focus();else void startFace();}} registerLabel={view==='success'?'Concluir':testMode?'Iniciar teste facial':'Registrar ponto'} registerIcon={view==='success'?CheckCircle2:ScanFace} registerAction={view==='home'&&config.registrationRequired?<form className="employee-home__registration" onSubmit={findRegistration}><label htmlFor="terminal-registration">Matrícula</label><Input id="terminal-registration" value={registration} onChange={event=>setRegistration(event.target.value)} placeholder="Matrícula"/><button className="employee-home__register" disabled={!registration.trim()}>Continuar</button></form>:undefined} notice={view==='home'?message:undefined} actions={view==='home'?[{id:'authorize-biometric',label:'Autorizar biometria',icon:ShieldCheck,onClick:()=>{setMessage('');setView('consent');}}]:[]} navigation={[]}>{view==='success'&&punch&&<section className="employee-home__receipt"><h2><ShieldCheck size={19}/>Comprovante</h2><p>{employee?.employeeName||'Registro confirmado'} · {punchLabel(punch.type)} às {zonedTime(punch.timestamp,config.timezone)}</p>{receipt&&<><p>Número: {receipt.number}</p><p className="employee-home__receipt-note">Hash: {receipt.payloadHash}</p></>}{config.autoReturn&&<p>A tela retorna ao início automaticamente.</p>}</section>}</EmployeeHome>;
   if((view==='identify'&&stream&&scope)||(view==='verify'&&employee&&scope))return <main className="terminal-face-stage">
     {view==='identify'&&stream&&scope&&<FacialIdentification companyId={config.companyId} scope={scope} stream={stream} onIdentified={person=>{setEmployee(person);setView('verify');}} onError={error=>{setMessage(error);setView('error');}} onCancel={reset}/>}
-    {view==='verify'&&employee&&scope&&<BiometricLiveness employeeId={employee.employeeId} employeeName="Aguarde a validação." scope={scope} initialStream={stream} autoStart onCancel={reset} onRetryIdentification={config.registrationRequired?undefined:()=>{setEmployee(null);stopCamera();void startFace(true);}} onVerified={(session,scores,frame)=>register(employee,session,frame)}/>}
+    {view==='verify'&&employee&&scope&&<BiometricLiveness employeeId={employee.employeeId} employeeName="Aguarde a validação." scope={scope} initialStream={stream} autoStart onCancel={reset} onRetryIdentification={config.registrationRequired?undefined:()=>{setEmployee(null);stopCamera();void startFace();}} onVerified={(session,scores,frame)=>register(employee,session,frame)}/>}
   </main>;
   return <main className="terminal-face-stage"><section className="w-full max-w-xl rounded-2xl border border-white/20 bg-white/5 p-6">{view==='processing'&&<div className="space-y-4 text-center" role="status"><Loader2 className="mx-auto h-12 w-12 animate-spin"/><p>{message}</p></div>}{(view==='error'||view==='uncertain')&&<div className="space-y-4 text-center" role="alert"><AlertTriangle className="mx-auto h-12 w-12 text-amber-400"/><h1 className="text-xl font-semibold">{view==='uncertain'?'Confirmação pendente':'Registro não concluído'}</h1><p>{message}</p>{view==='uncertain'?(testMode?<Link className="block py-2 underline" to="/terminal">Voltar ao quiosque para conferir a marcação pendente</Link>:<Button className="w-full" onClick={()=>{const pending=readPending();if(pending)void complete(pending);}}>Verificar novamente</Button>):<Button className="w-full" onClick={reset}>Tentar novamente</Button>}</div>}</section></main>;
 }
