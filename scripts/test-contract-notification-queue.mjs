@@ -18,7 +18,7 @@ INSERT INTO public.organization_memberships VALUES ('10000000-0000-0000-0000-000
 INSERT INTO master_private.contracts VALUES ('20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001');
 INSERT INTO master_private.contract_versions VALUES ('30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','offered'),('30000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','draft');
 `);
-await db.exec(await readFile('supabase/migrations/20270102000000_contract_notification_queue.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20270102010000_contract_notification_queue.sql','utf8'));
 const org='10000000-0000-0000-0000-000000000001', ver='30000000-0000-0000-0000-000000000001', user='00000000-0000-0000-0000-000000000001';
 const enqueue=async (event,organization=org,version=ver,recipient=user) => (await db.query('SELECT master_private.enqueue_contract_notification($1,$2,$3,$4) AS id',[event,organization,version,recipient])).rows[0].id;
 const simulate=async (fail=false) => (await db.query('SELECT master_private.simulate_contract_notification($1) AS state',[fail])).rows[0].state;
