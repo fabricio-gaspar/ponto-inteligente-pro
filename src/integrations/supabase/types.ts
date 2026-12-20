@@ -2731,6 +2731,10 @@ export type Database = {
         Args: { p_action: string; p_payload?: Json }
         Returns: Json
       }
+      license_proposals: {
+        Args: { p_action: string; p_organization_id: string; p_request_id?: string; p_quantity?: number; p_proposal_id?: string }
+        Returns: Json
+      }
       client_capacity: {
         Args: { p_organization_id: string }
         Returns: Json
