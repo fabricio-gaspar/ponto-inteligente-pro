@@ -22,11 +22,12 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `../../supabase/migrations/20261227000000_hour_bank_balance.sql` | Extrato e validação do saldo do banco de horas |
 | `../../supabase/migrations/20261230000000_transactional_biometric_consent.sql` | Sessão restrita e registro transacional da decisão biométrica |
 | `../../supabase/migrations/20270102000000_prepaid_license_proposals.sql` | Propostas isoladas de licenças sem cobrança ou ativação |
+| `../../supabase/migrations/20270105000000_prepaid_cycle_estimates.sql` | Estimativas de ciclo e acréscimo, sem efeitos financeiros |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
 
-Com as migrações incluídas, a instalação final contém 48 tabelas e 62 funções públicas, 143 índices, 65 triggers e 84 políticas públicas.
+Com as migrações incluídas, a instalação final contém 48 tabelas e 63 funções públicas, 143 índices, 65 triggers e 84 políticas públicas.
 
-As migrações `20270103000000_prepaid_invoice_link.sql` e `20270104000000_prepaid_contract_link.sql` dependem do painel Master e de suas tabelas privadas, que não fazem parte deste instalador público. Elas não são aplicadas por este pacote. Os vínculos reúnem evidências de proposta, versão contratual e lançamento Asaas existente, mas não validam o contrato integralmente, não emitem cobrança e não ativam licenças. Proporcionalidade, renovação automática, aviso prévio e ciclo de concessão ainda não estão implementados.
+As migrações `20270103000000_prepaid_invoice_link.sql` e `20270104000000_prepaid_contract_link.sql` dependem do painel Master e de suas tabelas privadas, que não fazem parte deste instalador público. Elas não são aplicadas por este pacote. Os vínculos reúnem evidências de proposta, versão contratual e lançamento Asaas existente, mas não validam o contrato integralmente, não emitem cobrança e não ativam licenças. A estimativa de proporcionalidade não efetiva cobrança; renovação automática, aviso e ciclo de concessão ainda não estão implementados.
 
 A estrutura foi extraída por definições de catálogo do banco atual, sem exportar seus registros. A origem usa PostgreSQL 17.6.
 

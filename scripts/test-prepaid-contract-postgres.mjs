@@ -61,6 +61,16 @@ try {
   const proposal = (await as('authenticated',ids.client,async tx => (await tx`SELECT public.license_proposals('create',${org},${request(1)},3,NULL) AS v`)[0].v)).id;
   await as('authenticated',ids.client,tx => tx`SELECT public.license_proposals('accept',${org},NULL,NULL,${proposal})`);
   const initialCapacity = (await sql`SELECT status,employee_limit FROM public.organization_subscriptions WHERE organization_id=${org}`)[0];
+  const initialInvoiceCount = (await sql`SELECT count(*)::int AS n FROM master_private.invoices`)[0].n;
+  const estimate = (user,organization,kind,extra,effective) => as('authenticated',user,async tx =>
+    (await tx`SELECT public.prepaid_cycle_estimate(${organization},${proposal},'2027-04-01'::date,${kind},${extra}::int,${effective}::date,NULL) AS v`)[0].v);
+  const parallel = await Promise.all(Array.from({length:12},() => estimate(ids.client,org,'additional',2,'2027-04-16')));
+  assert.ok(parallel.every(x => x.estimate_only && x.amount_cents === 699 && x.remaining_days === 15));
+  assert.equal((await estimate(ids.client,org,'monthly',null,null)).amount_cents,2097);
+  await assert.rejects(estimate(ids.outsider,otherOrg,'monthly',null,null),/indisponível/);
+  await assert.rejects(estimate(ids.outsider,org,'monthly',null,null),/acesso negado/);
+  assert.equal((await sql`SELECT count(*)::int AS n FROM master_private.invoices`)[0].n,initialInvoiceCount);
+  assert.deepEqual((await sql`SELECT status,employee_limit FROM public.organization_subscriptions WHERE organization_id=${org}`)[0],initialCapacity);
   const before = await contractLink(ids.master,'get',proposal);
   assert.equal(before.linked,false);
   assert.match(before.commercial_block,/Quantidade: 3/);
