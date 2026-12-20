@@ -27,6 +27,7 @@ it('permite editar a minuta e salva apenas como rascunho', async () => {
   expect(content.value).toContain('30 (trinta) dias de antecedência');
   expect(content.value).toContain('proporcional aos dias restantes');
   expect(content.value).toContain('pagamento mensal antecipado');
+  expect(content.value).toContain('dia da contratação');
   expect(content.value).toContain('REVISÃO JURÍDICA PENDENTES');
   const edited = `${content.value}\nTexto editado para o cliente.`;
   fireEvent.change(content, { target: { value: edited } });

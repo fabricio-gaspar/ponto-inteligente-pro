@@ -13,7 +13,7 @@ O contrato terá vigência de 12 (doze) meses a partir de [PENDENTE: data de in�
 A contratante poderá cancelar a qualquer momento, sem multa de rescisão. O canal, a data de efetivação e o tratamento de valores antecipados e serviços já prestados serão definidos pelas partes: [PENDENTE], respeitados os direitos legais aplicáveis.
 
 3. LICENÇAS, PREÇO E PAGAMENTO
-O preço mensal é de R$ 6,99 (seis reais e noventa e nove centavos) por licença de funcionário contratada. Não há mensalidade mínima: a contratante escolhe a quantidade de licenças de que precisa. O pagamento mensal antecipado deve ocorrer antes do período de utilização.
+O preço mensal é de R$ 6,99 (seis reais e noventa e nove centavos) por licença de funcionário contratada. Não há mensalidade mínima: a contratante escolhe a quantidade de licenças de que precisa. O pagamento mensal antecipado deve ocorrer antes do período de utilização. Cada ciclo começa na data correspondente ao dia da contratação. Quando esse dia não existir no mês, o ciclo começa no último dia disponível, mantendo-se o dia original como referência para os ciclos seguintes.
 Licenças adicionadas durante o ciclo serão cobradas antecipadamente de forma proporcional aos dias restantes. A quantidade inicial, o vencimento, os meios de pagamento e as regras de substituição e redução de licenças serão informados na contratação: [PENDENTE]. Reajustes, descontos, eventuais encargos por atraso e seus critérios: [PENDENTE].
 
 4. OBRIGAÇÕES E ACESSOS
