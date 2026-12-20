@@ -42,7 +42,7 @@ SQL
     long) psql_db "$db" -c "UPDATE organizations SET domain_slug=repeat('a',55) WHERE slug='first'" ;;
     collision) psql_db "$db" -c "UPDATE organizations SET domain_slug='second' WHERE slug='first'" ;;
   esac
-  if docker exec "$container_id" psql -X -q -v ON_ERROR_STOP=1 --single-transaction -U postgres -d "$db" -f /work/supabase/migrations/20270102000000_kiosk_public_domain_pairing.sql >"$scratch/preflight" 2>&1; then
+  if docker exec "$container_id" psql -X -q -v ON_ERROR_STOP=1 --single-transaction -U postgres -d "$db" -f /work/supabase/migrations/20270106000000_kiosk_public_domain_pairing.sql >"$scratch/preflight" 2>&1; then
     echo "Migração aceitou caso legado inválido: $case_name" >&2; exit 1
   fi
   if [ "$case_name" = collision ]; then expected='Colisão de domínio'; else expected='Domínios existentes inválidos ou reservados'; fi

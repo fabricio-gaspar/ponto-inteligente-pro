@@ -24,7 +24,7 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `../../supabase/migrations/20261231000000_biometric_request.sql` | Solicitação administrativa de biometria |
 | `../../supabase/migrations/20270101000000_biometric_administrative_authorization.sql` | Autorização administrativa de biometria e auditoria |
 | `../../supabase/migrations/20270101010000_biometric_legacy_active_consent.sql` | Compatibilidade com consentimento v1 vigente já habilitado |
-| `../../supabase/migrations/20270102000000_kiosk_public_domain_pairing.sql` | Espaço de nomes e vinculação por domínio público do quiosque |
+| `../../supabase/migrations/20270106000000_kiosk_public_domain_pairing.sql` | Espaço de nomes e vinculação por domínio público do quiosque |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
 
 Com as migrações incluídas, a instalação final contém 49 tabelas e 65 funções públicas, 145 índices, 67 triggers e 85 políticas públicas.
