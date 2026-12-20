@@ -24,9 +24,10 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `../../supabase/migrations/20261231000000_biometric_request.sql` | Solicitação administrativa de biometria |
 | `../../supabase/migrations/20270101000000_biometric_administrative_authorization.sql` | Autorização administrativa de biometria e auditoria |
 | `../../supabase/migrations/20270101010000_biometric_legacy_active_consent.sql` | Compatibilidade com consentimento v1 vigente já habilitado |
+| `../../supabase/migrations/20270102000000_kiosk_public_domain_pairing.sql` | Espaço de nomes e vinculação por domínio público do quiosque |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
 
-Com as migrações incluídas, a instalação final contém 49 tabelas e 65 funções públicas, 145 índices, 66 triggers e 85 políticas públicas.
+Com as migrações incluídas, a instalação final contém 49 tabelas e 65 funções públicas, 145 índices, 67 triggers e 85 políticas públicas.
 
 A estrutura foi extraída por definições de catálogo do banco atual, sem exportar seus registros. A origem usa PostgreSQL 17.6.
 
@@ -47,7 +48,7 @@ chmod +x database/postgresql/install.sh
 ./database/postgresql/install.sh
 ```
 
-A instalação usa uma única transação e `ON_ERROR_STOP`: qualquer erro interrompe e desfaz a instalação.
+A instalação usa uma única transação e `ON_ERROR_STOP`: qualquer erro interrompe e desfaz a instalação. A migração de domínios também deve ser aplicada em uma única transação; ela bloqueia alterações em organizações durante a verificação e falha se houver nomes inválidos, reservados ou compartilhados. Esses registros precisam ser conciliados explicitamente antes de uma aplicação futura.
 
 Em seguida, execute:
 

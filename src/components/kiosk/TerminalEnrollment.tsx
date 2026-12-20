@@ -18,7 +18,7 @@ export function TerminalEnrollment({ code, busy, message, onCodeChange, onSubmit
         <div className="terminal-setup__guide">
           <div className="terminal-setup__brand">
             <span><MonitorSmartphone size={22} aria-hidden="true" /></span>
-            <div><strong>WF Digital</strong><small>Gestão de jornada</small></div>
+            <div><strong>WF Ponto</strong><small>Gestão de jornada</small></div>
           </div>
           <div className="terminal-setup__guide-body">
             <h2>Prepare o aparelho para o ponto</h2>

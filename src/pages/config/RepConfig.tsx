@@ -326,7 +326,7 @@ export default function RepConfig() {
             {pairCode && <div className="rounded-lg border bg-muted/40 p-4" role="status">
               <p className="font-medium">Código de uso único</p>
               <p className="mt-1 break-all font-mono text-lg tracking-wide select-all">{pairCode.code.match(/.{1,4}/g)?.join('-')}</p>
-              <p className="mt-2 text-sm text-muted-foreground">No aparelho dedicado, abra <strong className="break-all">{activeOrganization && validTenantSlug(activeOrganization.slug) ? tenantUrl(activeOrganization.slug, 'quiosque') : `${window.location.origin}/#/terminal`}</strong> e digite este código. Válido até {new Date(pairCode.expiresAt).toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'})}.</p>
+              <p className="mt-2 text-sm text-muted-foreground">No aparelho dedicado, abra <strong className="break-all">{activeOrganization && validTenantSlug(activeOrganization.domain_slug || activeOrganization.slug) ? tenantUrl(activeOrganization.domain_slug || activeOrganization.slug, 'quiosque') : `${window.location.origin}/#/terminal`}</strong> e digite este código. Válido até {new Date(pairCode.expiresAt).toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'})}.</p>
               <Button className="mt-2" variant="outline" size="sm" onClick={()=>setPairCode(null)}>Ocultar código</Button>
             </div>}
             {getKioskDeviceCredentials() && (

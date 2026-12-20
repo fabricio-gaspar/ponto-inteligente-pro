@@ -12,6 +12,7 @@ import { useSystemConfig } from '@/hooks/useSystemConfig';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganization, type OrganizationRole } from '@/contexts/OrganizationContext';
 import { useNavigate } from 'react-router-dom';
+import { kioskNavigationTarget } from '@/services/tenantLinks';
 
 interface MenuItem {
   title: string;
@@ -119,7 +120,8 @@ const REQUIRED_LEVEL = {
 export function AppSidebar({ collapsed = false, onToggle, brandName, brandLogo }: AppSidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { activeRole } = useOrganization();
+  const { activeRole, activeOrganization } = useOrganization();
+  const kioskTarget = kioskNavigationTarget(activeOrganization?.slug, activeOrganization?.domain_slug);
   const visibleSections = useMemo(
     () => menuSections.map((section) => ({
       ...section,
@@ -248,7 +250,7 @@ export function AppSidebar({ collapsed = false, onToggle, brandName, brandLogo }
                 </Collapsible>
               ) : (
                 <Link
-                  to={item.href || '/'}
+                  to={item.href === '/terminal' ? kioskTarget : item.href || '/'}
                   aria-label={collapsed ? item.title : undefined}
                   aria-current={isActive(item.href || '') ? 'page' : undefined}
                   title={collapsed ? item.title : undefined}

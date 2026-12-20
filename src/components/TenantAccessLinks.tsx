@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Copy, ExternalLink, MonitorSmartphone, ShieldCheck } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { tenantUrl, validTenantSlug } from '@/services/tenantLinks';
+import { validPublicTenantSlug } from '@/services/tenantHostname';
 import { supabase } from '@/integrations/supabase/client';
 import './tenant-access.css';
 
@@ -38,7 +39,7 @@ export function TenantAccessLinks({ slug, organizationId, canEdit = false }: {
   if (settings.error) return <p role="alert">Não foi possível consultar o endereço da empresa.</p>;
   const hostLabel = window.location.hostname.endsWith('.wfponto.com.br') ? window.location.hostname.split('.')[0] : null;
   const label = settings.data?.domain_slug || (!organizationId && hostLabel ? hostLabel : slug);
-  if (!validTenantSlug(label)) return <p role="alert">Defina um endereço válido para esta empresa.</p>;
+  if (!validTenantSlug(label) || !validPublicTenantSlug(label)) return <p role="alert">Defina um endereço válido para esta empresa.</p>;
   const links = [
     { name: 'Painel da empresa', hint: 'Para gestores e pessoas autorizadas', icon: ShieldCheck, href: tenantUrl(label, 'gestao') },
     { name: 'Quiosque', hint: 'Para o aparelho vinculado à empresa', icon: MonitorSmartphone, href: tenantUrl(label, 'quiosque') },
@@ -57,10 +58,10 @@ export function TenantAccessLinks({ slug, organizationId, canEdit = false }: {
       setDomain(settings.data?.domain_slug || slug); setName(settings.data?.display_name || ''); setEditing(!editing);
     }}>Configurar endereço e nome comercial</button>}
     {editing && <form className="master-form" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
-      <label htmlFor="tenant-domain">Subdomínio</label><input id="tenant-domain" required maxLength={63} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={domain} onChange={e=>setDomain(e.target.value.toLowerCase())}/>
+      <label htmlFor="tenant-domain">Subdomínio</label><input id="tenant-domain" required maxLength={54} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={domain} onChange={e=>setDomain(e.target.value.toLowerCase())}/>
       <small>{domain}.wfponto.com.br</small>
       <label htmlFor="tenant-display-name">Nome comercial exibido</label><input id="tenant-display-name" maxLength={120} value={name} onChange={e=>setName(e.target.value)}/>
-      <button type="submit" className="master-button master-button--primary" disabled={save.isPending}>Salvar</button>
+      <button type="submit" className="master-button master-button--primary" disabled={save.isPending || !validPublicTenantSlug(domain)}>Salvar</button>
     </form>}
     <p role="status" className="tenant-access__status">{message}</p>
   </div>;

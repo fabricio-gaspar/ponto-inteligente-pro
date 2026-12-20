@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
         "id",
         device.companyId,
       ).eq("organization_id", device.organizationId).maybeSingle(),
-      client.from("organizations").select("id,nome,slug,status,timezone").eq(
+      client.from("organizations").select("id,nome,slug,domain_slug,display_name,status,timezone").eq(
         "id",
         device.organizationId,
       ).maybeSingle(),
@@ -108,8 +108,9 @@ Deno.serve(async (req) => {
         organizationId: device.organizationId,
         companyId: device.companyId,
         companyName: company.nome,
-        organizationName: organization.nome,
+        organizationName: organization.display_name || organization.nome,
         organizationSlug: organization.slug,
+        organizationDomainSlug: organization.domain_slug,
         timezone: zone,
         serverTime: new Date().toISOString(),
         registrationRequired,

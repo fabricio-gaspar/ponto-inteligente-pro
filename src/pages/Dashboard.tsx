@@ -13,6 +13,7 @@ import {
   type AttendanceOccurrence,
 } from '@/services/attendanceOccurrenceService';
 import { useOrganization } from '@/contexts/OrganizationContext';
+import { kioskNavigationTarget } from '@/services/tenantLinks';
 import { dashboardDates, activeAttendancePercentage } from '@/lib/dashboardMetrics';
 import { zonedCalendarDate } from '@/services/workdayService';
 import {
@@ -153,7 +154,7 @@ const Dashboard = () => {
         {/* Atalhos rápidos */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {[
-            { title: 'Quiosque Facial', desc: 'Registro de ponto com biometria', icon: MonitorSmartphone, href: '/terminal' },
+            { title: 'Quiosque Facial', desc: 'Registro de ponto com biometria', icon: MonitorSmartphone, href: kioskNavigationTarget(activeOrganization?.slug, activeOrganization?.domain_slug) },
             { title: 'Funcionários', desc: 'Gerenciar cadastros', icon: Users, href: '/cadastros/funcionarios' },
             { title: 'Cartão Ponto', desc: 'Espelho de marcações', icon: Calendar, href: '/cartao-ponto' },
             { title: 'Relatórios', desc: 'Análises e exportações', icon: BarChart3, href: '/relatorios/espelho' },

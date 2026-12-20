@@ -26,6 +26,7 @@ export interface Organization {
   id: string;
   nome: string;
   slug: string;
+  domain_slug?: string | null;
   status: string;
   timezone: string;
 }
@@ -114,7 +115,7 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
       const ACTIVE_STATUSES = ['active', 'ACTIVE', 'ativa', 'ATIVA'];
       let query = supabase
         .from('organizations')
-        .select('id, nome, slug, status, timezone')
+        .select('id, nome, slug, domain_slug, status, timezone')
         .in('status', ACTIVE_STATUSES)
         .order('nome');
       if (!platformAdmin) query = query.in('id', allowedIds);
@@ -123,7 +124,8 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
 
       const { data, error: organizationsError } = await query;
       if (organizationsError) throw organizationsError;
-      const available = (data || []) as Organization[];
+      // domain_slug was added after the generated database types.
+      const available = (data || []) as unknown as Organization[];
       const persisted = getActiveOrganizationId(user.id);
       const nextActive = available.some(({ id }) => id === persisted)
         ? persisted

@@ -1,0 +1,82 @@
+@font-face {
+  font-family: 'WF Kiosk Inter'; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url('../../assets/fonts/inter-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'WF Kiosk Inter'; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url('../../assets/fonts/inter-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+.kiosk-presentation {
+  --kiosk-primary: hsl(210 12% 23%);
+  --kiosk-primary-text: #fff;
+  --kiosk-background: hsl(210 12% 95%);
+  --kiosk-surface: #fff;
+  --kiosk-ink: hsl(210 10% 13%);
+  --kiosk-muted: hsl(210 10% 36%);
+  --kiosk-line: hsl(210 12% 83%);
+  --kiosk-soft: hsl(210 12% 90%);
+  min-height: 100vh; min-height: 100dvh; background: var(--kiosk-background); color: var(--kiosk-ink);
+  font-family: 'WF Kiosk Inter', 'Segoe UI', Arial, sans-serif;
+}
+.kiosk-presentation--dark { --kiosk-background: #17202a; --kiosk-surface: #26313d; --kiosk-ink: #f0f3f5; --kiosk-muted: #c0cad3; --kiosk-line: #4a5968; --kiosk-soft: #33424f; }
+.kiosk-presentation__frame { width: min(100%, 660px); min-height: 100vh; min-height: 100dvh; margin: auto; display: flex; flex-direction: column; }
+.kiosk-presentation__header { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 8px; padding: 16px clamp(16px, 4vw, 28px); }
+.kiosk-presentation__icon-button { position: relative; display: grid; place-items: center; width: 44px; height: 44px; color: var(--kiosk-ink); border: 0; background: transparent; border-radius: 10px; }
+.kiosk-presentation__icon-button svg { width: 27px; height: 27px; }
+.kiosk-presentation__alert-dot { position: absolute; width: 9px; height: 9px; right: 7px; top: 7px; border-radius: 50%; background: #c93d35; }
+.kiosk-presentation__identity { display: flex; align-items: center; justify-content: center; gap: 9px; min-width: 0; font-size: clamp(25px, 5vw, 32px); letter-spacing: -.045em; }
+.kiosk-presentation__identity img { width: 38px; height: 38px; object-fit: contain; }
+.kiosk-presentation__panel { position: relative; margin: 0 clamp(16px, 4vw, 28px); padding: 16px 45px 16px 18px; border: 1px solid var(--kiosk-line); border-radius: 14px; background: var(--kiosk-surface); }
+.kiosk-presentation__panel h2 { margin: 0 0 7px; font-size: 16px; font-weight: 700; }
+.kiosk-presentation__panel p { margin: 4px 0; color: var(--kiosk-muted); font-size: 14px; overflow-wrap: anywhere; }
+.kiosk-presentation__panel-close { position: absolute; top: 12px; right: 12px; padding: 4px; }
+.kiosk-presentation__panel-action { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 0; font-weight: 650; }
+.kiosk-presentation__main { flex: 1; padding: 24px clamp(16px, 4vw, 28px) 22px; }
+.kiosk-presentation__greeting { margin: 4px 6px 30px; }
+.kiosk-presentation__greeting h1 { margin: 0; font-size: clamp(26px, 6vw, 38px); font-weight: 750; line-height: 1.14; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.kiosk-presentation__greeting p { margin: 8px 0 0; color: var(--kiosk-muted); font-size: clamp(15px, 3.4vw, 18px); line-height: 1.4; }
+.kiosk-presentation__time-card, .kiosk-presentation__tile, .kiosk-presentation__summary { border: 1px solid var(--kiosk-line); border-radius: 14px; background: var(--kiosk-surface); }
+.kiosk-presentation__time-card { padding: 14px 10px 12px; text-align: center; }
+.kiosk-presentation__clock p { margin: 0 0 8px; color: var(--kiosk-muted); font-size: clamp(16px, 3.5vw, 21px); font-weight: 500; }
+.kiosk-presentation__clock > div { display: flex; align-items: baseline; justify-content: center; font-size: clamp(56px, 15vw, 86px); font-weight: 350; line-height: 1.05; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.kiosk-presentation__clock small { font-size: .5em; letter-spacing: -.04em; }
+.kiosk-presentation__clock-note, .kiosk-presentation__status { margin: 10px 8px 0; color: var(--kiosk-muted); font-size: 13px; }
+.kiosk-presentation__status.is-error { color: #b42318; } .kiosk-presentation__status.is-success { color: #168354; }
+.kiosk-presentation__register { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 58px; margin-top: 16px; padding: 12px 18px; border: 0; border-radius: 999px; background: var(--kiosk-primary); color: var(--kiosk-primary-text); font-size: clamp(17px, 4vw, 21px); font-weight: 750; text-transform: uppercase; transition: transform 150ms ease, opacity 150ms ease; }
+.kiosk-presentation__register:active:not(:disabled) { transform: scale(.985); } .kiosk-presentation__register:disabled { opacity: .6; cursor: not-allowed; }
+.kiosk-presentation__registration { display: grid; gap: 8px; margin-top: 16px; text-align: left; } .kiosk-presentation__registration label { font-weight: 650; }
+.kiosk-presentation__registration input { min-height: 48px; border: 1px solid var(--kiosk-line); border-radius: 10px; background: var(--kiosk-surface); color: var(--kiosk-ink); }
+.kiosk-presentation__registration .kiosk-presentation__register { margin-top: 0; }
+.kiosk-presentation__capture { width: 100%; margin-top: 14px; }
+.kiosk-presentation__capture .face-capture, .kiosk-presentation__capture .terminal-inline-face { padding: 12px; border: 1px solid var(--kiosk-line); border-radius: 14px; background: var(--kiosk-surface); color: var(--kiosk-ink); }
+.kiosk-presentation__capture .terminal-inline-face .face-capture { padding: 0; }
+.kiosk-presentation__capture .face-capture__preview { max-height: 310px; border-radius: 12px; }
+.kiosk-presentation__capture .terminal-inline-status { padding: 14px; border: 1px solid var(--kiosk-line); border-radius: 12px; background: var(--kiosk-soft); color: var(--kiosk-ink); }
+.kiosk-presentation__capture .terminal-inline-status p { margin: 8px 0; }
+.kiosk-presentation__tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.kiosk-presentation__tile { min-height: 155px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 8px; text-align: center; }
+.kiosk-presentation__tile h2, .kiosk-presentation__summary h2 { margin: 0; font-size: clamp(14px, 3.2vw, 18px); font-weight: 750; text-transform: uppercase; }
+.kiosk-presentation__tile svg { width: 39px; height: 39px; stroke-width: 1.7; }
+.kiosk-presentation__tile p { margin: 0; color: var(--kiosk-muted); font-size: clamp(14px, 3.2vw, 17px); }
+.kiosk-presentation__summary { margin-top: 18px; padding: 18px; }
+.kiosk-presentation__summary p { margin: 12px 0 0; color: var(--kiosk-muted); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.kiosk-presentation__location { margin: 16px 0 0; color: var(--kiosk-muted); font-size: 15px; text-align: center; overflow-wrap: anywhere; }
+.kiosk-presentation__navigation { display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; gap: 5px; padding: 10px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--kiosk-line); background: var(--kiosk-surface); }
+.kiosk-presentation__navigation button { display: flex; min-height: 56px; flex-direction: column; align-items: center; justify-content: end; gap: 5px; color: var(--kiosk-muted); font-size: 14px; }
+.kiosk-presentation__navigation button > svg { width: 27px; height: 27px; }
+.kiosk-presentation__navigation .kiosk-presentation__home { color: var(--kiosk-ink); font-weight: 750; }
+.kiosk-presentation__home-icon { display: grid; width: 42px; height: 42px; place-items: center; margin-top: -12px; border: 1px solid var(--kiosk-line); border-radius: 50%; background: var(--kiosk-surface); }
+.kiosk-presentation__home-icon svg { width: 24px; height: 24px; }
+.kiosk-presentation button:focus-visible, .kiosk-presentation input:focus-visible { outline: 3px solid var(--kiosk-primary); outline-offset: 3px; }
+@media (min-width: 768px) { .kiosk-presentation__header { padding-top: 24px; } .kiosk-presentation__main { padding-top: 32px; } .kiosk-presentation__time-card { padding: 20px; } .kiosk-presentation__tile { min-height: 175px; } }
+@media (max-height: 740px) { .kiosk-presentation__main { padding-top: 10px; } .kiosk-presentation__greeting { margin-bottom: 14px; } .kiosk-presentation__tile { min-height: 125px; } }
+@media (prefers-reduced-motion: reduce) { .kiosk-presentation__register { transition: none; } }
+/* The embedded capture has its own legacy dark styles; keep its text readable on the kiosk surface. */
+.kiosk-presentation__capture .face-capture__header h2, .kiosk-presentation__capture .face-capture__status,
+.kiosk-presentation__capture .terminal-inline-face .text-white { color: var(--kiosk-ink); }
+.kiosk-presentation__capture .face-capture__header p, .kiosk-presentation__capture .face-capture__hint,
+.kiosk-presentation__capture .terminal-inline-face .text-white\/70,
+.kiosk-presentation__capture .terminal-inline-face .text-white\/60 { color: var(--kiosk-muted); }
+.kiosk-presentation__capture .face-capture__close { border-color: var(--kiosk-line); background: var(--kiosk-surface); color: var(--kiosk-ink); }

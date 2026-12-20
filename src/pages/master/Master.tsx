@@ -14,6 +14,8 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { TenantAccessLinks } from '@/components/TenantAccessLinks';
+import { suggestTenantSlug } from '@/services/tenantLinks';
+import { validPublicTenantSlug } from '@/services/tenantHostname';
 import {
   alertsApi, automationApi, canMaster, capacityApi, commercialApi, commercialManageApi, customerPlanNames, editMasterLead, displayDate, gatewayApi, masterApi, masterInvoiceApi, masterRecordApi, money, parseMoneyToCents, resourcesApi, planCatalogApi,
   type MasterAudit, type MasterCustomer, type MasterDashboard, type MasterInvoice,
@@ -87,7 +89,7 @@ function Modal({ open, onOpenChange, title, description, children }: { open: boo
 }
 function Loading() { return <div className="master-loading" role="status"><span /> Carregando informações...</div>; }
 function OperationError({ error }: { error: unknown }) { return error ? <p className="master-form-error" role="alert">{error instanceof Error ? error.message : 'Não foi possível concluir.'}</p> : null; }
-function fieldSlug(value: string) { return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0,63); }
+function fieldSlug(value: string) { return suggestTenantSlug(value); }
 function formatTaxId(value: string, kind: string) {
   const digits=value.replace(/\D/g,'').slice(0,kind==='CPF'?11:14);
   if(kind==='CPF')return digits.replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/,'$1.$2.$3').replace(/(\d{3})(\d{1,2})$/,'$1-$2');
@@ -163,9 +165,9 @@ function Customers({ session }: { session: MasterSession }) {
     </section>
     <Modal open={open} onOpenChange={setOpen} title="Novo cliente" description="Crie a organização e continue a implantação depois. Nenhum convite ou cobrança será enviado automaticamente.">
       <form className="master-form" onSubmit={(e)=>{e.preventDefault();create.mutate();}}><label htmlFor="customer-name">Nome da organização</label><input id="customer-name" required minLength={2} maxLength={120} value={name} onChange={(e)=>{setName(e.target.value);if(!slugEdited)setSlug(fieldSlug(e.target.value));}} placeholder="Nome da empresa"/>
-        <label htmlFor="customer-slug">Identificador</label><input id="customer-slug" required maxLength={63} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(e)=>{setSlugEdited(true);setSlug(e.target.value);}} placeholder="nome-da-empresa"/><small>Letras minúsculas, números e hífens.</small>
+        <label htmlFor="customer-slug">Identificador</label><input id="customer-slug" required maxLength={54} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={(e)=>{setSlugEdited(true);setSlug(e.target.value);}} placeholder="nome-da-empresa"/><small>Até 54 caracteres: letras minúsculas, números e hífens. Nomes reservados ou terminados em -quiosque não estão disponíveis.</small>
         <label htmlFor="customer-email">E-mail financeiro <span>(opcional)</span></label><input id="customer-email" type="email" maxLength={254} value={email} onChange={(e)=>setEmail(e.target.value)} placeholder="financeiro@empresa.com"/>
-        <p className="master-form-note">O cadastro começará em avaliação, com implantação pendente. O administrador deverá ser vinculado antes do primeiro acesso.</p><OperationError error={create.error}/><button className="master-button master-button--primary" type="submit" disabled={create.isPending}>{create.isPending?'Salvando...':'Criar organização'} <ArrowRight size={16}/></button></form>
+        <p className="master-form-note">O cadastro começará em avaliação, com implantação pendente. O administrador deverá ser vinculado antes do primeiro acesso.</p><OperationError error={create.error}/><button className="master-button master-button--primary" type="submit" disabled={create.isPending || !validPublicTenantSlug(slug)}>{create.isPending?'Salvando...':'Criar organização'} <ArrowRight size={16}/></button></form>
     </Modal>
   </>;
 }

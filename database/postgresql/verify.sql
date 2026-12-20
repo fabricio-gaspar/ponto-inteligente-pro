@@ -30,8 +30,8 @@ BEGIN
   FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND NOT t.tgisinternal;
-  IF actual <> 66 THEN
-    RAISE EXCEPTION 'Esperados 66 triggers públicos; encontrados %', actual;
+  IF actual <> 67 THEN
+    RAISE EXCEPTION 'Esperados 67 triggers públicos; encontrados %', actual;
   END IF;
 
   SELECT count(*) INTO actual

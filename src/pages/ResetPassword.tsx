@@ -2,11 +2,9 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { resolvePontoHost } from '@/services/tenantHostname';
 import { supabase } from '@/integrations/supabase/client';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { Clock, Lock } from 'lucide-react';
+import { ArrowRight, Building2, LockKeyhole, ShieldCheck } from 'lucide-react';
+import './master/master.css';
 
 export default function ResetPassword() {
   const [password, setPassword] = useState('');
@@ -42,70 +40,39 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#f2f4f5] relative overflow-hidden">
-      <div className="relative z-10 w-full max-w-[400px] px-4 space-y-6">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-16 h-16 rounded-lg bg-primary flex items-center justify-center">
-            <Clock className="w-9 h-9 text-primary-foreground" />
-          </div>
-          <div className="text-center">
-            <h1 className="text-xl font-semibold text-foreground tracking-tight">Redefinir Senha</h1>
-            <p className="text-sm text-muted-foreground mt-1">Digite sua nova senha</p>
-          </div>
+    <div className="master-login">
+      <div className="master-login__visual" aria-hidden="true">
+        <div className="master-login__visual-inner">
+          <div className="master-symbol"><Building2 size={23} /></div>
+          <p className="master-login__eyebrow">WF PONTO · GESTÃO DE PONTO</p>
+          <h2>Seu negócio,<br /><span>sob controle.</span></h2>
+          <p>Uma visão clara da sua operação, dos seus clientes e das oportunidades de crescimento.</p>
+          <div className="master-login__visual-footer"><ShieldCheck size={19} /> Acesso seguro à plataforma</div>
         </div>
-
-        <div className="bg-white rounded-xl border border-border shadow-sm overflow-hidden">
-          <form onSubmit={handleSubmit} className="p-6 space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="new-password" className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Nova Senha</Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
-                <Input
-                  id="new-password"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="Mínimo 10 caracteres"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  required
-                  minLength={10}
-                  className="pl-10 h-11 text-sm"
-                />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="confirm-password" className="text-[11px] font-bold uppercase text-muted-foreground tracking-wide">Confirmar Senha</Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
-                <Input
-                  id="confirm-password"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="Repita a nova senha"
-                  value={confirm}
-                  onChange={e => setConfirm(e.target.value)}
-                  required
-                  minLength={10}
-                  className="pl-10 h-11 text-sm"
-                />
-              </div>
-            </div>
-            <Button type="submit" className="w-full h-11 text-sm font-medium" disabled={loading}>
-              {loading ? 'Redefinindo...' : 'Redefinir Senha'}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={handleBackToLogin}
-              className="w-full h-8 text-[12px] font-normal text-muted-foreground"
-            >
-              Voltar para o login
-            </Button>
-          </form>
-        </div>
-
-        <p className="text-center text-xs text-muted-foreground">Gestão de jornada</p>
       </div>
+      <main className="master-login__form-wrap">
+        <div className="master-login__form">
+          <div className="master-brand"><span className="master-symbol"><Building2 size={20} /></span><span>WF<span>Ponto</span><small>GESTÃO DE PONTO</small></span></div>
+          <div className="master-login__heading"><p>RECUPERAÇÃO DE ACESSO</p><h1>Redefinir senha</h1><span>Digite sua nova senha para recuperar o acesso.</span></div>
+          <form onSubmit={handleSubmit} className="master-form">
+            <label htmlFor="new-password">Nova senha</label>
+            <div className="master-input-icon">
+              <LockKeyhole size={18} />
+              <input id="new-password" type="password" autoComplete="new-password" placeholder="Mínimo 10 caracteres" value={password} onChange={e => setPassword(e.target.value)} required minLength={10} />
+            </div>
+            <label htmlFor="confirm-password">Confirmar senha</label>
+            <div className="master-input-icon">
+              <LockKeyhole size={18} />
+              <input id="confirm-password" type="password" autoComplete="new-password" placeholder="Repita a nova senha" value={confirm} onChange={e => setConfirm(e.target.value)} required minLength={10} />
+            </div>
+            <button type="submit" className="master-button master-button--primary master-login__submit" disabled={loading}>
+              {loading ? 'Redefinindo...' : 'Redefinir Senha'} <ArrowRight size={17} />
+            </button>
+          </form>
+          <p className="master-login__hint"><button type="button" onClick={handleBackToLogin}>Voltar para o login</button></p>
+          <p className="master-login__caption">Gestão de jornada</p>
+        </div>
+      </main>
     </div>
   );
 }

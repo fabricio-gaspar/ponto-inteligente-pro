@@ -5,11 +5,13 @@ import { validTenantSlug } from '@/services/tenantLinks';
 import { resolvePontoHost } from '@/services/tenantHostname';
 import '@/components/kiosk/face-capture.css';
 import '@/components/kiosk/terminal-shell.css';
-import '@/components/kiosk/terminal-design.css';
-import { AlertTriangle, CheckCircle2, Loader2, ScanFace, ShieldCheck, History } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { EmployeeHome } from '@/components/ponto/EmployeeHome';
+import { KioskPresentation } from '@/components/kiosk/KioskPresentation';
+import { useTenantBranding } from '@/hooks/useTenantBranding';
+import { readAppearance, defaultAppearance } from '@/hooks/useAppearanceConfig';
+import { kioskAccent } from '@/components/kiosk/kioskTheme';
 import { FacialIdentification, type IdentifiedEmployee } from '@/components/kiosk/FacialIdentification';
 import { BiometricLiveness } from '@/components/kiosk/BiometricLiveness';
 import { supabase } from '@/integrations/supabase/client';
@@ -18,9 +20,8 @@ import { isTerminalMode, setTerminalMode } from '@/services/terminalMode';
 import { zonedTime } from '@/services/workdayService';
 
 type View='home'|'processing'|'identify'|'verify'|'success'|'test-success'|'error'|'uncertain';
-interface TerminalConfig { serverTime?:string; organizationId:string; organizationSlug?:string; companyId:string;companyName:string;organizationName:string;timezone:string;registrationRequired:boolean;biometricsRequired:boolean;locationRequired:boolean;fullscreenAuto:boolean;soundEnabled:boolean;autoReturn:boolean;returnSeconds:number }
+interface TerminalConfig { serverTime?:string; organizationId:string; organizationSlug?:string; organizationDomainSlug?:string|null; companyId:string;companyName:string;organizationName:string;timezone:string;registrationRequired:boolean;biometricsRequired:boolean;locationRequired:boolean;fullscreenAuto:boolean;soundEnabled:boolean;autoReturn:boolean;returnSeconds:number }
 interface TerminalEmployee { employeeId:string;employeeName:string;companyId:string }
-interface HistoryItem { name:string;timestamp:string;type:string }
 interface Receipt { number:string;payloadHash:string }
 interface Position { latitude:number;longitude:number }
 interface Pending { organizationId:string;employeeId:string;sessionId?:string;capturedAt:string;idempotencyKey:string;latitude?:number;longitude?:number }
@@ -64,18 +65,15 @@ async function coordinates():Promise<Position> {
     throw new LocationRequiredError('Não foi possível obter a localização. Confira os Serviços de Localização e a conexão do aparelho e tente novamente.');
   }
 }
-function dateAndTime(zone:string,now:Date) {
-  try { return {date:new Intl.DateTimeFormat('pt-BR',{timeZone:zone,weekday:'long',day:'numeric',month:'long'}).format(now),time:new Intl.DateTimeFormat('pt-BR',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(now)}; }
-  catch {return {date:now.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}),time:now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};}
-}
 function punchLabel(type:string){return ({ENTRADA:'Entrada',SAIDA:'Saída',INICIO_INTERVALO:'Início do intervalo',FIM_INTERVALO:'Retorno do intervalo'} as Record<string,string>)[type] || type;}
 
 export default function Terminal() {
   const {search}=useLocation();
   const {slug:routeSlug}=useParams();
   const host=resolvePontoHost(window.location.hostname);
-  const slug=routeSlug ?? (host.kind==='organization'?host.slug:undefined);
-  const mismatchedHost=host.kind==='organization' && !!routeSlug && routeSlug!==host.slug;
+  const tenantHost=host.kind==='organization'||host.kind==='kiosk'?host.slug:undefined;
+  const slug=routeSlug ?? tenantHost;
+  const mismatchedHost=!!tenantHost && !!routeSlug && routeSlug!==tenantHost;
   const testMode=new URLSearchParams(search).get('teste')==='1';
   const testCaptureRef=useRef(false);const positionRef=useRef<Position|null>(null);
   const [config,setConfig]=useState<TerminalConfig|null>(null);
@@ -83,11 +81,40 @@ export default function Terminal() {
   const [loading,setLoading]=useState(true);const [code,setCode]=useState('');const [busy,setBusy]=useState(false);const [wrongTenant,setWrongTenant]=useState(false);
   const [view,setView]=useState<View>('home');const [message,setMessage]=useState('');const [employee,setEmployee]=useState<TerminalEmployee|null>(null);const [registration,setRegistration]=useState('');
   const [stream,setStream]=useState<MediaStream|null>(null);const streamRef=useRef<MediaStream|null>(null);const audioRef=useRef<AudioContext|null>(null);const attemptRef=useRef(0);const resetTimer=useRef<number|null>(null);
-  const [punch,setPunch]=useState<RecordResult['punch']|null>(null);const [receipt,setReceipt]=useState<Receipt|null>(null);const [now,setNow]=useState(new Date());const [serverClockReady,setServerClockReady]=useState(false);
+  const [punch,setPunch]=useState<RecordResult['punch']|null>(null);const [receipt,setReceipt]=useState<Receipt|null>(null);const [serverClockReady,setServerClockReady]=useState(false);
+  const [connection,setConnection]=useState<'online'|'offline'|'unavailable'|'checking'>('checking');
+  const [appearance,setAppearance]=useState(defaultAppearance);
+  const [deviceTheme,setDeviceTheme]=useState<'light'|'dark'|null>(null);const [themeNotice,setThemeNotice]=useState('');
+  const {branding}=useTenantBranding(config?.organizationSlug??slug??null);
   const serverClockRef=useRef<{epoch:number;monotonic:number}|null>(null);
   const clockTime=useCallback(()=>serverClockRef.current?serverClockRef.current.epoch+(performance.now()-serverClockRef.current.monotonic):Date.now(),[]);
-  const [historyOpen,setHistoryOpen]=useState(false);const [historyLoading,setHistoryLoading]=useState(false);const [historyError,setHistoryError]=useState('');const [historyItems,setHistoryItems]=useState<HistoryItem[]>([]);
-  useEffect(()=>{if(!historyOpen)return;const timer=window.setTimeout(()=>{setHistoryOpen(false);setHistoryItems([]);},60000);return()=>window.clearTimeout(timer);},[historyOpen]);
+  useEffect(()=>{
+    if(!config)return;
+    const refresh=()=>{setAppearance(readAppearance(config.organizationId));try{const value=localStorage.getItem(`wfponto:kiosk-theme:${config.organizationId}`);setDeviceTheme(value==='light'||value==='dark'?value:null);}catch{setDeviceTheme(null);}};
+    refresh();window.addEventListener('storage',refresh);window.addEventListener('pontowebpro-appearance-changed',refresh);
+    return()=>{window.removeEventListener('storage',refresh);window.removeEventListener('pontowebpro-appearance-changed',refresh);};
+  },[config]);
+  useEffect(()=>{
+    if(!config)return;
+    let active=true;let sequence=0;
+    const check=async()=>{
+      const current=++sequence;
+      if(!navigator.onLine){setConnection('offline');return;}
+      let timeout: number | undefined;
+      try{
+        const result=await Promise.race([
+          terminalCall<TerminalConfig>('kiosk-terminal',{action:'status'}),
+          new Promise<never>((_,reject)=>{timeout=window.setTimeout(()=>reject(new Error('Tempo esgotado')),8000);}),
+        ]);
+        if(active&&sequence===current)setConnection(result.organizationId===config.organizationId&&result.companyId===config.companyId?'online':'unavailable');
+      }catch{if(active&&sequence===current)setConnection(navigator.onLine?'unavailable':'offline');}
+      finally{if(timeout!==undefined)window.clearTimeout(timeout);}
+    };
+    const offline=()=>{sequence+=1;setConnection('offline');};
+    window.addEventListener('online',check);window.addEventListener('offline',offline);
+    const timer=window.setInterval(()=>void check(),30000);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('online',check);window.removeEventListener('offline',offline);};
+  },[config]);
   const prepareDevice=useCallback(()=>{
     if(config?.fullscreenAuto && !document.fullscreenElement && document.documentElement.requestFullscreen)void document.documentElement.requestFullscreen().catch(()=>undefined);
     if(config?.soundEnabled && typeof window.AudioContext==='function'){try{audioRef.current ||= new window.AudioContext();void audioRef.current.resume().catch(()=>undefined);}catch{/* Sound is optional. */}}
@@ -95,9 +122,9 @@ export default function Terminal() {
   const confirmationSound=useCallback(()=>{try{const audio=audioRef.current;if(!audio||audio.state!=='running')return;const tone=audio.createOscillator();const gain=audio.createGain();tone.frequency.value=740;gain.gain.setValueAtTime(0.08,audio.currentTime);gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+0.18);tone.connect(gain);gain.connect(audio.destination);tone.start();tone.stop(audio.currentTime+0.18);}catch{/* A sound failure never changes a punch. */}},[]);
   const scope=useMemo<BiometricScope|undefined>(()=>config?{organizationId:config.organizationId,client:terminalClient}:undefined,[config]);
   const stopCamera=useCallback(()=>{attemptRef.current+=1;streamRef.current?.getTracks().forEach(track=>track.stop());streamRef.current=null;setStream(null);},[]);
-  const reset=useCallback(()=>{if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);resetTimer.current=null;stopCamera();positionRef.current=null;setView('home');setMessage('');setEmployee(null);setRegistration('');setPunch(null);setReceipt(null);setHistoryOpen(false);setHistoryItems([]);setHistoryError('');},[stopCamera]);
-  const loadStatus=useCallback(async()=>{if(mismatchedHost)throw new Error('Endereço da empresa incompatível.');const result=await terminalCall<TerminalConfig>('kiosk-terminal',{action:'status'});if(slug&&result.organizationSlug!==slug){setWrongTenant(true);setConfig(null);throw new Error('Este aparelho está vinculado a outra empresa.');}setWrongTenant(false);setConfig(result);const serverMs=result.serverTime?Date.parse(result.serverTime):NaN;serverClockRef.current=Number.isFinite(serverMs)?{epoch:serverMs,monotonic:performance.now()}:null;setServerClockReady(!!serverClockRef.current);setTerminalMode(true);const pending=readPending();if(pending&&pending.organizationId===result.organizationId){setMessage('A confirmação da última tentativa ficou pendente. Confira antes de iniciar outra.');setView('uncertain');}return result;},[slug,mismatchedHost]);
-  useEffect(()=>{let active=true;const initialize=async()=>{try{await loadStatus();}catch{if(active&&isTerminalMode()){setMessage('Este terminal está sem conexão ou foi desativado. Solicite ajuda ao responsável.');setView('error');}}finally{if(active)setLoading(false);}};void initialize();const timer=window.setInterval(()=>setNow(new Date()),1000);return()=>{active=false;window.clearInterval(timer);if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);stopCamera();if(audioRef.current)void audioRef.current.close().catch(()=>undefined);};},[loadStatus,stopCamera]);
+  const reset=useCallback(()=>{if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);resetTimer.current=null;stopCamera();positionRef.current=null;setView('home');setMessage('');setEmployee(null);setRegistration('');setPunch(null);setReceipt(null);},[stopCamera]);
+  const loadStatus=useCallback(async()=>{if(mismatchedHost)throw new Error('Endereço da empresa incompatível.');const result=await terminalCall<TerminalConfig>('kiosk-terminal',{action:'status'});if(slug&&result.organizationSlug!==slug&&result.organizationDomainSlug!==slug){setWrongTenant(true);setConfig(null);throw new Error('Este aparelho está vinculado a outra empresa.');}setWrongTenant(false);setConfig(result);setConnection('online');const serverMs=result.serverTime?Date.parse(result.serverTime):NaN;serverClockRef.current=Number.isFinite(serverMs)?{epoch:serverMs,monotonic:performance.now()}:null;setServerClockReady(!!serverClockRef.current);setTerminalMode(true);const pending=readPending();if(pending&&pending.organizationId===result.organizationId){setMessage('A confirmação da última tentativa ficou pendente. Confira antes de iniciar outra.');setView('uncertain');}return result;},[slug,mismatchedHost]);
+  useEffect(()=>{let active=true;const initialize=async()=>{try{await loadStatus();}catch{if(active&&isTerminalMode()){setConnection(navigator.onLine?'unavailable':'offline');setMessage('Este terminal está sem conexão ou foi desativado. Solicite ajuda ao responsável.');setView('error');}}finally{if(active)setLoading(false);}};void initialize();return()=>{active=false;if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);stopCamera();if(audioRef.current)void audioRef.current.close().catch(()=>undefined);};},[loadStatus,stopCamera]);
   const pair=async(event:React.FormEvent)=>{event.preventDefault();if(mismatchedHost)return;setBusy(true);setMessage('');try{
     const session=await supabase.auth.getSession();if(session.data.session){const result=await supabase.auth.signOut({scope:'local'});if(result.error)throw result.error;}
     await terminalCall('kiosk-terminal',{action:'pair',code,...(slug?{slug}:{})});setCode('');await loadStatus();
@@ -152,17 +179,10 @@ export default function Terminal() {
       if(config.biometricsRequired){if(!match.facial_enabled){setEmployee(null);throw new Error('A biometria ainda não está habilitada. Procure o administrador da empresa.');}else setView('verify');}else await register(person);
     }catch(cause){setMessage(cause instanceof Error?cause.message:'Cadastro não localizado.');setView('error');}
   };
-  const closeHistory=()=>{setHistoryOpen(false);setHistoryItems([]);};
-  const openHistory=async()=>{
-    setHistoryOpen(true);setHistoryLoading(true);setHistoryError('');setHistoryItems([]);
-    try{const result=await terminalCall<{items:HistoryItem[]}>('kiosk-terminal',{action:'history'});setHistoryItems(result.items);}
-    catch{setHistoryError('Não foi possível carregar o histórico. Confira a conexão e tente novamente.');}
-    finally{setHistoryLoading(false);}
-  };
   if(loading)return <main className="grid min-h-screen place-items-center" role="status">Preparando terminal...</main>;
-  if(mismatchedHost||(slug&&!validTenantSlug(slug))||wrongTenant||(slug&&config&&config.organizationSlug!==slug))return <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6"><h1 className="text-2xl font-semibold">Endereço indisponível</h1><p role="alert" className="text-sm text-muted-foreground">Este endereço não corresponde ao vínculo deste aparelho. Solicite o endereço correto ao responsável.</p><Link className="underline" to="/terminal">Abrir quiosque vinculado</Link></main>;
+  if(mismatchedHost||(slug&&!validTenantSlug(slug))||wrongTenant||(slug&&config&&config.organizationSlug!==slug&&config.organizationDomainSlug!==slug))return <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6"><h1 className="text-2xl font-semibold">Endereço indisponível</h1><p role="alert" className="text-sm text-muted-foreground">Este endereço não corresponde ao vínculo deste aparelho. Solicite o endereço correto ao responsável.</p><Link className="underline" to="/terminal">Abrir quiosque vinculado</Link></main>;
+  if(!config&&isTerminalMode())return <main className="grid min-h-screen place-items-center p-6"><section className="max-w-md space-y-4 text-center" role="alert"><h1 className="text-2xl font-semibold">Terminal indisponível</h1><p>{message||'Não foi possível verificar a conexão do aparelho. Tente novamente ou procure o responsável.'}</p><Button onClick={()=>{setLoading(true);void loadStatus().then(result=>{const pending=readPending();if(!pending||pending.organizationId!==result.organizationId){setMessage('');setView('home');}}).catch(()=>setMessage('Não foi possível verificar a conexão do aparelho. Tente novamente ou procure o responsável.')).finally(()=>setLoading(false));}}>Tentar novamente</Button></section></main>;
   if(!config)return <TerminalEnrollment code={code} busy={busy} message={message} onCodeChange={setCode} onSubmit={pair}/>;
-  const formatted=dateAndTime(config.timezone,serverClockReady?new Date(clockTime()):now);
   const idle=view==='home';
   const finished=view==='success';
   const testingDone=view==='test-success';
@@ -175,19 +195,16 @@ export default function Terminal() {
     {(view==='error'||view==='uncertain')&&<div className="terminal-inline-status" role="alert"><AlertTriangle className="mx-auto h-8 w-8 text-amber-600"/><h2 className="font-semibold">{view==='uncertain'?'Confirmação pendente':'Registro não concluído'}</h2><p>{message}</p>{view==='uncertain'?(testMode?<Link className="block py-2 underline" to="/terminal">Voltar ao quiosque para conferir a marcação pendente</Link>:<Button onClick={()=>{const pending=readPending();if(pending)void complete(pending);}}>Verificar novamente</Button>):<Button onClick={reset}>Tentar novamente</Button>}</div>}
     {testingDone&&<div className="terminal-inline-status" role="status"><CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600"/><h2 className="font-semibold">Identificação confirmada</h2><p>{employee?.employeeName}</p><p>Nenhum ponto foi registrado neste teste.</p></div>}
   </>;
-  return <EmployeeHome variant="kiosk" brand={config.organizationName} date={formatted.date.charAt(0).toUpperCase()+formatted.date.slice(1)} time={formatted.time}
-    status={finished?'Ponto registrado':testingDone?'Teste concluído':busyView?'Identificação em andamento':'Aguardando identificação'}
-    employeeName={finished?employee?.employeeName:undefined} location={config.companyName}
-    timelineMessage={finished?'Registro confirmado.':testMode?'Teste de câmera: nenhum ponto será registrado.':'Toque para registrar seu ponto.'}
-    beforeRegister={!idle&&!finished?inlineContent:undefined}
+  const status=finished?'Ponto registrado':testingDone?'Teste concluído':view==='processing'?message:view==='identify'?'Preparando identificação':view==='verify'?'Validando identidade':view==='uncertain'?'Confirmação pendente':view==='error'?'Identificação não concluída':connection==='offline'?'Sem conexão':connection==='unavailable'?'Serviço indisponível':connection==='checking'?'Verificando conexão':'Aguardando identificação';
+  const customized=kioskAccent(appearance.primaryColor);
+  const dark=deviceTheme?deviceTheme==='dark':appearance.darkMode;
+  const toggleTheme=()=>{const next=dark?'light':'dark';setDeviceTheme(next);try{localStorage.setItem(`wfponto:kiosk-theme:${config.organizationId}`,next);setThemeNotice('');}catch{setThemeNotice('A aparência mudou, mas não pôde ser salva neste aparelho.');}};
+  const registerAction=idle&&config.registrationRequired?<form className="kiosk-presentation__registration" onSubmit={findRegistration}><label htmlFor="terminal-registration">Matrícula</label><Input id="terminal-registration" value={registration} onChange={event=>setRegistration(event.target.value)} placeholder="Matrícula"/><button className="kiosk-presentation__register" disabled={!registration.trim()}>Bater o ponto</button></form>:undefined;
+  const receiptContent=finished&&punch?<><p>{employee?.employeeName||'Registro confirmado'} · {punchLabel(punch.type)} às {zonedTime(punch.timestamp,config.timezone)}</p><p>Data: {new Intl.DateTimeFormat('pt-BR',{timeZone:config.timezone,day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(punch.timestamp))}</p>{receipt&&<><p><strong>Comprovante</strong></p><p>Número: {receipt.number}</p><p>Hash: {receipt.payloadHash}</p></>}{config.autoReturn&&<p>A tela retorna ao início automaticamente.</p>}</>:undefined;
+  return <KioskPresentation organization={config.organizationName} location={config.companyName} logo={branding?.logo} timezone={config.timezone} clockTime={clockTime} clockVerified={serverClockReady} connection={connection}
+    name={finished||testingDone?employee?.employeeName:undefined} status={status} state={finished||testingDone?'success':view==='error'||view==='uncertain'?'error':busyView?'busy':'idle'}
     onRegister={finished||testingDone?reset:()=>{if(config.registrationRequired)document.getElementById('terminal-registration')?.focus();else void startFace();}}
-    registerDisabled={busyView||view==='error'||view==='uncertain'}
-    registerLabel={finished?'Concluir':testingDone?'Testar novamente':testMode?'Iniciar teste facial':'Bater ponto'}
-    registerIcon={finished||testingDone?CheckCircle2:ScanFace}
-    registerAction={idle&&config.registrationRequired?<form className="employee-home__registration" onSubmit={findRegistration}><label htmlFor="terminal-registration">Matrícula</label><Input id="terminal-registration" value={registration} onChange={event=>setRegistration(event.target.value)} placeholder="Matrícula"/><button className="employee-home__register" disabled={!registration.trim()}>Continuar</button></form>:undefined}
-    notice={idle?(message||(!serverClockReady?'Horário do aparelho; a marcação será confirmada pelo servidor.':'')):undefined} actions={idle?[{id:'history',label:'Histórico',icon:History,onClick:()=>{if(historyOpen)closeHistory();else void openHistory();},expanded:historyOpen,controls:'terminal-history'}]:[]} navigation={[]} afterActions={idle&&historyOpen&&<section id="terminal-history" className="employee-home__receipt terminal-history" aria-label="Histórico do dia"><div className="flex items-center justify-between gap-3"><h2>Histórico do dia</h2><button type="button" className="underline" onClick={closeHistory}>Fechar histórico</button></div>
-      {historyLoading?<p role="status">Carregando histórico...</p>:historyError?<p role="alert">{historyError}</p>:historyItems.length===0?<p>Nenhuma marcação hoje.</p>:<ul className="terminal-history-list">{historyItems.map((item,index)=><li key={`${item.timestamp}-${index}`}><span>{item.name}</span><span>{punchLabel(item.type)} · {zonedTime(item.timestamp,config.timezone)}</span></li>)}</ul>}
-    </section>}>
-    {finished&&punch&&<section className="employee-home__receipt"><h2><ShieldCheck size={19}/>Comprovante</h2><p>{employee?.employeeName||'Registro confirmado'} · {punchLabel(punch.type)} às {zonedTime(punch.timestamp,config.timezone)}</p><p>Data: {new Intl.DateTimeFormat('pt-BR',{timeZone:config.timezone,day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(punch.timestamp))}</p>{receipt&&<><p>Número: {receipt.number}</p><p className="employee-home__receipt-note">Hash: {receipt.payloadHash}</p></>}{config.autoReturn&&<p>A tela retorna ao início automaticamente.</p>}</section>}
-  </EmployeeHome>;
+    registerDisabled={busyView||view==='error'||view==='uncertain'} registerLabel={finished?'Concluir':testingDone?'Testar novamente':testMode?'Iniciar teste facial':'Registrar ponto'}
+    registerAction={registerAction} capture={!idle&&!finished?inlineContent:undefined} receipt={receiptContent} lastRecord={finished&&punch?`${punchLabel(punch.type)} · ${zonedTime(punch.timestamp,config.timezone)}`:undefined}
+    dark={dark} onToggleTheme={toggleTheme} themeNotice={themeNotice} accent={customized}/>;
 }

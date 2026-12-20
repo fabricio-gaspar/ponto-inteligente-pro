@@ -3,10 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useTenantBranding } from '@/hooks/useTenantBranding';
 import { resolvePontoHost } from '@/services/tenantHostname';
 import { usePortal } from '@/contexts/PortalContext';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Fingerprint, Loader2, Eye, EyeOff } from 'lucide-react';
+import { ArrowRight, Building2, Eye, EyeOff, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
+import '../master/master.css';
 
 export default function PortalLogin() {
   const navigate = useNavigate();
@@ -49,84 +47,44 @@ export default function PortalLogin() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[hsl(210,12%,10%)] via-[hsl(210,12%,15%)] to-[hsl(210,12%,12%)] p-4">
-      <div className="w-full max-w-md">
-        {/* Logo / Branding */}
-        <div className="text-center mb-8">
-          {branding?.logo ? <img src={branding.logo} alt={`Logotipo de ${branding.name}`} className="mx-auto mb-4 h-16 max-w-40 object-contain" /> :
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-[hsl(210,12%,39%)] to-[hsl(210,12%,50%)] mb-4"><Fingerprint className="w-8 h-8 text-white" /></div>}
-          {branding && <p className="text-white font-semibold">{branding.name}</p>}
-          <h1 className="text-2xl font-bold text-white tracking-tight">Portal do Funcionário</h1>
-          <p className="text-sm text-[hsl(210,12%,55%)] mt-1">Acesse seus dados de forma rápida e segura</p>
+    <div className="master-login">
+      <div className="master-login__visual" aria-hidden="true">
+        <div className="master-login__visual-inner">
+          <div className="master-symbol"><Building2 size={23} /></div>
+          <p className="master-login__eyebrow">WF PONTO · GESTÃO DE PONTO</p>
+          <h2>Seu ponto,<br /><span>sob controle.</span></h2>
+          <p>Acesse seus dados de forma rápida e segura.</p>
+          <div className="master-login__visual-footer"><ShieldCheck size={19} /> Portal do Funcionário</div>
         </div>
-
-        {/* Login Card */}
-        <div className="bg-[hsl(210,12%,16%)] border border-[hsl(210,12%,25%)] rounded-2xl p-8 shadow-2xl">
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {hostSlug ? <p role="status" className="text-sm text-white">{unavailable ? 'Empresa indisponível neste endereço.' : pending ? 'Identificando empresa...' : 'Empresa identificada pelo endereço'}</p> :
-            <div className="space-y-2">
-              <Label className="text-sm text-[hsl(210,12%,65%)]">Código da empresa</Label>
-              <Input
-                value={organizationSlug}
-                onChange={(event) => setOrganizationSlug(event.target.value)}
-                placeholder="Ex: minha-empresa"
-                autoComplete="organization"
-                autoFocus
-                className="h-12 bg-[hsl(210,12%,12%)] border-[hsl(210,12%,25%)] text-white placeholder:text-[hsl(210,12%,40%)] focus-visible:ring-[hsl(210,12%,39%)]"
-              />
-            </div>}
-            <div className="space-y-2">
-              <Label className="text-sm text-[hsl(210,12%,65%)]">Número Identificador</Label>
-              <Input
-                value={identificador}
-                onChange={(e) => setIdentificador(e.target.value)}
-                placeholder="Ex: 131"
-                autoComplete="username"
-                className="h-12 bg-[hsl(210,12%,12%)] border-[hsl(210,12%,25%)] text-white placeholder:text-[hsl(210,12%,40%)] focus-visible:ring-[hsl(210,12%,39%)]"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-sm text-[hsl(210,12%,65%)]">Senha</Label>
-              <div className="relative">
-                <Input
-                  type={showPassword ? 'text' : 'password'}
-                  value={senha}
-                  onChange={(e) => setSenha(e.target.value)}
-                  placeholder="Senha fornecida pelo RH"
-                  autoComplete="current-password"
-                  className="h-12 bg-[hsl(210,12%,12%)] border-[hsl(210,12%,25%)] text-white placeholder:text-[hsl(210,12%,40%)] focus-visible:ring-[hsl(210,12%,39%)] pr-12"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[hsl(210,12%,45%)] hover:text-white transition-colors"
-                >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
-            </div>
-
-            {error && (
-              <div className="bg-[hsl(0,72%,50%,0.15)] border border-[hsl(0,72%,50%,0.3)] text-[hsl(0,84%,70%)] text-sm rounded-lg p-3">
-                {error}
-              </div>
-            )}
-
-            <Button
-              type="submit"
-              disabled={loading || pending || unavailable}
-              className="w-full h-12 bg-gradient-to-r from-[hsl(210,12%,39%)] to-[hsl(210,12%,45%)] hover:from-[hsl(210,12%,35%)] hover:to-[hsl(210,12%,40%)] text-white font-semibold text-sm rounded-xl shadow-lg shadow-[hsl(210,12%,39%,0.25)]"
-            >
-              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Entrar'}
-            </Button>
-          </form>
-        </div>
-
-        <p className="text-center text-xs text-[hsl(210,12%,40%)] mt-6">
-          WF Ponto &bull; Portal do Funcionário
-        </p>
       </div>
+      <main className="master-login__form-wrap"><div className="master-login__form">
+        <div className="master-brand"><span className="master-symbol"><Building2 size={20} /></span><span>WF<span>Ponto</span><small>PORTAL DO FUNCIONÁRIO</small></span></div>
+        <div className="master-login__heading">
+          <p>BOAS-VINDAS</p>
+          <h1>Portal do Funcionário</h1>
+          <span>Informe seus dados para entrar.</span>
+        </div>
+        {branding && <div className="mb-4 flex items-center gap-3">
+          {branding.logo && <img src={branding.logo} alt={`Logotipo de ${branding.name}`} className="max-h-16 max-w-40 object-contain" />}
+          <span className="text-sm font-semibold text-slate-700">{branding.name}</span>
+        </div>}
+        <form onSubmit={handleSubmit} className="master-form">
+          {hostSlug ? (unavailable || pending ? <p role="status" className="master-form-note">{unavailable ? 'Empresa indisponível neste endereço.' : 'Identificando empresa...'}</p> : null) : <>
+            <label htmlFor="portal-organization">Código da empresa</label>
+            <div className="master-input-icon"><Building2 size={18} aria-hidden="true" /><input id="portal-organization" value={organizationSlug} onChange={(event) => setOrganizationSlug(event.target.value)} placeholder="Ex: minha-empresa" autoComplete="organization" autoFocus /></div>
+          </>}
+          <label htmlFor="portal-identificador">Número Identificador</label>
+          <div className="master-input-icon"><UserRound size={18} aria-hidden="true" /><input id="portal-identificador" value={identificador} onChange={(e) => setIdentificador(e.target.value)} placeholder="Ex: 131" autoComplete="username" /></div>
+          <label htmlFor="portal-senha">Senha</label>
+          <div className="master-input-icon"><LockKeyhole size={18} aria-hidden="true" /><input id="portal-senha" type={showPassword ? 'text' : 'password'} value={senha} onChange={(e) => setSenha(e.target.value)} placeholder="Senha fornecida pelo RH" autoComplete="current-password" style={{ paddingRight: '48px' }} />
+            <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showPassword} className="absolute right-0 top-0 flex h-full w-11 items-center justify-center text-slate-500">
+              {showPassword ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
+            </button>
+          </div>
+          {error && <p className="master-form-error" role="alert">{error}</p>}
+          <button type="submit" disabled={loading || pending || unavailable} className="master-button master-button--primary master-login__submit">{loading ? 'Entrando...' : 'Entrar'} <ArrowRight size={17} aria-hidden="true" /></button>
+        </form>
+      </div></main>
     </div>
   );
 }

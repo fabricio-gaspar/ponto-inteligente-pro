@@ -9,9 +9,11 @@ import { OrganizationProvider } from "@/contexts/OrganizationContext";
 import { PortalProvider } from "@/contexts/PortalContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { TerminalRouteGate } from "@/components/auth/TerminalRouteGate";
-import { resolvePontoHost } from "@/services/tenantHostname";
+import { domainLanding } from "@/services/domainRouting";
 import { TenantEntry } from "@/components/auth/TenantEntry";
+import { MasterHostGate } from "@/components/auth/MasterHostGate";
 
+const SiteHome = lazy(() => import("./pages/SiteHome"));
 const Auth = lazy(() => import("./pages/Auth"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -93,10 +95,10 @@ const Operator = ({ children }: { children: React.ReactNode }) => (
 );
 
 function DomainHome() {
-  const host = resolvePontoHost(window.location.hostname);
-  if (host.kind === 'master') return <Navigate to="/master" replace />;
-  if (host.kind === 'organization') return <Navigate to={`/empresa/${host.slug}`} replace />;
-  return <P><Dashboard /></P>;
+  const destination = domainLanding(window.location.hostname);
+  if (!destination) return <SiteHome />;
+  if (destination === '/dashboard') return <P><Dashboard /></P>;
+  return <Navigate to={destination} replace />;
 }
 
 const App = () => (
@@ -114,8 +116,8 @@ const App = () => (
             <Route path="/empresa/:slug" element={<TenantEntry />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/auth/reset-password" element={<ResetPassword />} />
-            <Route path="/master/login" element={<MasterLogin />} />
-            <Route path="/master/*" element={<Master />} />
+            <Route path="/master/login" element={<MasterHostGate><MasterLogin /></MasterHostGate>} />
+            <Route path="/master/*" element={<MasterHostGate><Master /></MasterHostGate>} />
             <Route path="/kiosk" element={<Operator><CommercialGate feature="kiosk"><Kiosk /></CommercialGate></Operator>} />
             <Route path="/" element={<DomainHome />} />
             <Route path="/dashboard" element={<P><Dashboard /></P>} />

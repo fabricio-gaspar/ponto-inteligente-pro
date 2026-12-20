@@ -9,22 +9,23 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { Clock, LogIn, UserPlus, Mail, Lock, User } from 'lucide-react';
+import { LogIn, UserPlus, Mail, Lock, User, Building2, ShieldCheck } from 'lucide-react';
+import './master/master.css';
 import { useAuth } from '@/contexts/AuthContext';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function Auth() {
+  const location = useLocation();
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [signupNome, setSignupNome] = useState('');
   const [resetEmail, setResetEmail] = useState('');
-  const [showReset, setShowReset] = useState(false);
+  const [showReset, setShowReset] = useState(() => new URLSearchParams(location.search).get('recuperar') === '1');
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
-  const location = useLocation();
   const host = resolvePontoHost(window.location.hostname);
   const requested = host.kind === 'organization' ? host.slug : new URLSearchParams(location.search).get('empresa') || undefined;
   const { branding, pending, unavailable } = useTenantBranding(validTenantSlug(requested) ? requested : null);
@@ -78,48 +79,55 @@ export default function Auth() {
     }
   };
 
+  const companyLogin = host.kind === 'organization';
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#f2f4f5] relative overflow-hidden">
-      <div className="relative z-10 w-full max-w-[400px] px-4 space-y-6">
-        {/* Logo area */}
-        <div className="flex flex-col items-center gap-3">
-          {branding?.logo ? <img src={branding.logo} alt={`Logotipo de ${branding.name}`} className="h-16 max-w-40 object-contain" /> :
-            <div className="w-16 h-16 rounded-lg bg-primary flex items-center justify-center"><Clock className="w-9 h-9 text-primary-foreground" /></div>}
-          <div className="text-center">
-            <h1 className="text-xl font-semibold text-[#20262c] tracking-wide">{branding?.name || "WF Ponto"}</h1>
-            <p className="text-sm text-[#68747e] mt-1">Gestão de jornada</p>
-          </div>
-        </div>
+    <div className="master-login">
+      <div className="master-login__visual" aria-hidden="true"><div className="master-login__visual-inner">
+        <div className="master-symbol"><Building2 size={23} /></div>
+        <p className="master-login__eyebrow">WF PONTO · GESTÃO DE PONTO</p>
+        <h2>Sua jornada,<br /><span>sob controle.</span></h2>
+        <p>Uma visão clara da jornada e dos registros da sua equipe.</p>
+        <div className="master-login__visual-footer"><ShieldCheck size={19} /> {companyLogin ? 'Acesso exclusivo à empresa' : 'Acesso para pessoas autorizadas'}</div>
+      </div></div>
+      <main className="master-login__form-wrap">
+      <div className="master-login__form">
+        <div className="master-brand"><span className="master-symbol"><Building2 size={20} /></span><span>WF<span>Ponto</span><small>{companyLogin ? 'PAINEL DA EMPRESA' : host.kind === 'master' ? 'PAINEL MASTER' : 'ACESSO AO SISTEMA'}</small></span></div>
+        <div className="master-login__heading"><p>{showReset ? 'RECUPERAÇÃO DE ACESSO' : 'BOAS-VINDAS'}</p><h1>{showReset ? 'Recuperar senha' : 'Entre na sua conta'}</h1><span>{showReset ? 'Informe seu e-mail para receber as instruções.' : companyLogin ? 'Use seu acesso autorizado para administrar sua empresa.' : 'Use seu acesso autorizado para entrar no sistema.'}</span></div>
+        {companyLogin && branding?.name && <div className="flex items-center gap-3" aria-label={`Empresa ${branding.name}`}>
+          {branding.logo && <img src={branding.logo} alt="" className="h-10 max-w-28 object-contain" />}
+          <p className="text-sm font-semibold text-[#20262c]">{branding.name}</p>
+        </div>}
+
 
         {recoveryExpired && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Este link de recuperação expirou ou é inválido. Solicite um novo link abaixo.</p>}
 
         {/* Card */}
-        <div className="bg-white border border-[#d7dce0] rounded-2xl shadow-sm overflow-hidden">
+        <div>
           <Tabs defaultValue="login">
             {/* Tab header */}
-            <div className="border-b border-border">
-              <TabsList className={`grid w-full ${requested || host.kind === "master" ? "grid-cols-1" : "grid-cols-2"} h-auto p-0 bg-transparent rounded-none`}>
+            {!showReset && !requested && host.kind !== 'master' && <div className="border-b border-border">
+              <TabsList className="grid w-full grid-cols-2 h-auto p-0 bg-transparent rounded-none">
                 <TabsTrigger
                   value="login"
                   className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none py-3 text-[13px] font-medium text-muted-foreground data-[state=active]:text-primary gap-2"
                 >
                   <LogIn className="w-4 h-4" />Entrar
                 </TabsTrigger>
-                {!requested && host.kind !== 'master' && <TabsTrigger
+                <TabsTrigger
                   value="signup"
                   className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none py-3 text-[13px] font-medium text-muted-foreground data-[state=active]:text-primary gap-2"
                 >
                   <UserPlus className="w-4 h-4" />Cadastrar
-                </TabsTrigger>}
+                </TabsTrigger>
               </TabsList>
-            </div>
+            </div>}
 
             {/* Login */}
             <TabsContent value="login" className="mt-0">
-              <form onSubmit={handleLogin} className="p-6 space-y-4">
+              {!showReset && <form onSubmit={handleLogin} className="master-form">
                 <div className="space-y-1.5">
                   <Label htmlFor="login-email" className="text-sm font-medium text-foreground">Email</Label>
-                  <div className="relative">
+                  <div className="master-input-icon">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                     <Input
                       id="login-email"
@@ -134,7 +142,7 @@ export default function Auth() {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="login-password" className="text-sm font-medium text-foreground">Senha</Label>
-                  <div className="relative">
+                  <div className="master-input-icon">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                     <Input
                       id="login-password"
@@ -148,26 +156,27 @@ export default function Auth() {
                   </div>
                 </div>
                 {unavailable && <p role="alert" className="text-sm text-destructive">Empresa indisponível neste endereço.</p>}
-                <Button type="submit" className="w-full h-11 text-sm font-semibold" disabled={loading || pending || unavailable}>
-                  {loading ? 'Entrando...' : 'Entrar'}
+                <Button type="submit" className="master-button master-button--primary master-login__submit w-full" disabled={loading || pending || unavailable}>
+                  {loading ? 'Entrando...' : 'Entrar no painel'}
                 </Button>
                 <button
                   type="button"
                   onClick={() => setShowReset(true)}
-                  className="w-full text-[12px] text-primary hover:underline text-center"
+                  className="master-login__hint w-full hover:underline"
                 >
                   Esqueci minha senha
                 </button>
-              </form>
+              </form>}
 
               {/* Reset password modal */}
               {showReset && (
-                <div className="px-6 pb-6 -mt-2">
-                  <div className="border border-border rounded p-4 space-y-3 bg-muted/30">
-                    <p className="text-[12px] font-medium text-foreground">Recuperar senha</p>
-                    <div className="relative">
+                <div>
+                  <div className="master-form">
+                    <Label htmlFor="reset-email">E-mail</Label>
+                    <div className="master-input-icon">
                       <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                       <Input
+                        id="reset-email"
                         type="email"
                         placeholder="Digite seu email"
                         value={resetEmail}
@@ -216,7 +225,7 @@ export default function Auth() {
               <form onSubmit={handleSignup} className="p-6 space-y-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-nome" className="text-sm font-medium text-foreground">Nome Completo</Label>
-                  <div className="relative">
+                  <div className="master-input-icon">
                     <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                     <Input
                       id="signup-nome"
@@ -230,7 +239,7 @@ export default function Auth() {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-email" className="text-sm font-medium text-foreground">Email</Label>
-                  <div className="relative">
+                  <div className="master-input-icon">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                     <Input
                       id="signup-email"
@@ -245,7 +254,7 @@ export default function Auth() {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-password" className="text-sm font-medium text-foreground">Senha</Label>
-                  <div className="relative">
+                  <div className="master-input-icon">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
                     <Input
                       id="signup-password"
@@ -271,10 +280,11 @@ export default function Auth() {
         </div>
 
         {/* Footer */}
-        <p className="text-center text-xs text-[#68747e]">
-          WF Digital · Gestão de jornada
+        <p className="master-login__caption">
+          WF Ponto · Gestão de jornada
         </p>
       </div>
+      </main>
     </div>
   );
 }

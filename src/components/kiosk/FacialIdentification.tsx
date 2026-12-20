@@ -65,7 +65,7 @@ export function FacialIdentification({ companyId, scope, stream, onIdentified, o
         if (!active) return;
         for (let attempt=0;attempt<3;attempt+=1) {
           if (!active) return;
-          setCaptureStatus(attempt===0?'Identificando...':'Ajustando a captura. Continue olhando para a câmera...');
+          setCaptureStatus(attempt===0?'Identificando colaborador...':'Ajustando a captura. Continue olhando para a câmera...');
           const canvas = document.createElement('canvas');
           const frame = captureFrame(video, canvas);
           const { data, error } = await (scope?.client || supabase).functions.invoke<IdentifiedEmployee>('biometric-session', {
