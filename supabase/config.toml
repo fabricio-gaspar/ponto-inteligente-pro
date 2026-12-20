@@ -35,3 +35,6 @@ verify_jwt = false
 
 [functions.master-jobs]
 verify_jwt = false
+
+[functions.master-customer-password]
+verify_jwt = false
