@@ -1,6 +1,9 @@
-/** Links identify an organization; access still requires a user or device credential. */
+import { resolvePontoHost } from './tenantHostname';
+
+/** Links identify an organization. Access still requires a user or device credential. */
 export function validTenantSlug(value: string | undefined): value is string {
-  return typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 80;
+  return typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 63 &&
+    resolvePontoHost(`${value}.wfponto.com.br`).kind === 'organization';
 }
 
 export function tenantPath(slug: string, portal: 'gestao' | 'quiosque'): string {
@@ -8,6 +11,10 @@ export function tenantPath(slug: string, portal: 'gestao' | 'quiosque'): string 
   return portal === 'gestao' ? `/empresa/${slug}` : `/quiosque/${slug}`;
 }
 
-export function tenantUrl(slug: string, portal: 'gestao' | 'quiosque', origin = window.location.origin): string {
-  return `${origin}/#${tenantPath(slug, portal)}`;
+export function tenantUrl(slug: string, portal: 'gestao' | 'quiosque', origin?: string): string {
+  const path = tenantPath(slug, portal);
+  if (!origin && ['master', 'organization'].includes(resolvePontoHost(window.location.hostname).kind)) {
+    return `https://${slug}.wfponto.com.br/#${path}`;
+  }
+  return `${origin || window.location.origin}/#${path}`;
 }

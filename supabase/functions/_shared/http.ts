@@ -18,7 +18,8 @@ export function requestOrigin(req: Request): string | null {
 export function isAllowedOrigin(req: Request): boolean {
   const origin = requestOrigin(req);
   if (!origin) return true;
-  return allowedOrigin(origin, applicationOrigins());
+  return /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)?wfponto\.com\.br$/i.test(origin) ||
+    allowedOrigin(origin, applicationOrigins());
 }
 
 export function corsHeaders(req: Request): HeadersInit {

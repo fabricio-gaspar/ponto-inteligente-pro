@@ -3,12 +3,13 @@ import React, { lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { HashRouter, Routes, Route } from "react-router-dom";
+import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { OrganizationProvider } from "@/contexts/OrganizationContext";
 import { PortalProvider } from "@/contexts/PortalContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { TerminalRouteGate } from "@/components/auth/TerminalRouteGate";
+import { resolvePontoHost } from "@/services/tenantHostname";
 import { TenantEntry } from "@/components/auth/TenantEntry";
 
 const Auth = lazy(() => import("./pages/Auth"));
@@ -91,6 +92,13 @@ const Operator = ({ children }: { children: React.ReactNode }) => (
   <ProtectedRoute requiredRole="operador">{children}</ProtectedRoute>
 );
 
+function DomainHome() {
+  const host = resolvePontoHost(window.location.hostname);
+  if (host.kind === 'master') return <Navigate to="/master" replace />;
+  if (host.kind === 'organization') return <Navigate to={`/empresa/${host.slug}`} replace />;
+  return <P><Dashboard /></P>;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -109,7 +117,7 @@ const App = () => (
             <Route path="/master/login" element={<MasterLogin />} />
             <Route path="/master/*" element={<Master />} />
             <Route path="/kiosk" element={<Operator><CommercialGate feature="kiosk"><Kiosk /></CommercialGate></Operator>} />
-            <Route path="/" element={<P><Dashboard /></P>} />
+            <Route path="/" element={<DomainHome />} />
             <Route path="/dashboard" element={<P><Dashboard /></P>} />
             <Route path="/cadastros/empresas" element={<Manager><Empresas /></Manager>} />
             <Route path="/cadastros/empresas/nova" element={<Manager><EmpresaForm /></Manager>} />

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTenantBranding } from '@/hooks/useTenantBranding';
+import { resolvePontoHost } from '@/services/tenantHostname';
 import { usePortal } from '@/contexts/PortalContext';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -9,7 +11,10 @@ import { Fingerprint, Loader2, Eye, EyeOff } from 'lucide-react';
 export default function PortalLogin() {
   const navigate = useNavigate();
   const { login, isAuthenticated } = usePortal();
-  const [organizationSlug, setOrganizationSlug] = useState('');
+  const host = resolvePontoHost(window.location.hostname);
+  const hostSlug = host.kind === 'organization' ? host.slug : '';
+  const { branding, pending, unavailable } = useTenantBranding();
+  const [organizationSlug, setOrganizationSlug] = useState(hostSlug);
   const [identificador, setIdentificador] = useState('');
   const [senha, setSenha] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -46,9 +51,9 @@ export default function PortalLogin() {
       <div className="w-full max-w-md">
         {/* Logo / Branding */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-[hsl(210,12%,39%)] to-[hsl(210,12%,50%)] mb-4">
-            <Fingerprint className="w-8 h-8 text-white" />
-          </div>
+          {branding?.logo ? <img src={branding.logo} alt={`Logotipo de ${branding.name}`} className="mx-auto mb-4 h-16 max-w-40 object-contain" /> :
+            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-[hsl(210,12%,39%)] to-[hsl(210,12%,50%)] mb-4"><Fingerprint className="w-8 h-8 text-white" /></div>}
+          {branding && <p className="text-white font-semibold">{branding.name}</p>}
           <h1 className="text-2xl font-bold text-white tracking-tight">Portal do Funcionário</h1>
           <p className="text-sm text-[hsl(210,12%,55%)] mt-1">Acesse seus dados de forma rápida e segura</p>
         </div>
@@ -56,6 +61,7 @@ export default function PortalLogin() {
         {/* Login Card */}
         <div className="bg-[hsl(210,12%,16%)] border border-[hsl(210,12%,25%)] rounded-2xl p-8 shadow-2xl">
           <form onSubmit={handleSubmit} className="space-y-5">
+            {hostSlug ? <p role="status" className="text-sm text-white">{unavailable ? 'Empresa indisponível neste endereço.' : pending ? 'Identificando empresa...' : 'Empresa identificada pelo endereço'}</p> :
             <div className="space-y-2">
               <Label className="text-sm text-[hsl(210,12%,65%)]">Código da empresa</Label>
               <Input
@@ -66,7 +72,7 @@ export default function PortalLogin() {
                 autoFocus
                 className="h-12 bg-[hsl(210,12%,12%)] border-[hsl(210,12%,25%)] text-white placeholder:text-[hsl(210,12%,40%)] focus-visible:ring-[hsl(210,12%,39%)]"
               />
-            </div>
+            </div>}
             <div className="space-y-2">
               <Label className="text-sm text-[hsl(210,12%,65%)]">Número Identificador</Label>
               <Input
@@ -107,7 +113,7 @@ export default function PortalLogin() {
 
             <Button
               type="submit"
-              disabled={loading}
+              disabled={loading || pending || unavailable}
               className="w-full h-12 bg-gradient-to-r from-[hsl(210,12%,39%)] to-[hsl(210,12%,45%)] hover:from-[hsl(210,12%,35%)] hover:to-[hsl(210,12%,40%)] text-white font-semibold text-sm rounded-xl shadow-lg shadow-[hsl(210,12%,39%,0.25)]"
             >
               {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Entrar'}

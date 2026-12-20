@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useTenantBranding } from '@/hooks/useTenantBranding';
+import { resolvePontoHost } from '@/services/tenantHostname';
 import { tenantPath, validTenantSlug } from '@/services/tenantLinks';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -22,8 +24,10 @@ export default function Auth() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const requested = new URLSearchParams(location.search).get('empresa') || undefined;
-  const destination = validTenantSlug(requested) ? tenantPath(requested, 'gestao') : '/dashboard';
+  const host = resolvePontoHost(window.location.hostname);
+  const { branding, pending, unavailable } = useTenantBranding();
+  const requested = host.kind === 'organization' ? host.slug : new URLSearchParams(location.search).get('empresa') || undefined;
+  const destination = host.kind === 'master' ? '/master' : validTenantSlug(requested) ? tenantPath(requested, 'gestao') : '/dashboard';
   const { user } = useAuth();
 
   if (user) {
@@ -76,11 +80,10 @@ export default function Auth() {
       <div className="relative z-10 w-full max-w-[400px] px-4 space-y-6">
         {/* Logo area */}
         <div className="flex flex-col items-center gap-3">
-          <div className="w-16 h-16 rounded-lg bg-primary flex items-center justify-center">
-            <Clock className="w-9 h-9 text-primary-foreground" />
-          </div>
+          {branding?.logo ? <img src={branding.logo} alt={`Logotipo de ${branding.name}`} className="h-16 max-w-40 object-contain" /> :
+            <div className="w-16 h-16 rounded-lg bg-primary flex items-center justify-center"><Clock className="w-9 h-9 text-primary-foreground" /></div>}
           <div className="text-center">
-            <h1 className="text-xl font-semibold text-[#20262c] tracking-wide">PontoWeb Pro</h1>
+            <h1 className="text-xl font-semibold text-[#20262c] tracking-wide">{branding?.name || "PontoWeb Pro"}</h1>
             <p className="text-sm text-[#68747e] mt-1">Gestão de jornada</p>
           </div>
         </div>
@@ -90,19 +93,19 @@ export default function Auth() {
           <Tabs defaultValue="login">
             {/* Tab header */}
             <div className="border-b border-border">
-              <TabsList className="grid w-full grid-cols-2 h-auto p-0 bg-transparent rounded-none">
+              <TabsList className={`grid w-full ${requested || host.kind === "master" ? "grid-cols-1" : "grid-cols-2"} h-auto p-0 bg-transparent rounded-none`}>
                 <TabsTrigger
                   value="login"
                   className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none py-3 text-[13px] font-medium text-muted-foreground data-[state=active]:text-primary gap-2"
                 >
                   <LogIn className="w-4 h-4" />Entrar
                 </TabsTrigger>
-                <TabsTrigger
+                {!requested && host.kind !== 'master' && <TabsTrigger
                   value="signup"
                   className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none py-3 text-[13px] font-medium text-muted-foreground data-[state=active]:text-primary gap-2"
                 >
                   <UserPlus className="w-4 h-4" />Cadastrar
-                </TabsTrigger>
+                </TabsTrigger>}
               </TabsList>
             </div>
 
@@ -139,7 +142,8 @@ export default function Auth() {
                     />
                   </div>
                 </div>
-                <Button type="submit" className="w-full h-11 text-sm font-semibold" disabled={loading}>
+                {unavailable && <p role="alert" className="text-sm text-destructive">Empresa indisponível neste endereço.</p>}
+                <Button type="submit" className="w-full h-11 text-sm font-semibold" disabled={loading || pending || unavailable}>
                   {loading ? 'Entrando...' : 'Entrar'}
                 </Button>
                 <button
