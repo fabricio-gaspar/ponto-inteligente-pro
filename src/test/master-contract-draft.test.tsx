@@ -23,6 +23,8 @@ it('permite editar a minuta e salva apenas como rascunho', async () => {
   expect(content.value).toContain('12 (doze) meses');
   expect(content.value).toContain('cancelar a qualquer momento, sem multa');
   expect(content.value).toContain('R$ 6,99');
+  expect(content.value).toContain('renovação será automática');
+  expect(content.value).toContain('proporcional aos dias restantes');
   expect(content.value).toContain('pagamento mensal antecipado');
   expect(content.value).toContain('REVISÃO JURÍDICA PENDENTES');
   const edited = `${content.value}\nTexto editado para o cliente.`;

@@ -9,12 +9,12 @@ CONTRATANTE: [PENDENTE: razão social, CNPJ, endereço e representante com poder
 A contratada disponibiliza à contratante o uso do WF Ponto para registro e gestão de jornada dos funcionários contemplados nas licenças contratadas, de acordo com as funcionalidades disponíveis e as condições informadas na contratação. O uso não transfere a propriedade do software.
 
 2. VIGÊNCIA E CANCELAMENTO
-O contrato terá vigência de 12 (doze) meses a partir de [PENDENTE: data de início]. A renovação ou encerramento ao final desse período será definida pelas partes: [PENDENTE].
+O contrato terá vigência de 12 (doze) meses a partir de [PENDENTE: data de início]. Ao final da vigência, a renovação será automática por igual prazo, com aviso prévio à contratante. A antecedência e o canal do aviso serão definidos pelas partes: [PENDENTE].
 A contratante poderá cancelar a qualquer momento, sem multa de rescisão. O canal, a data de efetivação e o tratamento de valores antecipados e serviços já prestados serão definidos pelas partes: [PENDENTE], respeitados os direitos legais aplicáveis.
 
 3. LICENÇAS, PREÇO E PAGAMENTO
 O preço mensal é de R$ 6,99 (seis reais e noventa e nove centavos) por licença de funcionário contratada. Não há mensalidade mínima: a contratante escolhe a quantidade de licenças de que precisa. O pagamento mensal antecipado deve ocorrer antes do período de utilização.
-A quantidade inicial, o vencimento, os meios de pagamento e as regras de inclusão, substituição e redução de licenças durante o período serão informados na contratação: [PENDENTE]. Reajustes, descontos, eventuais encargos por atraso e seus critérios: [PENDENTE].
+Licenças adicionadas durante o ciclo serão cobradas antecipadamente de forma proporcional aos dias restantes. A quantidade inicial, o vencimento, os meios de pagamento e as regras de substituição e redução de licenças serão informados na contratação: [PENDENTE]. Reajustes, descontos, eventuais encargos por atraso e seus critérios: [PENDENTE].
 
 4. OBRIGAÇÕES E ACESSOS
 A contratante é responsável por manter corretos os cadastros que inserir, definir os usuários autorizados e proteger suas credenciais. A contratada prestará o serviço e suporte segundo as condições contratadas, podendo realizar manutenção e atualizações. Canais, horários, tratamento de indisponibilidade e demais condições de suporte: [PENDENTE].
