@@ -26,6 +26,8 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 
 Com as migrações incluídas, a instalação final contém 48 tabelas e 62 funções públicas, 143 índices, 65 triggers e 84 políticas públicas.
 
+A migração `20270103000000_prepaid_invoice_link.sql` depende do painel Master e de suas tabelas privadas, que não fazem parte deste instalador público. Ela não é aplicada por este pacote. O vínculo entre proposta e fatura não comprova aceite contratual, não emite cobrança e não ativa licenças; o lançamento Asaas exibido depende da conciliação existente. Proporcionalidade, renovação automática, aviso prévio e ciclo de concessão ainda não estão implementados neste vínculo.
+
 A estrutura foi extraída por definições de catálogo do banco atual, sem exportar seus registros. A origem usa PostgreSQL 17.6.
 
 ## Requisitos

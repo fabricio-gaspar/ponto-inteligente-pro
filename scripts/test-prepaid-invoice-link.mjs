@@ -1,0 +1,60 @@
+import { PGlite } from '@electric-sql/pglite';
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+
+const db = new PGlite();
+const actor = '10000000-0000-0000-0000-000000000001';
+const org = '20000000-0000-0000-0000-000000000001';
+const other = '20000000-0000-0000-0000-000000000002';
+const proposal = '30000000-0000-0000-0000-000000000001';
+const invoice = '40000000-0000-0000-0000-000000000001';
+try {
+  await db.exec(`
+    CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+    CREATE SCHEMA auth; CREATE SCHEMA license_private; CREATE SCHEMA master_private;
+    CREATE TABLE auth.users(id uuid PRIMARY KEY);
+    CREATE TABLE license_private.proposals(id uuid PRIMARY KEY, organization_id uuid, status text, monthly_total_cents bigint);
+    CREATE TABLE master_private.invoices(id uuid PRIMARY KEY, organization_id uuid, amount_cents bigint, due_on date, description text, status text, source text DEFAULT 'manual');
+    CREATE TABLE master_private.payments(id uuid PRIMARY KEY, invoice_id uuid, source text, amount_cents bigint, paid_on date);
+    CREATE TABLE master_private.gateway_charges(id uuid PRIMARY KEY, invoice_id uuid, organization_id uuid, amount_cents bigint, environment text, state text, provider_status text, created_at timestamptz DEFAULT now());
+    CREATE TABLE master_private.gateway_postings(gateway_charge_id uuid, payment_id uuid);
+    CREATE TABLE master_private.payment_adjustments(payment_id uuid, amount_cents bigint);
+    CREATE TABLE master_private.coupon_redemptions(invoice_id uuid);
+    CREATE TABLE master_private.billing_cycles(invoice_id uuid);
+    CREATE TABLE master_private.audit_events(actor uuid, action text);
+    CREATE FUNCTION master_private.require_permission(p text) RETURNS uuid LANGUAGE plpgsql AS $$ BEGIN
+      IF current_setting('test.actor',true) <> '${actor}' THEN RAISE EXCEPTION 'não autorizado'; END IF;
+      RETURN '${actor}'::uuid; END $$;
+    CREATE FUNCTION master_private.log_event(a uuid,b text,c text,d uuid,e uuid,f jsonb,g jsonb) RETURNS void LANGUAGE sql AS $$ INSERT INTO master_private.audit_events VALUES(a,b) $$;
+    INSERT INTO auth.users VALUES ('${actor}');
+    INSERT INTO license_private.proposals VALUES ('${proposal}','${org}','accepted',2097),('30000000-0000-0000-0000-000000000002','${other}','accepted',2097),('30000000-0000-0000-0000-000000000003','${org}','proposed',2097);
+    INSERT INTO master_private.invoices VALUES ('${invoice}','${org}',2097,'2027-01-10','Licenças','issued'),('40000000-0000-0000-0000-000000000002','${org}',699,'2027-01-10','Outra','issued');
+  `);
+  await db.exec(await readFile('supabase/migrations/20270103000000_prepaid_invoice_link.sql','utf8'));
+  const call = async (action, p, i=null) => (await db.query('SELECT public.prepaid_invoice_link($1,$2,$3) AS value',[action,p,i])).rows[0].value;
+  await db.exec(`SET ROLE authenticated; SET test.actor = '${actor}'`);
+  await assert.rejects(call('link','30000000-0000-0000-0000-000000000002',invoice),/indisponível/);
+  await assert.rejects(call('link','30000000-0000-0000-0000-000000000003',invoice),/indisponível/);
+  await assert.rejects(call('link',proposal,'40000000-0000-0000-0000-000000000002'),/indisponível/);
+  assert.equal((await call('get',proposal)).linked,false);
+  assert.deepEqual((await call('link',proposal,invoice)).asaas_postings,[]);
+  assert.equal((await call('link',proposal,invoice)).invoice_id,invoice);
+  await assert.rejects(call('link',proposal,'40000000-0000-0000-0000-000000000002'),/outra fatura/);
+  await assert.rejects(db.exec('SELECT * FROM license_private.invoice_links'),/permission denied/);
+  await db.exec('RESET ROLE');
+  await assert.rejects(db.query('UPDATE master_private.invoices SET amount_cents=1 WHERE id=$1',[invoice]),/não podem ser alterados/);
+  await db.exec(`INSERT INTO master_private.gateway_charges(id,invoice_id,organization_id,amount_cents,environment,state,provider_status) VALUES ('50000000-0000-0000-0000-000000000001','${invoice}','${org}',2097,'sandbox','issued','RECEIVED');
+    INSERT INTO master_private.payments VALUES ('60000000-0000-0000-0000-000000000001','${invoice}','asaas',2097,'2027-01-10');
+    INSERT INTO master_private.gateway_postings VALUES ('50000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001');
+    INSERT INTO master_private.payment_adjustments VALUES ('60000000-0000-0000-0000-000000000001',100);
+    UPDATE master_private.invoices SET status='paid' WHERE id='${invoice}'; SET ROLE authenticated`);
+  const data = await call('get',proposal);
+  assert.equal(data.invoice_status,'paid');
+  assert.equal(data.asaas_postings[0].environment,'sandbox');
+  assert.equal(data.asaas_postings[0].adjusted_cents,100);
+  await db.exec("SET test.actor = '00000000-0000-0000-0000-000000000000'");
+  await assert.rejects(call('get',proposal),/não autorizado/);
+  await db.exec('RESET ROLE; SET ROLE anon');
+  await assert.rejects(call('get',proposal),/permission denied/);
+  console.log('Vínculo pré-pago: autorização, integridade, repetição e leitura de evidências sintéticas validadas.');
+} finally { await db.close(); }
