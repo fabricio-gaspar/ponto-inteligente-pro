@@ -622,7 +622,7 @@ function Reports({session}:{session:MasterSession}) {
 
 function MasterShell({ session }: { session: MasterSession }) {
   const { signOut }=useAuth(); const navigate=useNavigate();
-  return <div className="master-app"><aside className="master-sidebar"><div className="master-brand"><span className="master-symbol"><Building2 size={20}/></span><span>WF<span>Digital</span><small>PAINEL MASTER</small></span></div>
+  return <div className="master-app"><aside className="master-sidebar"><div className="master-brand"><span className="master-symbol"><Building2 size={20}/></span><span>WF<span>Ponto</span><small>PAINEL MASTER</small></span></div>
     <nav className="master-nav" aria-label="Navegação do Painel Master">{navigationGroups.map(group => {
       const items = navigation.filter(item => group.paths.includes(item.path) && canMaster(session, item.permission));
       return items.length ? <div className="master-nav__group" key={group.label}>
@@ -631,7 +631,7 @@ function MasterShell({ session }: { session: MasterSession }) {
       </div> : null;
     })}<div className="master-nav__group"><p>Minha conta</p><NavLink to="/master/minha-senha" className={({isActive})=>`master-nav__item${isActive?' is-active':''}`}><ShieldCheck size={19}/><span>Alterar minha senha</span><ChevronRight size={15}/></NavLink></div></nav>
     <div className="master-sidebar__footer"><div className="master-sidebar__security"><ShieldCheck size={18}/><div><strong>Acesso da plataforma</strong><span>Permissões por perfil</span></div></div><button onClick={()=>{void signOut().then(()=>navigate('/master/login',{replace:true}));}}><LogOut size={17}/> Sair do painel</button></div>
-  </aside><div className="master-workspace"><header className="master-topbar"><div><span>WF Digital</span><ChevronRight size={15}/><strong>Painel Master</strong></div><div className="master-topbar__right"><span className="master-online"><span/> Plataforma</span><div className="master-avatar">{session.name.slice(0,1).toUpperCase()}</div><div className="master-user"><strong>{session.name}</strong><small>{roleLabels[session.role]}</small></div></div></header>
+  </aside><div className="master-workspace"><header className="master-topbar"><div><span>WF Ponto</span><ChevronRight size={15}/><strong>Painel Master</strong></div><div className="master-topbar__right"><span className="master-online"><span/> Plataforma</span><div className="master-avatar">{session.name.slice(0,1).toUpperCase()}</div><div className="master-user"><strong>{session.name}</strong><small>{roleLabels[session.role]}</small></div></div></header>
     <main className="master-content"><Routes>
       <Route index element={<Overview session={session}/>}/>
       <Route path="minha-senha" element={<MasterPassword/>}/>
@@ -654,7 +654,7 @@ function MasterShell({ session }: { session: MasterSession }) {
       {canMaster(session,'audit.read')&&<Route path="auditoria" element={<Audit/>}/>}
       {canMaster(session,'team.manage')&&<Route path="equipe" element={<Team session={session}/>}/>}
       <Route path="*" element={<div className="master-panel"><Empty title="Página indisponível" detail="Esta área não foi encontrada ou seu perfil não tem permissão para acessá-la."/></div>}/>
-    </Routes><footer className="master-content__footer"><span>WF Digital · Painel Master</span><span>Gestão de ponto para empresas</span></footer></main>
+    </Routes><footer className="master-content__footer"><span>WF Ponto · Painel Master</span><span>Gestão de ponto para empresas</span></footer></main>
   </div></div>;
 }
 
@@ -663,6 +663,6 @@ export default function Master() {
   const session=useQuery({queryKey:['master','session',user?.id],queryFn:()=>masterApi<MasterSession>('session'),enabled:Boolean(user),retry:false});
   if(loading||Boolean(user&&session.isLoading))return <div className="master-wait" role="status">Verificando acesso à plataforma...</div>;
   if(!user)return <Navigate to="/master/login" replace/>;
-  if(session.error||!session.data)return <main className="master-access"><span className="master-symbol"><ShieldCheck size={24}/></span><h1>Acesso Master indisponível</h1><p>Esta conta precisa estar autorizada pela WF Digital. Se você já tem acesso, tente novamente ou verifique a conexão.</p><div><button className="master-button master-button--secondary" onClick={()=>void session.refetch()}>Tentar novamente</button><button className="master-button master-button--primary" onClick={()=>void signOut()}>Entrar com outra conta</button></div></main>;
+  if(session.error||!session.data)return <main className="master-access"><span className="master-symbol"><ShieldCheck size={24}/></span><h1>Acesso Master indisponível</h1><p>Esta conta precisa estar autorizada pela WF Ponto. Se você já tem acesso, tente novamente ou verifique a conexão.</p><div><button className="master-button master-button--secondary" onClick={()=>void session.refetch()}>Tentar novamente</button><button className="master-button master-button--primary" onClick={()=>void signOut()}>Entrar com outra conta</button></div></main>;
   return <MasterShell session={session.data}/>;
 }

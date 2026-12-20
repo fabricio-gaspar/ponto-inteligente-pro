@@ -48,7 +48,7 @@ export default function MasterLogin() {
         <button className="master-button master-button--primary master-login__submit" type="submit" disabled={busy}>{busy ? 'Entrando...' : 'Entrar no painel'} <ArrowRight size={17} /></button>
       </form>
       <p className="master-login__hint">Precisa recuperar o acesso? <a href="#/auth">Use a recuperação de senha</a>.</p>
-      <p className="master-login__caption">Acesso restrito a pessoas autorizadas pela WF Digital.</p>
+      <p className="master-login__caption">Acesso restrito a pessoas autorizadas pela WF Ponto.</p>
     </div></main>
   </div>;
 }
