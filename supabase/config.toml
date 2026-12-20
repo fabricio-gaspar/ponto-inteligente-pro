@@ -38,3 +38,6 @@ verify_jwt = false
 
 [functions.organization-branding]
 verify_jwt = false
+
+[functions.master-customer-password]
+verify_jwt = false
