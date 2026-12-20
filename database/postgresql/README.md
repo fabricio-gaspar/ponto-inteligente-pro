@@ -23,6 +23,7 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `../../supabase/migrations/20261230000000_transactional_biometric_consent.sql` | Sessão restrita e registro transacional da decisão biométrica |
 | `../../supabase/migrations/20261231000000_biometric_request.sql` | Solicitação administrativa de biometria |
 | `../../supabase/migrations/20270101000000_biometric_administrative_authorization.sql` | Autorização administrativa de biometria e auditoria |
+| `../../supabase/migrations/20270101010000_biometric_legacy_active_consent.sql` | Compatibilidade com consentimento v1 vigente já habilitado |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
 
 Com as migrações incluídas, a instalação final contém 49 tabelas e 65 funções públicas, 145 índices, 66 triggers e 85 políticas públicas.

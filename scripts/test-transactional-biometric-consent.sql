@@ -212,3 +212,64 @@ BEGIN
  PERFORM public.set_biometric_administrative_authorization(f.organization_id,emp,false,NULL,'inativo');
  ASSERT NOT public.biometric_employee_eligible(f.organization_id,emp);
 END $$;
+
+-- Reproduce pre-migration enabled employees with actual legacy v1 consent.
+-- The guard is bypassed only while preparing synthetic historical rows.
+DO $$
+DECLARE f record; legacy uuid; revoked uuid; portal uuid; sid uuid; revoked_sid uuid; consents_before integer;
+BEGIN
+ SELECT * INTO STRICT f FROM punch_fixture;
+ INSERT INTO public.employees(nome,cpf,matricula,empresa_id,horario_id,organization_id)
+ SELECT 'Legado ativo','22222222222','BIO-LEGACY',empresa_id,horario_id,organization_id
+ FROM public.employees WHERE id=f.id RETURNING id INTO legacy;
+ INSERT INTO public.employees(nome,cpf,matricula,empresa_id,horario_id,organization_id)
+ SELECT 'Legado revogado','33333333333','BIO-REVOKED',empresa_id,horario_id,organization_id
+ FROM public.employees WHERE id=f.id RETURNING id INTO revoked;
+ INSERT INTO public.biometric_consents(organization_id,employee_id,versao_termo,hash_termo,data_aceite)
+ VALUES(f.organization_id,legacy,'1.0','synthetic-v1',clock_timestamp()-interval '1 hour'),
+       (f.organization_id,revoked,'1.0','synthetic-v1-revoked',clock_timestamp()-interval '1 hour');
+ ASSERT NOT public.biometric_employee_eligible(f.organization_id,legacy);
+ UPDATE public.employees SET biometric_requested=true WHERE id IN (legacy,revoked);
+ BEGIN
+  UPDATE public.employees SET facial_enabled=true WHERE id=legacy;
+  RAISE EXCEPTION 'v1 enabled disabled employee';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ ALTER TABLE public.employees DISABLE TRIGGER zz_guard_employee_biometric_enable;
+ UPDATE public.employees SET facial_enabled=true WHERE id IN (legacy,revoked);
+ ALTER TABLE public.employees ENABLE TRIGGER zz_guard_employee_biometric_enable;
+ SELECT count(*) INTO consents_before FROM public.biometric_consents WHERE employee_id IN (legacy,revoked);
+ ASSERT public.biometric_employee_eligible(f.organization_id,legacy), 'active v1 denied';
+ ASSERT NOT public.biometric_employee_eligible(gen_random_uuid(),legacy), 'cross-tenant v1 accepted';
+ INSERT INTO public.biometric_sessions(organization_id,employee_id,provider,provider_session_id,status,expires_at)
+ VALUES(f.organization_id,legacy,'synthetic','synthetic-legacy-active','created',clock_timestamp()+interval '1 hour') RETURNING id INTO sid;
+ UPDATE public.employees SET facial_enabled=false WHERE id=legacy;
+ ASSERT NOT public.biometric_employee_eligible(f.organization_id,legacy), 'disabled v1 accepted';
+ BEGIN UPDATE public.employees SET facial_enabled=true WHERE id=legacy;
+  RAISE EXCEPTION 'legacy v1 reactivated'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ INSERT INTO public.biometric_sessions(organization_id,employee_id,provider,provider_session_id,status,expires_at)
+ VALUES(f.organization_id,revoked,'synthetic','synthetic-legacy-before-revocation','passed',clock_timestamp()+interval '1 hour') RETURNING id INTO revoked_sid;
+ INSERT INTO public.audit_logs(organization_id,action,entity_type,entity_id,"timestamp")
+ VALUES(f.organization_id,'EMPLOYEE_BIOMETRIC_CONSENT_REVOKED','employee',revoked::text,clock_timestamp());
+ ASSERT (SELECT facial_enabled FROM public.employees WHERE id=revoked);
+ ASSERT NOT public.biometric_employee_eligible(f.organization_id,revoked), 'revoked v1 accepted while enabled';
+ BEGIN INSERT INTO public.biometric_sessions(organization_id,employee_id,provider,provider_session_id,status,expires_at)
+  VALUES(f.organization_id,revoked,'synthetic','synthetic-legacy-revoked','created',clock_timestamp()+interval '1 hour');
+  RAISE EXCEPTION 'revoked v1 allowed session'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ INSERT INTO public.employee_portal_sessions(organization_id,employee_id,token_hash,expires_at)
+ VALUES(f.organization_id,revoked,'synthetic-v1-revoke-portal',clock_timestamp()+interval '1 hour') RETURNING id INTO portal;
+ PERFORM public.record_employee_biometric_choice(portal,f.organization_id,revoked,f.empresa_id,true,'2.0',repeat('a',64),NULL);
+ ASSERT NOT (SELECT facial_enabled FROM public.employees WHERE id=revoked);
+ ASSERT (SELECT status='failed' FROM public.biometric_sessions WHERE id=revoked_sid);
+ BEGIN UPDATE public.employees SET facial_enabled=true WHERE id=revoked;
+  RAISE EXCEPTION 'revoked v1 reactivated'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ ASSERT (SELECT count(*)=consents_before FROM public.biometric_consents WHERE employee_id IN (legacy,revoked));
+ ASSERT NOT EXISTS(SELECT FROM public.biometric_administrative_authorizations WHERE employee_id IN (legacy,revoked));
+ -- A subsequent genuine v2 choice remains able to enable the disabled employee.
+ INSERT INTO public.employee_portal_sessions(organization_id,employee_id,token_hash,expires_at)
+ VALUES(f.organization_id,legacy,'synthetic-v1-to-v2-portal',clock_timestamp()+interval '1 hour') RETURNING id INTO portal;
+ PERFORM public.record_employee_biometric_choice(portal,f.organization_id,legacy,f.empresa_id,false,'2.0',repeat('a',64),NULL);
+ ASSERT (SELECT facial_enabled FROM public.employees WHERE id=legacy);
+ ASSERT public.biometric_employee_eligible(f.organization_id,legacy);
+ PERFORM public.record_employee_biometric_choice(portal,f.organization_id,legacy,f.empresa_id,true,'2.0',repeat('a',64),NULL);
+ ASSERT NOT public.biometric_employee_eligible(f.organization_id,legacy);
+END $$;

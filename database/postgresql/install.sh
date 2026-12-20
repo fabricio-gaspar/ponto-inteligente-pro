@@ -38,6 +38,7 @@ psql "$DATABASE_URL" \
   -f "$script_dir/../../supabase/migrations/20261228010000_limit_employee_document_uploads.sql" \
   -f "$script_dir/../../supabase/migrations/20261230000000_transactional_biometric_consent.sql" \
   -f "$script_dir/../../supabase/migrations/20261231000000_biometric_request.sql" \
-  -f "$script_dir/../../supabase/migrations/20270101000000_biometric_administrative_authorization.sql"
+  -f "$script_dir/../../supabase/migrations/20270101000000_biometric_administrative_authorization.sql" \
+  -f "$script_dir/../../supabase/migrations/20270101010000_biometric_legacy_active_consent.sql"
 
 printf 'Estrutura instalada. Execute verify.sql para validar a instalação.\n'
