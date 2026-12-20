@@ -1,10 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { AppSidebar } from './AppSidebar';
 import { AppHeader } from './AppHeader';
 import { PanelLeftClose, PanelLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApplyAppearance } from '@/hooks/useAppearanceConfig';
+import { useSystemConfig } from '@/hooks/useSystemConfig';
+import { useTenantBranding } from '@/hooks/useTenantBranding';
+import { useOrganization } from '@/contexts/OrganizationContext';
+import { companyDisplayName } from '@/services/displayBrand';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 
 interface AppLayoutProps {
@@ -13,6 +17,12 @@ interface AppLayoutProps {
 
 export function AppLayout({ children }: AppLayoutProps) {
   useApplyAppearance();
+  const { activeOrganization } = useOrganization();
+  const { config } = useSystemConfig();
+  const { branding } = useTenantBranding(activeOrganization?.slug ?? null);
+  const brandName = companyDisplayName(config.systemTitle, branding?.name, activeOrganization?.nome);
+  const brandLogo = config.logo || branding?.logo || null;
+  useEffect(() => { document.title = `${brandName} | WF Ponto`; }, [brandName]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -23,7 +33,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         "hidden shrink-0 lg:block transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
       )}>
-        <AppSidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(false)} />
+        <AppSidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(false)} brandName={brandName} brandLogo={brandLogo} />
       </div>
 
       <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
@@ -37,14 +47,14 @@ export function AppLayout({ children }: AppLayoutProps) {
           <div onClick={event => {
             if ((event.target as HTMLElement).closest('a')) setMobileSidebarOpen(false);
           }}>
-            <AppSidebar />
+            <AppSidebar brandName={brandName} brandLogo={brandLogo} />
           </div>
         </SheetContent>
       </Sheet>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <AppHeader 
+        <AppHeader brandName={brandName}
           onMenuToggle={() => setMobileSidebarOpen(!mobileSidebarOpen)}
         />
         

@@ -21,6 +21,8 @@ export default function PortalLogin() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  React.useEffect(() => { document.title = branding?.name ? `${branding.name} | WF Ponto` : 'WF Ponto | Portal do Funcionário'; }, [branding?.name]);
+
   React.useEffect(() => {
     if (isAuthenticated) navigate('/portal/dashboard');
   }, [isAuthenticated, navigate]);
@@ -122,7 +124,7 @@ export default function PortalLogin() {
         </div>
 
         <p className="text-center text-xs text-[hsl(210,12%,40%)] mt-6">
-          PontoWeb Pro &bull; Portal do Funcionário
+          WF Ponto &bull; Portal do Funcionário
         </p>
       </div>
     </div>

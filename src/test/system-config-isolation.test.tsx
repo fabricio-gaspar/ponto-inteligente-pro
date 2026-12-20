@@ -12,13 +12,13 @@ it('isola a identificação local por organização, sem importar a configuraç�
   localStorage.setItem('pontowebpro_logo', 'logo-antiga');
   const first = renderHook(() => useSystemConfig());
   const second = renderHook(() => useSystemConfig());
-  expect(first.result.current.config.systemTitle).toBe('PontoWeb Pro');
+  expect(first.result.current.config.systemTitle).toBe('WF Ponto');
   expect(first.result.current.config.logo).toBeNull();
   act(() => first.result.current.updateConfig({ systemTitle: 'Empresa A', logo }));
   expect(second.result.current.config.systemTitle).toBe('Empresa A');
   state.organization = 'b';
   first.rerender(); second.rerender();
-  expect(first.result.current.config.systemTitle).toBe('PontoWeb Pro');
+  expect(first.result.current.config.systemTitle).toBe('WF Ponto');
   expect(first.result.current.config.logo).toBeNull();
   act(() => first.result.current.updateConfig({ systemTitle: 'Empresa B' }));
   state.organization = 'a';

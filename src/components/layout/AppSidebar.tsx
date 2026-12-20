@@ -96,6 +96,8 @@ export function workspaceLocation(path: string): { section: string; page: string
 interface AppSidebarProps {
   collapsed?: boolean;
   onToggle?: () => void;
+  brandName?: string;
+  brandLogo?: string | null;
 }
 
 const ACCESS_LEVEL: Record<OrganizationRole, number> = {
@@ -114,7 +116,7 @@ const REQUIRED_LEVEL = {
   admin: 3,
 };
 
-export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
+export function AppSidebar({ collapsed = false, onToggle, brandName, brandLogo }: AppSidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { activeRole } = useOrganization();
@@ -175,21 +177,17 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
       {/* Logo */}
       <div className="flex items-center h-16 px-4 border-b border-sidebar-border">
         <Link to="/" aria-label="Ir para a página inicial" className="flex items-center gap-3 min-w-0">
-          {config.logo && !collapsed ? (
-            <img src={config.logo} alt="Logo" className="h-9 w-auto max-w-[140px] rounded object-contain" />
+          {(brandLogo || config.logo) && !collapsed ? (
+            <img src={brandLogo || config.logo || undefined} alt={`Logotipo de ${brandName || config.systemTitle}`} className="h-9 w-auto max-w-[70px] rounded object-contain" />
           ) : (
-            <>
-              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center flex-shrink-0">
-                <Clock className="w-5 h-5 text-primary-foreground" />
-              </div>
-              {!collapsed && (
-                <div className="flex flex-col min-w-0">
-                  <span className="font-semibold text-sidebar-foreground text-[13px] truncate">{config.systemTitle}</span>
-                  <span className="text-[10px] text-sidebar-foreground/60">Gestão de jornada</span>
-                </div>
-              )}
-            </>
+            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center flex-shrink-0">
+              <Clock className="w-5 h-5 text-primary-foreground" />
+            </div>
           )}
+          {!collapsed && <div className="flex flex-col min-w-0">
+            <span className="font-semibold text-sidebar-foreground text-[13px] truncate">{brandName || config.systemTitle}</span>
+            <span className="text-[10px] text-sidebar-foreground/60">Gestão de jornada</span>
+          </div>}
         </Link>
       </div>
 

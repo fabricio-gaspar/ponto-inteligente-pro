@@ -104,7 +104,7 @@ export default function GeralConfig() {
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label>Nome do Sistema</Label>
-                <Input value={localConfig.systemTitle} onChange={e => setLocalConfig(p => ({ ...p, systemTitle: e.target.value }))} placeholder="PontoWeb Pro" />
+                <Input value={localConfig.systemTitle} onChange={e => setLocalConfig(p => ({ ...p, systemTitle: e.target.value }))} placeholder="WF Ponto" />
                 <p className="text-xs text-muted-foreground">Exibido no cabeçalho e na barra de título</p>
               </div>
             </CardContent>

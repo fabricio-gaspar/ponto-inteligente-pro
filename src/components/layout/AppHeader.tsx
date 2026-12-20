@@ -18,9 +18,10 @@ import {
 interface AppHeaderProps {
   onMenuToggle?: () => void;
   showMenuButton?: boolean;
+  brandName?: string;
 }
 
-export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProps) {
+export function AppHeader({ onMenuToggle, showMenuButton = true, brandName }: AppHeaderProps) {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const { profile, role, signOut } = useAuth();
   const {
@@ -73,7 +74,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
         )}
         <div className="workspace-header__location">
           <div className="workspace-header__crumb">
-            <span>{activeOrganization?.nome || config.systemTitle}</span>
+            <span>{brandName || activeOrganization?.nome || config.systemTitle}</span>
             {currentPage.section && <><ChevronRight aria-hidden="true" size={13}/><span>{currentPage.section}</span></>}
           </div>
           <strong>{currentPage.page}</strong>
@@ -92,7 +93,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true }: AppHeaderProp
             <SelectContent>
               {organizations.map((organization) => (
                 <SelectItem key={organization.id} value={organization.id}>
-                  {organization.nome}
+                  {organization.id === activeOrganizationId ? (brandName || organization.nome) : organization.nome}
                 </SelectItem>
               ))}
             </SelectContent>
