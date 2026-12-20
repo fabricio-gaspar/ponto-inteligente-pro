@@ -205,6 +205,6 @@ export default function Terminal() {
     name={finished||testingDone?employee?.employeeName:undefined} status={status} state={finished||testingDone?'success':view==='error'||view==='uncertain'?'error':busyView?'busy':'idle'}
     onRegister={finished||testingDone?reset:()=>{if(config.registrationRequired)document.getElementById('terminal-registration')?.focus();else void startFace();}}
     registerDisabled={busyView||view==='error'||view==='uncertain'} registerLabel={finished?'Concluir':testingDone?'Testar novamente':testMode?'Iniciar teste facial':'Registrar ponto'}
-    registerAction={registerAction} capture={!idle&&!finished?inlineContent:undefined} receipt={receiptContent} lastRecord={finished&&punch?`${punchLabel(punch.type)} · ${zonedTime(punch.timestamp,config.timezone)}`:undefined}
+    registerAction={registerAction} capture={!idle&&!finished?inlineContent:undefined} captureActive={capturing} receipt={receiptContent} lastRecord={finished&&punch?`${punchLabel(punch.type)} · ${zonedTime(punch.timestamp,config.timezone)}`:undefined}
     dark={dark} onToggleTheme={toggleTheme} themeNotice={themeNotice} accent={customized}/>;
 }

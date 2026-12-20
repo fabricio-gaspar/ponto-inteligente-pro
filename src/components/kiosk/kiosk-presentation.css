@@ -38,7 +38,7 @@
 .kiosk-presentation__greeting h1 { margin: 0; font-size: clamp(26px, 6vw, 38px); font-weight: 750; line-height: 1.14; letter-spacing: -.04em; overflow-wrap: anywhere; }
 .kiosk-presentation__greeting p { margin: 8px 0 0; color: var(--kiosk-muted); font-size: clamp(15px, 3.4vw, 18px); line-height: 1.4; }
 .kiosk-presentation__time-card, .kiosk-presentation__tile, .kiosk-presentation__summary { border: 1px solid var(--kiosk-line); border-radius: 14px; background: var(--kiosk-surface); }
-.kiosk-presentation__time-card { padding: 14px 10px 12px; text-align: center; }
+.kiosk-presentation__time-card { min-height: 250px; display: flex; flex-direction: column; justify-content: center; padding: 24px 16px; text-align: center; }
 .kiosk-presentation__clock p { margin: 0 0 8px; color: var(--kiosk-muted); font-size: clamp(16px, 3.5vw, 21px); font-weight: 500; }
 .kiosk-presentation__clock > div { display: flex; align-items: baseline; justify-content: center; font-size: clamp(56px, 15vw, 86px); font-weight: 350; line-height: 1.05; letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
 .kiosk-presentation__clock small { font-size: .5em; letter-spacing: -.04em; }
@@ -50,15 +50,20 @@
 .kiosk-presentation__registration input { min-height: 48px; border: 1px solid var(--kiosk-line); border-radius: 10px; background: var(--kiosk-surface); color: var(--kiosk-ink); }
 .kiosk-presentation__registration .kiosk-presentation__register { margin-top: 0; }
 .kiosk-presentation__capture { width: 100%; margin-top: 14px; }
-.kiosk-presentation__capture .face-capture, .kiosk-presentation__capture .terminal-inline-face { padding: 12px; border: 1px solid var(--kiosk-line); border-radius: 14px; background: var(--kiosk-surface); color: var(--kiosk-ink); }
+.kiosk-presentation__capture .face-capture, .kiosk-presentation__capture .terminal-inline-face { padding: 0; background: var(--kiosk-surface); color: var(--kiosk-ink); }
 .kiosk-presentation__capture .terminal-inline-face .face-capture { padding: 0; }
-.kiosk-presentation__capture .face-capture__preview { max-height: 310px; border-radius: 12px; }
+.kiosk-presentation__capture .face-capture { position: relative; }
+.kiosk-presentation__capture .face-capture__header { justify-content: flex-end; padding: 0 0 8px; }
+.kiosk-presentation__capture .face-capture__header > div, .kiosk-presentation__capture .face-capture__guidance, .kiosk-presentation__visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.kiosk-presentation__capture .face-capture__preview { width: min(100%, 290px); height: auto; min-height: 0; aspect-ratio: 1; margin-inline: auto; border-radius: 50%; animation: kiosk-camera-appear 280ms ease-out both; }
+.kiosk-presentation__capture .face-capture__preview video { object-fit: cover; }
+@keyframes kiosk-camera-appear { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
 .kiosk-presentation__capture .terminal-inline-status { padding: 14px; border: 1px solid var(--kiosk-line); border-radius: 12px; background: var(--kiosk-soft); color: var(--kiosk-ink); }
 .kiosk-presentation__capture .terminal-inline-status p { margin: 8px 0; }
 .kiosk-presentation__tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
-.kiosk-presentation__tile { min-height: 155px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 8px; text-align: center; }
+.kiosk-presentation__tile { min-height: 112px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 8px; text-align: center; }
 .kiosk-presentation__tile h2, .kiosk-presentation__summary h2 { margin: 0; font-size: clamp(14px, 3.2vw, 18px); font-weight: 750; text-transform: uppercase; }
-.kiosk-presentation__tile svg { width: 39px; height: 39px; stroke-width: 1.7; }
+.kiosk-presentation__tile svg { width: 30px; height: 30px; stroke-width: 1.7; }
 .kiosk-presentation__tile p { margin: 0; color: var(--kiosk-muted); font-size: clamp(14px, 3.2vw, 17px); }
 .kiosk-presentation__summary { margin-top: 18px; padding: 18px; }
 .kiosk-presentation__summary p { margin: 12px 0 0; color: var(--kiosk-muted); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
@@ -70,9 +75,9 @@
 .kiosk-presentation__home-icon { display: grid; width: 42px; height: 42px; place-items: center; margin-top: -12px; border: 1px solid var(--kiosk-line); border-radius: 50%; background: var(--kiosk-surface); }
 .kiosk-presentation__home-icon svg { width: 24px; height: 24px; }
 .kiosk-presentation button:focus-visible, .kiosk-presentation input:focus-visible { outline: 3px solid var(--kiosk-primary); outline-offset: 3px; }
-@media (min-width: 768px) { .kiosk-presentation__header { padding-top: 24px; } .kiosk-presentation__main { padding-top: 32px; } .kiosk-presentation__time-card { padding: 20px; } .kiosk-presentation__tile { min-height: 175px; } }
-@media (max-height: 740px) { .kiosk-presentation__main { padding-top: 10px; } .kiosk-presentation__greeting { margin-bottom: 14px; } .kiosk-presentation__tile { min-height: 125px; } }
-@media (prefers-reduced-motion: reduce) { .kiosk-presentation__register { transition: none; } }
+@media (min-width: 768px) { .kiosk-presentation__header { padding-top: 24px; } .kiosk-presentation__main { padding-top: 32px; } .kiosk-presentation__time-card { min-height: 280px; padding: 28px 20px; } }
+@media (max-height: 740px) { .kiosk-presentation__main { padding-top: 10px; } .kiosk-presentation__greeting { margin-bottom: 14px; } }
+@media (prefers-reduced-motion: reduce) { .kiosk-presentation__register { transition: none; } .kiosk-presentation__capture .face-capture__preview { animation: none; } }
 /* The embedded capture has its own legacy dark styles; keep its text readable on the kiosk surface. */
 .kiosk-presentation__capture .face-capture__header h2, .kiosk-presentation__capture .face-capture__status,
 .kiosk-presentation__capture .terminal-inline-face .text-white { color: var(--kiosk-ink); }

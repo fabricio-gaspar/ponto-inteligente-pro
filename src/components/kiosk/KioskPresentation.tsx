@@ -7,7 +7,7 @@ interface KioskPresentationProps {
   organization: string; location: string; logo?: string | null; timezone: string; clockTime: () => number;
   clockVerified: boolean; connection: Connection; name?: string | null; status: string;
   state: 'idle' | 'busy' | 'success' | 'error'; onRegister: () => void; registerDisabled?: boolean;
-  registerLabel: string; registerAction?: React.ReactNode; capture?: React.ReactNode;
+  registerLabel: string; registerAction?: React.ReactNode; capture?: React.ReactNode; captureActive?: boolean;
   receipt?: React.ReactNode; lastRecord?: string;
   dark?: boolean; onToggleTheme?: () => void; themeNotice?: string; accent?: string; accentText?: string;
 }
@@ -36,7 +36,7 @@ function LiveClock({ clockTime, timezone }: { clockTime: () => number; timezone:
 }
 
 export function KioskPresentation({ organization, location, logo, timezone, clockTime, clockVerified, connection, name,
-  status, state, onRegister, registerDisabled, registerLabel, registerAction, capture, receipt, lastRecord,
+  status, state, onRegister, registerDisabled, registerLabel, registerAction, capture, captureActive, receipt, lastRecord,
   dark, onToggleTheme, themeNotice, accent, accentText }: KioskPresentationProps) {
   const [panel, setPanel] = useState<'menu' | 'notifications' | 'records' | 'unit' | null>(null);
   useEffect(() => { if (state === 'idle') setPanel(null); }, [state]);
@@ -63,7 +63,7 @@ export function KioskPresentation({ organization, location, logo, timezone, cloc
         <section className="kiosk-presentation__time-card" aria-label="Registro de ponto">
           <LiveClock clockTime={clockTime} timezone={timezone}/>
           {!clockVerified && <p className="kiosk-presentation__clock-note">Horário do aparelho; a marcação será confirmada pelo servidor.</p>}
-          {state !== 'idle' && <p className={`kiosk-presentation__status is-${state}`} role="status">{status}</p>}
+          {state !== 'idle' && <p className={`kiosk-presentation__status is-${state}${captureActive ? ' kiosk-presentation__visually-hidden' : ''}`} role="status">{status}</p>}
           {capture && <div className="kiosk-presentation__capture">{capture}</div>}
           {registerAction || <button type="button" className="kiosk-presentation__register" onClick={onRegister} disabled={registerDisabled}>{registerLabel === 'Registrar ponto' ? 'Bater o ponto' : registerLabel}</button>}
         </section>

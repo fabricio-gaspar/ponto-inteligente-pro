@@ -34,4 +34,12 @@ describe('apresentação do terminal',()=>{
     render(<KioskPresentation {...base} connection="unavailable" clockTime={()=>Date.now()}/>);
     expect(screen.getByText('Serviço indisponível')).toBeInTheDocument();expect(screen.queryByText('Online')).not.toBeInTheDocument();
   });
+  it('mantém o estado acessível durante a captura e exibe erros fora dela',()=>{
+    const clockTime=()=>Date.now();
+    const view=render(<KioskPresentation {...base} clockTime={clockTime} state="busy" status="Validando identidade" captureActive capture={<div>Prévia</div>}/>);
+    expect(screen.getByRole('status')).toHaveClass('kiosk-presentation__visually-hidden');
+    view.rerender(<KioskPresentation {...base} clockTime={clockTime} state="error" status="Câmera indisponível"/>);
+    expect(screen.getByRole('status')).toHaveTextContent('Câmera indisponível');
+    expect(screen.getByRole('status')).not.toHaveClass('kiosk-presentation__visually-hidden');
+  });
 });
