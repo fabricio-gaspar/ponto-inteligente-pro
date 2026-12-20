@@ -122,6 +122,41 @@ it('mantém a tela inicial e o botão de ponto durante a captura',async()=>{
   expect(screen.getByRole('heading',{name:'Olá, colaborador'})).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Bater o ponto'})).toBeDisabled();
 });
+it.each(['identificação','validação'])('encerra a câmera após 30 segundos sem concluir a %s',async(stage)=>{
+  const stop=vi.fn();
+  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop}]})}});
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();const button=await screen.findByRole('button',{name:'Bater o ponto'});
+  vi.useFakeTimers();
+  try {
+    await act(async()=>{fireEvent.click(button);await Promise.resolve();});
+    expect(screen.getByText('Simular identificação')).toBeInTheDocument();
+    if(stage==='validação')fireEvent.click(screen.getByText('Simular identificação'));
+    await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});
+    expect(screen.getByText(/captura facial demorou mais que o esperado/i)).toBeInTheDocument();
+    expect(stop).toHaveBeenCalled();
+    expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch')).toBe(false);
+  } finally {vi.useRealTimers();}
+});
+it('não interrompe a confirmação de uma marcação já enviada pelo prazo da câmera',async()=>{
+  let finish:((value:unknown)=>void)|undefined;
+  mocks.invoke.mockImplementation(async (name,{body})=>{
+    if(name==='kiosk-terminal'&&body.action==='status')return ok(config);
+    if(name==='record-punch')return new Promise(resolve=>{finish=resolve;});
+    return ok({});
+  });
+  renderTerminal();const button=await screen.findByRole('button',{name:'Bater o ponto'});
+  vi.useFakeTimers();
+  try {
+    await act(async()=>{fireEvent.click(button);await Promise.resolve();});
+    fireEvent.click(screen.getByText('Simular identificação'));
+    await act(async()=>{fireEvent.click(screen.getByText('Simular validação'));await Promise.resolve();});
+    await act(async()=>{await vi.advanceTimersByTimeAsync(31_000);});
+    expect(screen.queryByText(/captura facial demorou mais que o esperado/i)).not.toBeInTheDocument();
+    await act(async()=>{finish?.(ok({punch:{punchId:'punch',timestamp:'2026-12-16T12:00:00Z',type:'ENTRADA'}}));await Promise.resolve();});
+    expect(screen.getByRole('heading',{name:'Olá, Fabrício'})).toBeInTheDocument();
+  } finally {vi.useRealTimers();}
+});
 it('informa que o histórico não está disponível e não consulta dados de outros funcionários',async()=>{
   mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
   renderTerminal();

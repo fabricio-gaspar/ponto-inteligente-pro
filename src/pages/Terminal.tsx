@@ -123,6 +123,14 @@ export default function Terminal() {
   const scope=useMemo<BiometricScope|undefined>(()=>config?{organizationId:config.organizationId,client:terminalClient}:undefined,[config]);
   const stopCamera=useCallback(()=>{attemptRef.current+=1;streamRef.current?.getTracks().forEach(track=>track.stop());streamRef.current=null;setStream(null);},[]);
   const reset=useCallback(()=>{if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);resetTimer.current=null;stopCamera();positionRef.current=null;setView('home');setMessage('');setEmployee(null);setRegistration('');setPunch(null);setReceipt(null);},[stopCamera]);
+  useEffect(()=>{
+    if(view!=='identify'&&view!=='verify')return;
+    const timeout=window.setTimeout(()=>{
+      stopCamera();setEmployee(null);
+      setMessage('A captura facial demorou mais que o esperado. Confira a câmera e a conexão e tente novamente.');setView('error');
+    },30_000);
+    return()=>window.clearTimeout(timeout);
+  },[view,stopCamera]);
   const loadStatus=useCallback(async()=>{if(mismatchedHost)throw new Error('Endereço da empresa incompatível.');const result=await terminalCall<TerminalConfig>('kiosk-terminal',{action:'status'});if(slug&&result.organizationSlug!==slug&&result.organizationDomainSlug!==slug){setWrongTenant(true);setConfig(null);throw new Error('Este aparelho está vinculado a outra empresa.');}setWrongTenant(false);setConfig(result);setConnection('online');const serverMs=result.serverTime?Date.parse(result.serverTime):NaN;serverClockRef.current=Number.isFinite(serverMs)?{epoch:serverMs,monotonic:performance.now()}:null;setServerClockReady(!!serverClockRef.current);setTerminalMode(true);const pending=readPending();if(pending&&pending.organizationId===result.organizationId){setMessage('A confirmação da última tentativa ficou pendente. Confira antes de iniciar outra.');setView('uncertain');}return result;},[slug,mismatchedHost]);
   useEffect(()=>{let active=true;const initialize=async()=>{try{await loadStatus();}catch{if(active&&isTerminalMode()){setConnection(navigator.onLine?'unavailable':'offline');setMessage('Este terminal está sem conexão ou foi desativado. Solicite ajuda ao responsável.');setView('error');}}finally{if(active)setLoading(false);}};void initialize();return()=>{active=false;if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);stopCamera();if(audioRef.current)void audioRef.current.close().catch(()=>undefined);};},[loadStatus,stopCamera]);
   const pair=async(event:React.FormEvent)=>{event.preventDefault();if(mismatchedHost)return;setBusy(true);setMessage('');try{
