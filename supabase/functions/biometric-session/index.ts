@@ -42,6 +42,16 @@ interface FaceReference {
   vector: number[];
 }
 
+async function hasBiometricAuthorization(
+  supabase: ReturnType<typeof serviceClient>, organizationId: string, employeeId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc("biometric_employee_eligible", {
+    p_organization_id: organizationId, p_employee_id: employeeId,
+  });
+  if (error) throw new HttpError(503, "Não foi possível verificar a autorização biométrica.");
+  return data === true;
+}
+
 async function loadFaceReferences(
   supabase: ReturnType<typeof serviceClient>,
   organizationId: string,
@@ -417,14 +427,8 @@ Deno.serve(async (req) => {
           "Funcionário sem biometria ativa neste estabelecimento.",
         );
       }
-      const { data: consent } = await supabase.from("biometric_consents")
-        .select("id")
-        .eq("employee_id", employee.id).eq(
-          "organization_id",
-          body.organizationId,
-        ).limit(1).maybeSingle();
-      if (!consent) {
-        throw new HttpError(422, "Consentimento biométrico não registrado.");
+      if (!await hasBiometricAuthorization(supabase, body.organizationId, employee.id)) {
+        throw new HttpError(422, "Biometria não habilitada pelo responsável.");
       }
 
       const referenceDigest = await sha256String(employee.foto_base64);
@@ -517,13 +521,12 @@ Deno.serve(async (req) => {
       for (let offset = 0; offset <= maxEmployees; offset += pageSize) {
         const { data, error } = await supabase
           .from("employees")
-          .select("id,nome,empresa_id,foto_base64,biometric_consents!inner(id)")
+          .select("id,nome,empresa_id,foto_base64")
           .eq("organization_id", body.organizationId)
           .eq("empresa_id", body.companyId)
           .eq("ativo", true)
           .eq("facial_enabled", true)
           .not("foto_base64", "is", null)
-          .eq("biometric_consents.organization_id", body.organizationId)
           .order("id")
           .range(offset, offset + pageSize - 1);
         if (error) {
@@ -538,13 +541,20 @@ Deno.serve(async (req) => {
             "O estabelecimento excede a capacidade atual de identificação facial.",
           );
         }
-        employees.push(...(data || []) as typeof employees);
+        const rows = (data || []) as typeof employees;
+        for (let i = 0; i < rows.length; i += 20) {
+          const batch = rows.slice(i, i + 20);
+          const allowed = await Promise.all(batch.map((row) =>
+            hasBiometricAuthorization(supabase, body.organizationId, row.id)
+          ));
+          employees.push(...batch.filter((_, index) => allowed[index]));
+        }
         if ((data || []).length < pageSize) break;
       }
       if (!employees.length) {
         throw new HttpError(
           422,
-          "Não há funcionários com biometria e consentimento cadastrados neste estabelecimento.",
+          "Não há funcionários com biometria habilitada neste estabelecimento.",
           "NO_BIOMETRIC_ENROLLMENT",
         );
       }
@@ -665,20 +675,8 @@ Deno.serve(async (req) => {
         );
       }
 
-      const { data: consent } = await supabase
-        .from("biometric_consents")
-        .select("id")
-        .eq("organization_id", body.organizationId)
-        .eq("employee_id", body.employeeId)
-        .order("data_aceite", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (!consent) {
-        throw new HttpError(
-          422,
-          "Consentimento ou base legal biométrica não registrado.",
-          "BIOMETRIC_GOVERNANCE_REQUIRED",
-        );
+      if (!await hasBiometricAuthorization(supabase, body.organizationId, body.employeeId)) {
+        throw new HttpError(422, "Biometria não habilitada pelo responsável.", "BIOMETRIC_GOVERNANCE_REQUIRED");
       }
 
       const providerSessionId = crypto.randomUUID();
