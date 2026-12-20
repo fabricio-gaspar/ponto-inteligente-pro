@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 
 await import('./test-employee-history-migration.mjs');
+await import('./test-prepaid-license-proposals.mjs');
 
 const database = new PGlite({ extensions: { pgcrypto } });
 
