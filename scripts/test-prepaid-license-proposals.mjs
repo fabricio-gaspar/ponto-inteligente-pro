@@ -33,23 +33,47 @@ try {
   assert.equal(proposal.unit_price_cents, 699);
   assert.equal(proposal.monthly_total_cents, 2097);
   assert.equal(proposal.status, 'proposed');
-  const estimate = async (organization, id, start, kind, extra = null, effective = null, contractStart = null) =>
+  const estimate = async (organization, id, start, kind, extra = null, effective = null, contractStart = '2027-04-01') =>
     (await db.query('SELECT public.prepaid_cycle_estimate($1,$2,$3,$4,$5,$6,$7) AS result',[organization,id,start,kind,extra,effective,contractStart])).rows[0].result;
-  const monthly = await estimate(org,proposal.id,'2028-02-01','monthly',null,null,'2028-02-29');
+  const monthly = await estimate(org,proposal.id,'2028-02-29','monthly',null,null,'2028-02-29');
   assert.equal(monthly.estimate_only,true);
   assert.equal(monthly.amount_cents,2097);
   assert.equal(monthly.cycle_days,29);
-  assert.equal(monthly.cycle_end_exclusive,'2028-03-01');
+  assert.equal(monthly.cycle_end_exclusive,'2028-03-29');
   assert.equal(monthly.renewal_scenario.renewal_on,'2029-02-28');
   assert.equal(monthly.renewal_scenario.notice_on,'2029-01-29');
   assert.equal(monthly.renewal_scenario.notice_channel,'email');
-  assert.equal((await estimate(org,proposal.id,'2027-04-01','additional',1,'2027-04-16')).amount_cents,350);
-  assert.equal((await estimate(org,proposal.id,'2027-04-01','additional',2,'2027-04-16')).amount_cents,699);
-  assert.equal((await estimate(org,proposal.id,'2027-03-01','additional',1,'2027-03-31')).amount_cents,23);
-  assert.equal((await estimate(org,proposal.id,'2027-02-01','additional',1,'2027-02-01')).amount_cents,699);
-  assert.equal((await estimate(org,proposal.id,'2027-02-01','additional',1000000,'2027-02-01')).amount_cents,699000000);
+  for (const [anchor,start,end] of [
+    ['2027-01-29','2027-01-29','2027-02-28'],['2027-01-29','2027-02-28','2027-03-29'],
+    ['2027-01-30','2027-01-30','2027-02-28'],['2027-01-30','2027-02-28','2027-03-30'],
+    ['2027-01-31','2027-01-31','2027-02-28'],['2027-01-31','2027-02-28','2027-03-31'],
+    ['2028-01-29','2028-01-29','2028-02-29'],['2028-01-29','2028-02-29','2028-03-29'],
+    ['2028-01-30','2028-01-30','2028-02-29'],['2028-01-30','2028-02-29','2028-03-30'],
+    ['2028-01-31','2028-01-31','2028-02-29'],['2028-01-31','2028-02-29','2028-03-31'],
+    ['2027-08-31','2027-09-30','2027-10-31'],['2027-12-31','2027-12-31','2028-01-31'],
+    ['2027-02-28','2027-02-28','2027-03-28'],
+    ['2024-02-29','2025-02-28','2025-03-29'],['2024-02-29','2028-02-29','2028-03-29'],
+  ]) {
+    const cycle = await estimate(org,proposal.id,start,'monthly',null,null,anchor);
+    assert.equal(cycle.cycle_start,start);
+    assert.equal(cycle.cycle_end_exclusive,end,`${anchor}: ${start}`);
+    assert.equal(cycle.amount_cents,2097);
+  }
+  const quote = (extra,effective) => estimate(org,proposal.id,'2027-01-31','additional',extra,effective,'2027-01-31');
+  assert.equal((await quote(1,'2027-02-14')).amount_cents,350);
+  assert.equal((await quote(2,'2027-02-14')).amount_cents,699);
+  assert.equal((await quote(1,'2027-02-27')).amount_cents,25);
+  assert.equal((await quote(1,'2027-01-31')).amount_cents,699);
+  assert.equal((await quote(1000000,'2027-01-31')).amount_cents,699000000);
+  assert.equal((await quote(1,'2027-02-27')).remaining_days,1);
+  await assert.rejects(quote(1,'2027-02-28'),/inválidos/);
+  await assert.rejects(quote(1,'2027-01-30'),/inválidos/);
+  await assert.rejects(estimate(org,proposal.id,'2027-03-28','monthly',null,null,'2027-01-31'),/incompatível/);
+  await assert.rejects(estimate(org,proposal.id,'2027-02-27','monthly',null,null,'2027-01-31'),/incompatível/);
+  await assert.rejects(estimate(org,proposal.id,'2026-12-31','monthly',null,null,'2027-01-31'),/inválido/);
+  await assert.rejects(estimate(org,proposal.id,'2027-04-01','monthly',null,null,null),/inválida/);
   for (const [start,kind,extra,effective] of [
-    ['2027-04-02','monthly',null,null],['2027-04-01','monthly',1,null],
+    ['2027-04-01','monthly',1,null],
     ['2027-04-01','additional',0,'2027-04-16'],['2027-04-01','additional',1000001,'2027-04-16'],
     ['2027-04-01','additional',1,'2027-05-01'],['2027-04-01','additional',1,'2027-03-31'],
     ['infinity','monthly',null,null],['2027-04-01','unknown',null,null],

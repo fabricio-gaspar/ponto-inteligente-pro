@@ -62,11 +62,29 @@ try {
   await as('authenticated',ids.client,tx => tx`SELECT public.license_proposals('accept',${org},NULL,NULL,${proposal})`);
   const initialCapacity = (await sql`SELECT status,employee_limit FROM public.organization_subscriptions WHERE organization_id=${org}`)[0];
   const initialInvoiceCount = (await sql`SELECT count(*)::int AS n FROM master_private.invoices`)[0].n;
-  const estimate = (user,organization,kind,extra,effective) => as('authenticated',user,async tx =>
-    (await tx`SELECT public.prepaid_cycle_estimate(${organization},${proposal},'2027-04-01'::date,${kind},${extra}::int,${effective}::date,NULL) AS v`)[0].v);
-  const parallel = await Promise.all(Array.from({length:12},() => estimate(ids.client,org,'additional',2,'2027-04-16')));
-  assert.ok(parallel.every(x => x.estimate_only && x.amount_cents === 699 && x.remaining_days === 15));
+  const estimate = (user,organization,kind,extra,effective,start='2027-01-31',anchor='2027-01-31') => as('authenticated',user,async tx =>
+    (await tx`SELECT public.prepaid_cycle_estimate(${organization},${proposal},${start}::date,${kind},${extra}::int,${effective}::date,${anchor}::date) AS v`)[0].v);
+  const parallel = await Promise.all(Array.from({length:12},() => estimate(ids.client,org,'additional',2,'2027-02-14')));
+  assert.ok(parallel.every(x => x.estimate_only && x.amount_cents === 699 && x.remaining_days === 14));
+  const concurrentAnchors = await Promise.all([29,30,31].flatMap(day => Array.from({length:4},async () => ({
+    expected: `2027-03-${day}`,
+    result: await estimate(ids.client,org,'monthly',null,null,'2027-02-28',`2027-01-${day}`),
+  }))));
+  assert.ok(concurrentAnchors.every(x => x.result.cycle_end_exclusive === x.expected));
   assert.equal((await estimate(ids.client,org,'monthly',null,null)).amount_cents,2097);
+  for (const [anchor,start,end] of [
+    ['2027-01-29','2027-01-29','2027-02-28'],['2027-01-29','2027-02-28','2027-03-29'],
+    ['2027-01-30','2027-01-30','2027-02-28'],['2027-01-30','2027-02-28','2027-03-30'],
+    ['2027-01-31','2027-01-31','2027-02-28'],['2027-01-31','2027-02-28','2027-03-31'],
+    ['2028-01-29','2028-01-29','2028-02-29'],['2028-01-29','2028-02-29','2028-03-29'],
+    ['2028-01-30','2028-01-30','2028-02-29'],['2028-01-30','2028-02-29','2028-03-30'],
+    ['2028-01-31','2028-01-31','2028-02-29'],['2028-01-31','2028-02-29','2028-03-31'],
+    ['2027-08-31','2027-09-30','2027-10-31'],['2024-02-29','2025-02-28','2025-03-29'],
+  ]) assert.equal((await estimate(ids.client,org,'monthly',null,null,start,anchor)).cycle_end_exclusive,end);
+  await assert.rejects(estimate(ids.client,org,'monthly',null,null,'2027-03-28','2027-01-31'),/incompatível/);
+  await assert.rejects(estimate(ids.client,org,'additional',1,'2027-02-28'),/inválidos/);
+  assert.equal((await estimate(ids.client,org,'additional',1,'2027-01-31')).remaining_days,28);
+  assert.equal((await estimate(ids.client,org,'additional',1,'2027-02-27')).remaining_days,1);
   await assert.rejects(estimate(ids.outsider,otherOrg,'monthly',null,null),/indisponível/);
   await assert.rejects(estimate(ids.outsider,org,'monthly',null,null),/acesso negado/);
   assert.equal((await sql`SELECT count(*)::int AS n FROM master_private.invoices`)[0].n,initialInvoiceCount);
