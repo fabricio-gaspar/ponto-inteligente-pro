@@ -8,6 +8,8 @@ export interface EmployeeHomeAction {
   label: string;
   icon: LucideIcon;
   onClick: () => void;
+  expanded?: boolean;
+  controls?: string;
 }
 
 export interface EmployeeHomeNavigation extends EmployeeHomeAction {
@@ -17,6 +19,7 @@ export interface EmployeeHomeNavigation extends EmployeeHomeAction {
 interface EmployeeHomeProps {
   brand: string;
   logo?: string | null;
+  variant?: 'kiosk';
   employeeName?: string | null;
   date: string;
   time: string;
@@ -35,6 +38,7 @@ interface EmployeeHomeProps {
   headerAction?: React.ReactNode;
   notice?: string;
   children?: React.ReactNode;
+  afterActions?: React.ReactNode;
   onSwitchUser?: () => void;
   onNotifications?: () => void;
   unreadNotifications?: boolean;
@@ -42,15 +46,15 @@ interface EmployeeHomeProps {
 
 /** Presentation is driven entirely by the active session and available actions. */
 export function EmployeeHome({
-  brand, logo, employeeName, date, time, status, steps, timelineMessage, location,
+  brand, logo, variant, employeeName, date, time, status, steps, timelineMessage, location,
   actions, navigation, onRegister, registerDisabled, registerLabel = 'Registrar ponto',
-  registerIcon: RegisterIcon = ScanFace, registerAction, beforeRegister, headerAction, notice, children,
+  registerIcon: RegisterIcon = ScanFace, registerAction, beforeRegister, headerAction, notice, children, afterActions,
   onSwitchUser, onNotifications, unreadNotifications,
 }: EmployeeHomeProps) {
   const name = employeeName?.trim().split(/\s+/)[0];
   const branded = brand.trim().toLocaleLowerCase('pt-BR') === 'anjolav ponto';
   return (
-    <div className="employee-home">
+    <div className={`employee-home${variant === 'kiosk' ? ' employee-home--kiosk' : ''}`}>
       <div className="employee-home__content">
         <header className="employee-home__header">
           <div className="employee-home__brand">
@@ -91,8 +95,8 @@ export function EmployeeHome({
           <section className="employee-home__quick" aria-label="Acesso rápido">
             <h2>Acesso rápido</h2>
             <div className="employee-home__actions" style={{ gridTemplateColumns: `repeat(${Math.min(actions.length, 3)}, minmax(0, 1fr))` }}>
-              {actions.map(({ id, label, icon: Icon, onClick }) => (
-                <button type="button" className="employee-home__action" key={id} onClick={onClick}>
+              {actions.map(({ id, label, icon: Icon, onClick, expanded, controls }) => (
+                <button type="button" className="employee-home__action" key={id} onClick={onClick} aria-expanded={expanded} aria-controls={controls}>
                   <span className="employee-home__action-icon"><Icon size={26} strokeWidth={1.9} aria-hidden="true" /></span>
                   <span>{label}</span>
                 </button>
@@ -100,6 +104,8 @@ export function EmployeeHome({
             </div>
           </section>
         )}
+
+        {afterActions}
 
         {onSwitchUser && (
           <button type="button" className="employee-home__switch" onClick={onSwitchUser}>

@@ -1,0 +1,46 @@
+/* The kiosk is a shared clock: prominent time, one primary action, quiet history. */
+.employee-home--kiosk {
+  --kiosk-ink: #122d3f;
+  --kiosk-muted: #496476;
+  --kiosk-accent: #a4e5d7;
+  background: #eef4f6;
+  color: var(--kiosk-ink);
+  font-family: 'Avenir Next', 'Segoe UI', sans-serif;
+}
+.employee-home--kiosk .employee-home__content { width: min(100%, 660px); padding: max(24px, env(safe-area-inset-top)) clamp(16px, 4vw, 34px) max(32px, env(safe-area-inset-bottom)); }
+.employee-home--kiosk .employee-home__header { min-height: 58px; padding: 0 0 18px; border-bottom: 1px solid #cfdfe4; }
+.employee-home--kiosk .employee-home__brand { gap: 12px; }
+.employee-home--kiosk .employee-home__logo { width: 46px; height: 46px; flex-basis: 46px; border-radius: 14px; }
+.employee-home--kiosk .employee-home__logo--default { background: #163f54; color: #b9efe2; }
+.employee-home--kiosk .employee-home__brand-name { color: #163f54; font-size: clamp(20px, 5vw, 25px); font-weight: 750; letter-spacing: -.035em; }
+.employee-home--kiosk .employee-home__greeting { margin: 25px 0 20px; }
+.employee-home--kiosk .employee-home__greeting h1 { font-size: clamp(25px, 5.5vw, 31px); letter-spacing: -.035em; }
+.employee-home--kiosk .employee-home__greeting p { margin-top: 5px; color: var(--kiosk-muted); font-size: 15px; }
+.employee-home--kiosk .employee-clock-card { overflow: hidden; border: 0; border-radius: 22px; background: #173c51; color: #fff; box-shadow: 0 12px 32px #183b4d26; }
+.employee-home--kiosk .employee-clock-card__content { padding: clamp(22px, 5vw, 36px); }
+.employee-home--kiosk .employee-clock-card__status { width: fit-content; max-width: 100%; margin: 0 auto; padding: 7px 13px; border-radius: 999px; background: #29556a; color: #e4f5f1; font-size: 14px; font-weight: 650; }
+.employee-home--kiosk .employee-clock-card__status > span { width: 8px; height: 8px; flex-basis: 8px; background: #a4e5d7; }
+.employee-home--kiosk .employee-clock-card__time { margin: 18px 0 14px; color: #fff; font-size: clamp(64px, 18vw, 108px); font-weight: 750; letter-spacing: -.065em; }
+.employee-home--kiosk .employee-clock-card__hint { margin-bottom: 23px; color: #d1e4e9; font-size: 15px; }
+.employee-home--kiosk .employee-home__register { min-height: 61px; border: 1px solid #a4e5d7; border-radius: 13px; background: var(--kiosk-accent); color: #123b3b; font-size: 19px; font-weight: 750; }
+.employee-home--kiosk .employee-home__register:hover:not(:disabled) { background: #c3f2e9; }
+.employee-home--kiosk .employee-home__register:disabled { opacity: .7; }
+.employee-home--kiosk .employee-home__registration label { color: #fff; }
+.employee-home--kiosk .employee-home__location { margin-top: 17px; color: var(--kiosk-muted); font-size: 14px; }
+.employee-home--kiosk .employee-home__quick { margin-top: 24px; }
+.employee-home--kiosk .employee-home__quick h2 { margin: 0 0 10px; color: #304e5e; font-size: 15px; font-weight: 700; letter-spacing: 0; }
+.employee-home--kiosk .employee-home__action { min-height: 68px; flex-direction: row; justify-content: flex-start; gap: 13px; padding: 12px 16px; border: 1px solid #d0dfe4; border-radius: 14px; color: #163f54; font-size: 16px; text-align: left; }
+.employee-home--kiosk .employee-home__action-icon { width: 38px; height: 38px; flex: 0 0 38px; background: #e5f2ef; color: #226a61; }
+.employee-home--kiosk .employee-home__action[aria-expanded='true'] { border-color: #76aea4; background: #f7fcfa; }
+.employee-home--kiosk .employee-home__receipt { border-color: #d0dfe4; border-radius: 14px; background: #fff; color: #163f54; }
+.employee-home--kiosk .terminal-history { margin-top: 10px; }
+.employee-home--kiosk .terminal-history-list li { border-color: #e0ebee; }
+.employee-home--kiosk .terminal-inline-status { color: #173c51; }
+.employee-home--kiosk .employee-home__notice { color: #704600; }
+.employee-home--kiosk button:focus-visible { outline: 3px solid #16806f; outline-offset: 3px; }
+.employee-home--kiosk .employee-clock-card button:focus-visible { outline-color: #fff; }
+@media (max-width: 360px) {
+  .employee-home--kiosk .employee-home__content { padding-inline: 14px; }
+  .employee-home--kiosk .employee-clock-card__content { padding: 20px 14px; }
+  .employee-home--kiosk .employee-clock-card__time { font-size: 62px; }
+}

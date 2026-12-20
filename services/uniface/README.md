@@ -1,6 +1,7 @@
-# Adaptador UniFace — ambiente de teste
+# Camada base do motor facial UniFace
 
-Este serviço experimental ainda **não substitui** o fluxo biométrico do Ponto.
+Esta camada, isoladamente, **não é a imagem completa usada pelo WF Ponto**. A versão completa inclui a extensão em [`services/uniface-identity`](../uniface-identity/README.md), que acrescenta identificação e verificação passiva. Usar apenas esta camada quebra o contrato do backend atual.
+
 Ele analisa três quadros em memória, usando RetinaFace R50, AuraFace R100 e duas
 variantes MiniFASNet. A imagem é construída com UniFace 4.5.0, dependências
 fixadas e pesos verificados por SHA-256; o processamento não exige internet.
@@ -28,7 +29,7 @@ os termos de uso comercial dos pesos e dos dados de treinamento selecionados.
 Para construir a imagem de teste a partir da raiz do projeto:
 
 ```sh
-docker build -t ponto-uniface-candidate services/uniface
+docker build -t ponto-uniface-candidate:4.5.0-1c366b745295-v4 services/uniface
 ```
 
 O processo deve rodar sem privilégios, com sistema de arquivos somente para

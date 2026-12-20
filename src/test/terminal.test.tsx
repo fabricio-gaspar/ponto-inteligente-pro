@@ -147,3 +147,27 @@ it('usa o relógio fornecido pelo servidor para iniciar uma marcação',async()=
   const captured=mocks.invoke.mock.calls.find(call=>call[0]==='record-punch')?.[1].body.capturedAt;
   expect(Math.abs(Date.parse(captured)-Date.parse(serverTime))).toBeLessThan(5000);
 });
+it('mantém o histórico oculto até o clique e permite fechá-lo pelo mesmo botão',async()=>{
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):body.action==='history'?ok({items:[{name:'Pessoa Teste',timestamp:'2026-12-16T12:00:00Z',type:'ENTRADA'}]}):ok({}));
+  renderTerminal();
+  const button=await screen.findByRole('button',{name:'Histórico'});
+  expect(button).toHaveAttribute('aria-expanded','false');
+  expect(screen.queryByRole('region',{name:'Histórico do dia'})).not.toBeInTheDocument();
+  expect(mocks.invoke.mock.calls.some(call=>call[1].body.action==='history')).toBe(false);
+  fireEvent.click(button);expect(await screen.findByText('Pessoa Teste')).toBeInTheDocument();
+  expect(button).toHaveAttribute('aria-expanded','true');fireEvent.click(button);
+  expect(screen.queryByText('Pessoa Teste')).not.toBeInTheDocument();expect(button).toHaveAttribute('aria-expanded','false');
+});
+it('exibe o comprovante após a batida sem abrir o histórico automaticamente',async()=>{
+  mocks.invoke.mockImplementation(async (name,{body})=>{
+    if(name==='kiosk-terminal'&&body.action==='status')return ok({...config,autoReturn:false});
+    if(name==='record-punch')return ok({punch:{punchId:'punch',timestamp:'2026-12-16T12:00:00Z',type:'ENTRADA'},receipt:{number:'123',payloadHash:'abc'}});
+    return ok({});
+  });
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Bater ponto'}));
+  fireEvent.click(await screen.findByText('Simular identificação'));fireEvent.click(screen.getByText('Simular validação'));
+  expect(await screen.findByText(/Número: 123/)).toBeInTheDocument();
+  expect(screen.queryByRole('region',{name:'Histórico do dia'})).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Marcações da jornada')).not.toBeInTheDocument();
+  expect(mocks.invoke.mock.calls.some(call=>call[1].body.action==='history'||call[1].body.action==='today')).toBe(false);
+});

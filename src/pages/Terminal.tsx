@@ -5,6 +5,7 @@ import { validTenantSlug } from '@/services/tenantLinks';
 import { resolvePontoHost } from '@/services/tenantHostname';
 import '@/components/kiosk/face-capture.css';
 import '@/components/kiosk/terminal-shell.css';
+import '@/components/kiosk/terminal-design.css';
 import { AlertTriangle, CheckCircle2, Loader2, ScanFace, ShieldCheck, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +20,6 @@ import { zonedTime } from '@/services/workdayService';
 type View='home'|'processing'|'identify'|'verify'|'success'|'test-success'|'error'|'uncertain';
 interface TerminalConfig { serverTime?:string; organizationId:string; organizationSlug?:string; companyId:string;companyName:string;organizationName:string;timezone:string;registrationRequired:boolean;biometricsRequired:boolean;locationRequired:boolean;fullscreenAuto:boolean;soundEnabled:boolean;autoReturn:boolean;returnSeconds:number }
 interface TerminalEmployee { employeeId:string;employeeName:string;companyId:string }
-interface PunchItem { id:string;timestamp:string;type:string }
 interface HistoryItem { name:string;timestamp:string;type:string }
 interface Receipt { number:string;payloadHash:string }
 interface Position { latitude:number;longitude:number }
@@ -83,7 +83,7 @@ export default function Terminal() {
   const [loading,setLoading]=useState(true);const [code,setCode]=useState('');const [busy,setBusy]=useState(false);const [wrongTenant,setWrongTenant]=useState(false);
   const [view,setView]=useState<View>('home');const [message,setMessage]=useState('');const [employee,setEmployee]=useState<TerminalEmployee|null>(null);const [registration,setRegistration]=useState('');
   const [stream,setStream]=useState<MediaStream|null>(null);const streamRef=useRef<MediaStream|null>(null);const audioRef=useRef<AudioContext|null>(null);const attemptRef=useRef(0);const resetTimer=useRef<number|null>(null);
-  const [punch,setPunch]=useState<RecordResult['punch']|null>(null);const [receipt,setReceipt]=useState<Receipt|null>(null);const [today,setToday]=useState<PunchItem[]>([]);const [todayUnavailable,setTodayUnavailable]=useState(false);const [now,setNow]=useState(new Date());const [serverClockReady,setServerClockReady]=useState(false);
+  const [punch,setPunch]=useState<RecordResult['punch']|null>(null);const [receipt,setReceipt]=useState<Receipt|null>(null);const [now,setNow]=useState(new Date());const [serverClockReady,setServerClockReady]=useState(false);
   const serverClockRef=useRef<{epoch:number;monotonic:number}|null>(null);
   const clockTime=useCallback(()=>serverClockRef.current?serverClockRef.current.epoch+(performance.now()-serverClockRef.current.monotonic):Date.now(),[]);
   const [historyOpen,setHistoryOpen]=useState(false);const [historyLoading,setHistoryLoading]=useState(false);const [historyError,setHistoryError]=useState('');const [historyItems,setHistoryItems]=useState<HistoryItem[]>([]);
@@ -95,7 +95,7 @@ export default function Terminal() {
   const confirmationSound=useCallback(()=>{try{const audio=audioRef.current;if(!audio||audio.state!=='running')return;const tone=audio.createOscillator();const gain=audio.createGain();tone.frequency.value=740;gain.gain.setValueAtTime(0.08,audio.currentTime);gain.gain.exponentialRampToValueAtTime(0.001,audio.currentTime+0.18);tone.connect(gain);gain.connect(audio.destination);tone.start();tone.stop(audio.currentTime+0.18);}catch{/* A sound failure never changes a punch. */}},[]);
   const scope=useMemo<BiometricScope|undefined>(()=>config?{organizationId:config.organizationId,client:terminalClient}:undefined,[config]);
   const stopCamera=useCallback(()=>{attemptRef.current+=1;streamRef.current?.getTracks().forEach(track=>track.stop());streamRef.current=null;setStream(null);},[]);
-  const reset=useCallback(()=>{if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);resetTimer.current=null;stopCamera();positionRef.current=null;setView('home');setMessage('');setEmployee(null);setRegistration('');setPunch(null);setReceipt(null);setToday([]);setTodayUnavailable(false);setHistoryOpen(false);setHistoryItems([]);setHistoryError('');},[stopCamera]);
+  const reset=useCallback(()=>{if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);resetTimer.current=null;stopCamera();positionRef.current=null;setView('home');setMessage('');setEmployee(null);setRegistration('');setPunch(null);setReceipt(null);setHistoryOpen(false);setHistoryItems([]);setHistoryError('');},[stopCamera]);
   const loadStatus=useCallback(async()=>{if(mismatchedHost)throw new Error('Endereço da empresa incompatível.');const result=await terminalCall<TerminalConfig>('kiosk-terminal',{action:'status'});if(slug&&result.organizationSlug!==slug){setWrongTenant(true);setConfig(null);throw new Error('Este aparelho está vinculado a outra empresa.');}setWrongTenant(false);setConfig(result);const serverMs=result.serverTime?Date.parse(result.serverTime):NaN;serverClockRef.current=Number.isFinite(serverMs)?{epoch:serverMs,monotonic:performance.now()}:null;setServerClockReady(!!serverClockRef.current);setTerminalMode(true);const pending=readPending();if(pending&&pending.organizationId===result.organizationId){setMessage('A confirmação da última tentativa ficou pendente. Confira antes de iniciar outra.');setView('uncertain');}return result;},[slug,mismatchedHost]);
   useEffect(()=>{let active=true;const initialize=async()=>{try{await loadStatus();}catch{if(active&&isTerminalMode()){setMessage('Este terminal está sem conexão ou foi desativado. Solicite ajuda ao responsável.');setView('error');}}finally{if(active)setLoading(false);}};void initialize();const timer=window.setInterval(()=>setNow(new Date()),1000);return()=>{active=false;window.clearInterval(timer);if(resetTimer.current!==null)window.clearTimeout(resetTimer.current);stopCamera();if(audioRef.current)void audioRef.current.close().catch(()=>undefined);};},[loadStatus,stopCamera]);
   const pair=async(event:React.FormEvent)=>{event.preventDefault();if(mismatchedHost)return;setBusy(true);setMessage('');try{
@@ -127,7 +127,6 @@ export default function Terminal() {
   const complete=useCallback(async(pending:Pending,learningFrame?:string)=>{setView('processing');setMessage('Confirmando registro...');sessionStorage.setItem(PENDING_KEY,JSON.stringify(pending));try{
     const result=await terminalCall<RecordResult>('record-punch',{organizationId:pending.organizationId,employeeId:pending.employeeId,type:'AUTO',source:'kiosk',capturedAt:pending.capturedAt,idempotencyKey:pending.idempotencyKey,biometricSessionId:pending.sessionId,latitude:pending.latitude,longitude:pending.longitude});
     sessionStorage.removeItem(PENDING_KEY);setPunch(result.punch);setReceipt(result.receipt);setView('success');if(config?.soundEnabled)confirmationSound();
-    try{const records=await terminalCall<{items:PunchItem[]}>('kiosk-terminal',{action:'today',employeeId:pending.employeeId,sessionId:pending.sessionId});setToday(records.items);}catch{setToday([{id:result.punch.punchId,timestamp:result.punch.timestamp,type:result.punch.type}]);setTodayUnavailable(true);}
     if(learningFrame&&pending.sessionId)void terminalCall('biometric-session',{action:'learn',organizationId:pending.organizationId,sessionId:pending.sessionId,frame:learningFrame}).catch(()=>undefined);
     if(config?.autoReturn)resetTimer.current=window.setTimeout(reset,Math.max(1,Math.min(30,config.returnSeconds))*1000);
   }catch(cause){const failure=cause instanceof TerminalError?cause:new TerminalError('Não foi possível confirmar o registro.');if(failure.code&&['VALIDATION_ERROR','LOCATION_REQUIRED','OUTSIDE_GEOFENCE','GEOFENCE_CONFIG','BIOMETRICS_REQUIRED','INVALID_BIOMETRIC_PROOF','STALE_TERMINAL_CAPTURE'].includes(failure.code)){sessionStorage.removeItem(PENDING_KEY);setMessage(failure.message);setView('error');}else{setMessage('A confirmação ficou pendente. Tente novamente antes de iniciar outro registro.');setView('uncertain');}}},[reset,config,confirmationSound]);
@@ -153,6 +152,7 @@ export default function Terminal() {
       if(config.biometricsRequired){if(!match.facial_enabled){setEmployee(null);throw new Error('A biometria ainda não está habilitada. Procure o administrador da empresa.');}else setView('verify');}else await register(person);
     }catch(cause){setMessage(cause instanceof Error?cause.message:'Cadastro não localizado.');setView('error');}
   };
+  const closeHistory=()=>{setHistoryOpen(false);setHistoryItems([]);};
   const openHistory=async()=>{
     setHistoryOpen(true);setHistoryLoading(true);setHistoryError('');setHistoryItems([]);
     try{const result=await terminalCall<{items:HistoryItem[]}>('kiosk-terminal',{action:'history'});setHistoryItems(result.items);}
@@ -163,7 +163,6 @@ export default function Terminal() {
   if(mismatchedHost||(slug&&!validTenantSlug(slug))||wrongTenant||(slug&&config&&config.organizationSlug!==slug))return <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6"><h1 className="text-2xl font-semibold">Endereço indisponível</h1><p role="alert" className="text-sm text-muted-foreground">Este endereço não corresponde ao vínculo deste aparelho. Solicite o endereço correto ao responsável.</p><Link className="underline" to="/terminal">Abrir quiosque vinculado</Link></main>;
   if(!config)return <TerminalEnrollment code={code} busy={busy} message={message} onCodeChange={setCode} onSubmit={pair}/>;
   const formatted=dateAndTime(config.timezone,serverClockReady?new Date(clockTime()):now);
-  const steps=today.map(item=>({id:item.id,label:punchLabel(item.type),time:zonedTime(item.timestamp,config.timezone)}));
   const idle=view==='home';
   const finished=view==='success';
   const testingDone=view==='test-success';
@@ -176,20 +175,19 @@ export default function Terminal() {
     {(view==='error'||view==='uncertain')&&<div className="terminal-inline-status" role="alert"><AlertTriangle className="mx-auto h-8 w-8 text-amber-600"/><h2 className="font-semibold">{view==='uncertain'?'Confirmação pendente':'Registro não concluído'}</h2><p>{message}</p>{view==='uncertain'?(testMode?<Link className="block py-2 underline" to="/terminal">Voltar ao quiosque para conferir a marcação pendente</Link>:<Button onClick={()=>{const pending=readPending();if(pending)void complete(pending);}}>Verificar novamente</Button>):<Button onClick={reset}>Tentar novamente</Button>}</div>}
     {testingDone&&<div className="terminal-inline-status" role="status"><CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600"/><h2 className="font-semibold">Identificação confirmada</h2><p>{employee?.employeeName}</p><p>Nenhum ponto foi registrado neste teste.</p></div>}
   </>;
-  return <EmployeeHome brand={config.organizationName} date={formatted.date.charAt(0).toUpperCase()+formatted.date.slice(1)} time={formatted.time}
+  return <EmployeeHome variant="kiosk" brand={config.organizationName} date={formatted.date.charAt(0).toUpperCase()+formatted.date.slice(1)} time={formatted.time}
     status={finished?'Ponto registrado':testingDone?'Teste concluído':busyView?'Identificação em andamento':'Aguardando identificação'}
-    employeeName={finished?employee?.employeeName:undefined} location={config.companyName} steps={finished?steps:null}
-    timelineMessage={testMode?'Teste de câmera: nenhum ponto será registrado.':'Toque para registrar seu ponto.'}
+    employeeName={finished?employee?.employeeName:undefined} location={config.companyName}
+    timelineMessage={finished?'Registro confirmado.':testMode?'Teste de câmera: nenhum ponto será registrado.':'Toque para registrar seu ponto.'}
     beforeRegister={!idle&&!finished?inlineContent:undefined}
     onRegister={finished||testingDone?reset:()=>{if(config.registrationRequired)document.getElementById('terminal-registration')?.focus();else void startFace();}}
     registerDisabled={busyView||view==='error'||view==='uncertain'}
     registerLabel={finished?'Concluir':testingDone?'Testar novamente':testMode?'Iniciar teste facial':'Bater ponto'}
     registerIcon={finished||testingDone?CheckCircle2:ScanFace}
     registerAction={idle&&config.registrationRequired?<form className="employee-home__registration" onSubmit={findRegistration}><label htmlFor="terminal-registration">Matrícula</label><Input id="terminal-registration" value={registration} onChange={event=>setRegistration(event.target.value)} placeholder="Matrícula"/><button className="employee-home__register" disabled={!registration.trim()}>Continuar</button></form>:undefined}
-    notice={idle?(message||(!serverClockReady?'Horário do aparelho; a marcação será confirmada pelo servidor.':'')):undefined} actions={idle?[{id:'history',label:'Histórico',icon:History,onClick:()=>void openHistory()}]:[]} navigation={[]}>
-    {idle&&historyOpen&&<section className="employee-home__receipt" aria-label="Histórico do dia"><div className="flex items-center justify-between gap-3"><h2>Histórico do dia</h2><button type="button" className="underline" onClick={()=>{setHistoryOpen(false);setHistoryItems([]);}}>Fechar histórico</button></div>
+    notice={idle?(message||(!serverClockReady?'Horário do aparelho; a marcação será confirmada pelo servidor.':'')):undefined} actions={idle?[{id:'history',label:'Histórico',icon:History,onClick:()=>{if(historyOpen)closeHistory();else void openHistory();},expanded:historyOpen,controls:'terminal-history'}]:[]} navigation={[]} afterActions={idle&&historyOpen&&<section id="terminal-history" className="employee-home__receipt terminal-history" aria-label="Histórico do dia"><div className="flex items-center justify-between gap-3"><h2>Histórico do dia</h2><button type="button" className="underline" onClick={closeHistory}>Fechar histórico</button></div>
       {historyLoading?<p role="status">Carregando histórico...</p>:historyError?<p role="alert">{historyError}</p>:historyItems.length===0?<p>Nenhuma marcação hoje.</p>:<ul className="terminal-history-list">{historyItems.map((item,index)=><li key={`${item.timestamp}-${index}`}><span>{item.name}</span><span>{punchLabel(item.type)} · {zonedTime(item.timestamp,config.timezone)}</span></li>)}</ul>}
-    </section>}
-    {finished&&punch&&<section className="employee-home__receipt"><h2><ShieldCheck size={19}/>Comprovante</h2><p>{employee?.employeeName||'Registro confirmado'} · {punchLabel(punch.type)} às {zonedTime(punch.timestamp,config.timezone)}</p><p>Data: {new Intl.DateTimeFormat('pt-BR',{timeZone:config.timezone,day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(punch.timestamp))}</p>{receipt&&<><p>Número: {receipt.number}</p><p className="employee-home__receipt-note">Hash: {receipt.payloadHash}</p></>}{todayUnavailable&&<p role="status">Não foi possível carregar as demais marcações de hoje.</p>}{config.autoReturn&&<p>A tela retorna ao início automaticamente.</p>}</section>}
+    </section>}>
+    {finished&&punch&&<section className="employee-home__receipt"><h2><ShieldCheck size={19}/>Comprovante</h2><p>{employee?.employeeName||'Registro confirmado'} · {punchLabel(punch.type)} às {zonedTime(punch.timestamp,config.timezone)}</p><p>Data: {new Intl.DateTimeFormat('pt-BR',{timeZone:config.timezone,day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(punch.timestamp))}</p>{receipt&&<><p>Número: {receipt.number}</p><p className="employee-home__receipt-note">Hash: {receipt.payloadHash}</p></>}{config.autoReturn&&<p>A tela retorna ao início automaticamente.</p>}</section>}
   </EmployeeHome>;
 }
