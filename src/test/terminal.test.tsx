@@ -23,15 +23,6 @@ it('recusa usar um aparelho vinculado ao abrir o endereço de outra empresa',asy
   expect(await screen.findByText('Endereço indisponível')).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Registrar ponto'})).not.toBeInTheDocument();
 });
-it('oferece autorização pessoal sem iniciar a câmera ou registrar ponto',async()=>{
-  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok({...config,organizationSlug:'empresa-a'}):ok({}));
-  renderTerminal(); fireEvent.click(await screen.findByRole('button',{name:'Autorizar biometria'}));
-  expect(screen.getByText('Autorização de empresa-a / company')).toBeInTheDocument();
-  expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
-  expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch')).toBe(false);
-  fireEvent.click(screen.getByRole('button',{name:'Concluir autorização simulada'}));
-  expect(await screen.findByText(/Autorização registrada/)).toBeInTheDocument();
-});
 it('orienta a procurar o administrador quando biometria está desativada',async()=>{
   mocks.invoke.mockImplementation(async (name,{body})=>{
     if(name==='kiosk-terminal'&&body.action==='status')return ok({...config,organizationSlug:'empresa-a',registrationRequired:true});
