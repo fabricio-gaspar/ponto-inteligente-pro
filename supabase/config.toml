@@ -1,5 +1,11 @@
 project_id = "hkpsjvxldyohgmxtdaey"
 
+[functions.organization-branding]
+verify_jwt = false
+
+[functions.platform-organizations]
+verify_jwt = false
+
 [functions.employee-portal]
 verify_jwt = false
 

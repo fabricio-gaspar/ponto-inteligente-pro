@@ -8,8 +8,13 @@ import { useToast } from '@/hooks/use-toast';
 import { Clock, LogIn, UserPlus, Mail, Lock, User } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useTenantBranding } from '@/hooks/useTenantBranding';
+import { resolvePontoHost } from '@/services/tenantHostname';
 
 export default function Auth() {
+  const host = resolvePontoHost(window.location.hostname);
+  const { branding, pending, unavailable } = useTenantBranding();
+  const privateHost = host.kind === 'master' || host.kind === 'organization';
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
@@ -23,7 +28,7 @@ export default function Auth() {
   const { user } = useAuth();
 
   if (user) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={host.kind === 'master' ? '/master' : '/dashboard'} replace />;
   }
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -37,7 +42,7 @@ export default function Auth() {
     if (error) {
       toast({ title: 'Erro ao entrar', description: error.message, variant: 'destructive' });
     } else {
-      navigate('/dashboard', { replace: true });
+      navigate(host.kind === 'master' ? '/master' : '/dashboard', { replace: true });
     }
   };
 
@@ -79,11 +84,11 @@ export default function Auth() {
       <div className="relative z-10 w-full max-w-[400px] px-4 space-y-6">
         {/* Logo area */}
         <div className="flex flex-col items-center gap-3">
-          <div className="w-16 h-16 rounded-lg bg-primary flex items-center justify-center">
+          {branding?.logo ? <img src={branding.logo} alt={`Logotipo de ${branding.name}`} className="h-16 max-w-40 object-contain" /> : <div className="w-16 h-16 rounded-lg bg-primary flex items-center justify-center">
             <Clock className="w-9 h-9 text-primary-foreground" />
-          </div>
+          </div>}
           <div className="text-center">
-            <h1 className="text-xl font-semibold text-white tracking-wide">PontoWeb Pro</h1>
+            <h1 className="text-xl font-semibold text-white tracking-wide">{branding?.name || 'PontoWeb Pro'}</h1>
             <p className="text-[11px] text-white/40 uppercase tracking-[0.2em] mt-1">Gestão Digital de Jornada</p>
           </div>
         </div>
@@ -93,19 +98,19 @@ export default function Auth() {
           <Tabs defaultValue="login">
             {/* Tab header */}
             <div className="border-b border-border">
-              <TabsList className="grid w-full grid-cols-2 h-auto p-0 bg-transparent rounded-none">
+              <TabsList className={`grid w-full ${privateHost ? 'grid-cols-1' : 'grid-cols-2'} h-auto p-0 bg-transparent rounded-none`}>
                 <TabsTrigger
                   value="login"
                   className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none py-3 text-[13px] font-medium text-muted-foreground data-[state=active]:text-primary gap-2"
                 >
                   <LogIn className="w-4 h-4" />Entrar
                 </TabsTrigger>
-                <TabsTrigger
+                {!privateHost && <TabsTrigger
                   value="signup"
                   className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none py-3 text-[13px] font-medium text-muted-foreground data-[state=active]:text-primary gap-2"
                 >
                   <UserPlus className="w-4 h-4" />Cadastrar
-                </TabsTrigger>
+                </TabsTrigger>}
               </TabsList>
             </div>
 
@@ -142,7 +147,8 @@ export default function Auth() {
                     />
                   </div>
                 </div>
-                <Button type="submit" className="w-full h-9 text-[13px] font-medium" disabled={loading}>
+                {unavailable && <p role="alert" className="text-sm text-destructive">Empresa indisponível neste endereço.</p>}
+                <Button type="submit" className="w-full h-9 text-[13px] font-medium" disabled={loading || pending || unavailable}>
                   {loading ? 'Entrando...' : 'Entrar'}
                 </Button>
                 <button

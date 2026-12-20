@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganization } from '@/contexts/OrganizationContext';
+import { resolvePontoHost } from '@/services/tenantHostname';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -9,6 +10,13 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) {
+  if (resolvePontoHost(window.location.hostname).kind === 'master') {
+    return <Navigate to="/master" replace />;
+  }
+  return <OrganizationProtectedRoute requiredRole={requiredRole}>{children}</OrganizationProtectedRoute>;
+}
+
+function OrganizationProtectedRoute({ children, requiredRole }: ProtectedRouteProps) {
   const { user, role, loading } = useAuth();
   const {
     activeOrganization,

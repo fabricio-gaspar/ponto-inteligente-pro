@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { resolvePontoHost } from '@/services/tenantHostname';
 import {
   getActiveOrganizationId,
   setActiveOrganizationId,
@@ -117,6 +118,8 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
         .in('status', ACTIVE_STATUSES)
         .order('nome');
       if (!platformAdmin) query = query.in('id', allowedIds);
+      const host = resolvePontoHost(window.location.hostname);
+      if (host.kind === 'organization') query = query.eq('slug', host.slug);
 
       const { data, error: organizationsError } = await query;
       if (organizationsError) throw organizationsError;
@@ -159,7 +162,7 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
     const activeOrganization = organizations.find(
       ({ id }) => id === activeOrganizationId,
     ) || null;
-    const activeRole = isPlatformAdmin
+      const activeRole = isPlatformAdmin
       ? 'platform_admin'
       : activeOrganizationId
         ? roles[activeOrganizationId] || null

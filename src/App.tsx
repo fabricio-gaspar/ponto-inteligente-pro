@@ -2,13 +2,15 @@ import React, { lazy, Suspense } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { HashRouter, Routes, Route } from "react-router-dom";
+import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
+import { resolvePontoHost } from '@/services/tenantHostname';
 import { AuthProvider } from "@/contexts/AuthContext";
 import { OrganizationProvider } from "@/contexts/OrganizationContext";
 import { PortalProvider } from "@/contexts/PortalContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 
 const Auth = lazy(() => import("./pages/Auth"));
+const PlatformMaster = lazy(() => import('./pages/PlatformMaster'));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Kiosk = lazy(() => import("./pages/Kiosk"));
@@ -93,9 +95,10 @@ const App = () => (
           <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/auth" element={<Auth />} />
+            <Route path="/master" element={<PlatformMaster />} />
             <Route path="/auth/reset-password" element={<ResetPassword />} />
             <Route path="/kiosk" element={<Operator><Kiosk /></Operator>} />
-            <Route path="/" element={<P><Dashboard /></P>} />
+            <Route path="/" element={resolvePontoHost(window.location.hostname).kind === 'master' ? <Navigate to="/master" replace /> : <P><Dashboard /></P>} />
             <Route path="/dashboard" element={<P><Dashboard /></P>} />
             <Route path="/cadastros/empresas" element={<Manager><Empresas /></Manager>} />
             <Route path="/cadastros/empresas/nova" element={<Manager><EmpresaForm /></Manager>} />

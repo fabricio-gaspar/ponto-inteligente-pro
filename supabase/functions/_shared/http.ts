@@ -14,6 +14,7 @@ function configuredOrigins(): string[] {
 
 // Origens confiáveis por padrão (preview/publicação Lovable e desenvolvimento local).
 const DEFAULT_ORIGIN_PATTERNS: RegExp[] = [
+  /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)?wfponto\.com\.br$/i,
   /^https:\/\/([a-z0-9-]+\.)*lovable\.app$/i,
   /^https:\/\/([a-z0-9-]+\.)*lovableproject\.com$/i,
   /^http:\/\/localhost(:\d+)?$/i,
