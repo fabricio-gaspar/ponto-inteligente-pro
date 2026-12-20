@@ -9,7 +9,7 @@ CONTRATANTE: [PENDENTE: razão social, CNPJ, endereço e representante com poder
 A contratada disponibiliza à contratante o uso do WF Ponto para registro e gestão de jornada dos funcionários contemplados nas licenças contratadas, de acordo com as funcionalidades disponíveis e as condições informadas na contratação. O uso não transfere a propriedade do software.
 
 2. VIGÊNCIA E CANCELAMENTO
-O contrato terá vigência de 12 (doze) meses a partir de [PENDENTE: data de início]. Ao final da vigência, a renovação será automática por igual prazo, com aviso prévio à contratante. A antecedência e o canal do aviso serão definidos pelas partes: [PENDENTE].
+O contrato terá vigência de 12 (doze) meses a partir de [PENDENTE: data de início]. Ao final da vigência, a renovação será automática por igual prazo. A contratante será avisada por e-mail com 30 (trinta) dias de antecedência.
 A contratante poderá cancelar a qualquer momento, sem multa de rescisão. O canal, a data de efetivação e o tratamento de valores antecipados e serviços já prestados serão definidos pelas partes: [PENDENTE], respeitados os direitos legais aplicáveis.
 
 3. LICENÇAS, PREÇO E PAGAMENTO
