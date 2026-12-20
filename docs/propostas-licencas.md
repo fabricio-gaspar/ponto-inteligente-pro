@@ -1,6 +1,6 @@
 # Propostas de licenças pré-pagas
 
-Esta primeira etapa registra propostas isoladas; não cria faturas, cobranças, contratos, assinaturas ou direitos de uso. O aceite representa apenas a concordância com os dados da proposta, não a assinatura de um contrato. Não existe envio de e-mail nem interface de painel para esta etapa.
+Esta etapa registra propostas e permite associá-las a uma fatura e a uma versão contratual existentes. Ela não cria faturas, cobranças, contratos, assinaturas ou direitos de uso. O aceite da proposta representa apenas a concordância com seus dados, não a assinatura de um contrato. Não existe envio de e-mail nem interface de painel para esta etapa.
 
 Após aplicação da migração, uma sessão autenticada de proprietário ou administrador ativo de uma organização ativa pode chamar a função RPC `license_proposals`. A autorização não é transferida a administradores de plataforma sem vínculo com a organização. Os parâmetros são:
 
@@ -14,4 +14,12 @@ Após aplicação da migração, uma sessão autenticada de proprietário ou adm
 
 Os demais parâmetros opcionais devem ser omitidos ou nulos. A quantidade máxima é um limite técnico de validação, não uma mensalidade mínima. O servidor armazena R$ 6,99 por licença por mês e o total em centavos no momento da criação. Repetir a mesma chave e quantidade retorna a mesma proposta; reutilizar a chave com outra quantidade retorna erro. A listagem retorna as 100 mais recentes. Aceitar ou cancelar novamente a mesma proposta é idempotente; estados finais não podem ser alterados. Criação e aceite não ativam licenças.
 
-Para concluir o produto é necessário definir e integrar o contrato e sua versão, distribuição pelo painel e por e-mail, confirmação confiável de pagamento, período de cobertura e renovação, regras para mudança de quantidade e cancelamento, e ativação que preserve assinaturas anteriores. Até lá, não se deve apresentar a proposta como contrato assinado, pagamento confirmado ou licença ativa.
+## Evidências de contrato e pagamento
+
+`prepaid_contract_link('get', proposta, null)` exige as permissões Master `contracts.read` e `billing.read` e retorna o bloco comercial exato para inclusão no texto contratual. `prepaid_contract_link('link', proposta, versao)` exige `contracts.write`: a proposta deve estar aceita e a versão deve ser um rascunho da mesma organização, conter esse bloco e ter hash válido. O vínculo ocorre antes da oferta, é único e não altera o texto. O fluxo normal de oferta e aceite permanece responsável por apresentar o documento e registrar o consentimento do cliente.
+
+Após o vínculo, `get` reúne a versão, o aceite registrado para ela e os dados retornados por `prepaid_invoice_link`. A leitura exibe somente lançamentos Asaas existentes, identificando o ambiente e eventuais ajustes. A inclusão do bloco não prova que o restante do contrato seja adequado ou livre de cláusulas contraditórias. O resultado é evidência para revisão, não uma decisão de elegibilidade para ativação.
+
+A aplicação do fluxo ainda depende de contrato integralmente validado, período de cobertura por pagamento, arredondamento e marco do cálculo proporcional, duração e meio do aviso prévio, renovação e cancelamento, bem como de um modelo de ativação que preserve assinaturas anteriores. Até que essas dependências sejam resolvidas e testadas, nenhum vínculo ativa licenças ou altera a capacidade. As migrações dos vínculos dependem das tabelas privadas do painel Master e não fazem parte do instalador PostgreSQL público.
+
+O teste `scripts/test-prepaid-contract-postgres.mjs` executa as migrações e usa usuários, permissões, contratos e eventos sintéticos em um banco PostgreSQL vazio e descartável, sem acesso ao Asaas. Requer `PREPAID_TEST_DATABASE_URL` e `PREPAID_TEST_CONFIRM=disposable`.
