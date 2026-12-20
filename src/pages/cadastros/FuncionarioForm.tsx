@@ -19,7 +19,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { Settings, Plus, CalendarIcon, User, Table2, ShieldCheck, ShieldOff, Camera, Loader2, Globe, ShieldAlert } from 'lucide-react';
+import { Settings, Plus, CalendarIcon, User, Table2, Camera, Loader2, Globe, ShieldAlert } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
@@ -29,6 +29,7 @@ import { TabAfastamentos } from '@/components/funcionario/TabAfastamentos';
 import { TabArquivos } from '@/components/funcionario/TabArquivos';
 import { TabEquipamentos } from '@/components/funcionario/TabEquipamentos';
 import { BiometricReferenceCapture } from '@/components/funcionario/BiometricReferenceCapture';
+import { BiometricAdministrativeControl } from '@/components/funcionario/BiometricAdministrativeControl';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganization } from '@/contexts/OrganizationContext';
@@ -37,6 +38,7 @@ import { ptBR } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { BIOMETRIC_TERM_VERSION } from '../../../supabase/functions/_shared/employee-confirmation';
 import { isBiometricConsentCurrent } from '@/services/biometricConsentStatus';
+import { setBiometricAdministrativeAuthorization } from '@/services/biometricAdministrativeAuthorization';
 
 // Máscaras
 const formatCPF = (value: string) => {
@@ -57,6 +59,8 @@ export default function FuncionarioForm() {
   const isEditing = Boolean(id);
   const [loading, setLoading] = useState(false);
   const [lgpdConsentRegistered, setLgpdConsentRegistered] = useState(false);
+  const [savedBiometricRequested, setSavedBiometricRequested] = useState(false);
+  const [biometricJustification, setBiometricJustification] = useState('');
 
   const [companies, setCompanies] = useState<{ id: string; nome: string }[]>([]);
   const [schedules, setSchedules] = useState<{ id: string; descricao: string }[]>([]);
@@ -143,6 +147,9 @@ export default function FuncionarioForm() {
       .maybeSingle();
 
     if (error || !employee) return;
+
+    setSavedBiometricRequested(employee.biometric_requested ?? employee.facial_enabled);
+    setBiometricJustification('');
 
     const [consentResult, revocationResult] = await Promise.all([
       supabase.from('biometric_consents').select('data_aceite')
@@ -315,6 +322,17 @@ export default function FuncionarioForm() {
       return;
     }
 
+    if (!activeOrganizationId) {
+      toast({ title: 'Organização não selecionada', description: 'Selecione uma organização e tente novamente.', variant: 'destructive' });
+      return;
+    }
+
+    if (formData.biometric_requested !== savedBiometricRequested && !biometricJustification.trim()) {
+      toast({ title: 'Justificativa necessária', description: formData.biometric_requested ? 'Informe o fundamento ou justificativa para autorização da biometria.' : 'Informe o motivo da revogação da biometria.', variant: 'destructive' });
+      setActiveTab('biometrias');
+      return;
+    }
+
     setLoading(true);
     try {
       const employeeData: Record<string, any> = {
@@ -336,7 +354,6 @@ export default function FuncionarioForm() {
         ctps: formData.ctps || null,
         observacoes: formData.observacoes || null,
         matricula: formData.matricula || formData.numero_folha,
-        biometric_requested: Boolean(formData.foto_base64 && formData.biometric_requested),
         ativo: formData.data_demissao ? false : formData.ativo,
         // Dados Adicionais
         endereco: formData.endereco || null,
@@ -368,6 +385,7 @@ export default function FuncionarioForm() {
         usa_oculos: formData.usa_oculos ?? false,
       };
 
+      let employeeId = id;
       if (isEditing && id) {
         const { error } = await supabase
           .from('employees')
@@ -375,20 +393,32 @@ export default function FuncionarioForm() {
           .eq('organization_id', activeOrganizationId!)
           .eq('id', id);
         if (error) throw error;
-        toast({
-          title: 'Funcionário atualizado',
-          description: 'Os dados foram salvos com sucesso.',
-        });
       } else {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('employees')
-          .insert(employeeData as any);
+          .insert(employeeData as any)
+          .select('id')
+          .single();
         if (error) throw error;
-        toast({
-          title: 'Funcionário cadastrado',
-          description: 'O funcionário foi cadastrado com sucesso.',
-        });
+        employeeId = data.id;
       }
+      const requested = formData.biometric_requested;
+      if (requested !== savedBiometricRequested) {
+        if (!employeeId) throw new Error('Não foi possível identificar o funcionário salvo.');
+        try {
+          await setBiometricAdministrativeAuthorization(activeOrganizationId, employeeId, requested, biometricJustification.trim());
+        } catch {
+          toast({
+            title: 'Cadastro salvo; biometria não confirmada',
+            description: 'Não foi possível confirmar a alteração da biometria. Verifique o estado antes de tentar novamente.',
+            variant: 'destructive',
+          });
+          if (isEditing) await loadEmployee(employeeId);
+          else navigate(`/cadastros/funcionarios/${employeeId}`);
+          return;
+        }
+      }
+      toast({ title: isEditing ? 'Funcionário atualizado' : 'Funcionário cadastrado', description: 'Os dados foram salvos com sucesso.' });
       navigate('/cadastros/funcionarios');
     } catch (error: any) {
       console.error('Erro ao salvar funcionário:', error);
@@ -904,51 +934,26 @@ export default function FuncionarioForm() {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/20">
-                    <div className="flex items-center gap-3">
-                      {formData.foto_base64 && formData.facial_enabled ? (
-                        <ShieldCheck className="w-6 h-6 text-primary" />
-                      ) : (
-                        <ShieldOff className="w-6 h-6 text-muted-foreground/50" />
-                      )}
-                      <div>
-                        <p className="font-medium text-sm text-foreground">
-                          {formData.foto_base64 ? (formData.facial_enabled ? 'Biometria Facial Ativa' : formData.biometric_requested ? 'Biometria aguardando autorização' : 'Biometria Facial Desativada') : 'Sem foto cadastrada'}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {formData.foto_base64 ? 'Solicite a biometria e salve. A ativação depende da autorização pessoal no quiosque.' : 'Adicione uma foto na seção de identificação acima'}
-                        </p>
-                      </div>
-                    </div>
-                    <Switch
-                      aria-label="Solicitar biometria facial"
-                      checked={formData.biometric_requested}
-                      onCheckedChange={(checked) => setFormData(prev => ({ ...prev, biometric_requested: checked, facial_enabled: checked ? prev.facial_enabled : false }))}
-                      disabled={!formData.foto_base64}
-                    />
-                  </div>
-                  {formData.biometric_requested && !formData.facial_enabled && (
-                    <p role="status" className="text-sm text-amber-700">
-                      Solicitação pendente. Salve o cadastro. No primeiro uso, o funcionário deverá autorizar a biometria no quiosque.
-                    </p>
-                  )}
+                  <BiometricAdministrativeControl
+                    hasPhoto={Boolean(formData.foto_base64)}
+                    requested={formData.biometric_requested}
+                    savedRequested={savedBiometricRequested}
+                    facialEnabled={formData.facial_enabled}
+                    onRequestedChange={(checked) => { setBiometricJustification(''); setFormData(prev => ({ ...prev, biometric_requested: checked })); }}
+                    justification={biometricJustification}
+                    onJustificationChange={setBiometricJustification}
+                  />
                   {lgpdConsentRegistered && (
                     <div className="flex items-center gap-2 p-3 rounded-lg border border-primary/30 bg-primary/5">
                       <ShieldAlert className="w-4 h-4 text-primary shrink-0" />
                       <p className="text-xs text-primary font-medium">
-                        Consentimento LGPD registrado — Dados biométricos tratados com base legal (Art. 11, Lei 13.709/2018)
+                        Autorização pessoal para biometria registrada.
                       </p>
                     </div>
                   )}
-                  {id && activeOrganizationId && lgpdConsentRegistered && formData.facial_enabled && formData.foto_base64 && (
+                  {id && activeOrganizationId && formData.facial_enabled && formData.biometric_requested && formData.foto_base64 && (
                     <BiometricReferenceCapture organizationId={activeOrganizationId} employeeId={id} employeeName={formData.nome} />
                   )}
-                  {!formData.foto_base64 && (
-                    <p className="text-center text-sm text-muted-foreground">
-                      Para ativar a biometria facial, adicione uma foto do funcionário na seção "Dados de Identificação".
-                    </p>
-                  )}
-
                   {/* Características Biométricas Auxiliares */}
                   <div className="border rounded-lg p-4 space-y-4 bg-muted/20">
                     <div>
