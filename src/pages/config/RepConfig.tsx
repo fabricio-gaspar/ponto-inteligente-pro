@@ -71,7 +71,7 @@ const defaultConfig: JourneyConfig = {
   biometriaObrigatoria: false,
   livenessMinConfidence: 90,
   faceMatchThreshold: 90,
-  exigirLocalizacao: true,
+  exigirLocalizacao: false,
   validarPerimetro: false,
   raioPermitido: 100,
   geofenceLatitude: null,
@@ -81,7 +81,7 @@ const defaultConfig: JourneyConfig = {
   maxOfflineAgeHours: 72,
 };
 
-function normalizedConfig(raw: Record<string, unknown>): JourneyConfig {
+export function normalizedConfig(raw: Record<string, unknown>): JourneyConfig {
   return {
     ...defaultConfig,
     ...raw,
