@@ -19,7 +19,7 @@ INSERT INTO public.organization_memberships VALUES ('10000000-0000-0000-0000-000
 INSERT INTO master_private.contracts VALUES ('20000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001');
 INSERT INTO master_private.contract_versions VALUES ('30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','offered');
 SQL
-docker exec "$container" psql -Xq -v ON_ERROR_STOP=1 -U postgres -d contract_test -f /workspace/supabase/migrations/20270102000000_contract_notification_queue.sql -f /workspace/supabase/migrations/20270103000000_contract_notification_smtp.sql
+docker exec "$container" psql -Xq -v ON_ERROR_STOP=1 -U postgres -d contract_test -f /workspace/supabase/migrations/20270102010000_contract_notification_queue.sql -f /workspace/supabase/migrations/20270103010000_contract_notification_smtp.sql
 docker exec "$container" psql -Xq -v ON_ERROR_STOP=1 -U postgres -d contract_test -c "SELECT master_private.enqueue_contract_notification('40000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001');" >/dev/null
 docker exec "$container" psql -Xq -v ON_ERROR_STOP=1 -U postgres -d contract_test -c "BEGIN; SELECT id FROM master_private.contract_notification_queue FOR UPDATE; SELECT pg_sleep(5); COMMIT;" >/dev/null &
 lock_pid=$!

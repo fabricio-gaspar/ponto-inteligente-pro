@@ -44,7 +44,7 @@ for(const role of ['anon','authenticated','service_role']) {
   const privileges=await db.query(`SELECT has_table_privilege($1,'master_private.contract_notification_queue','SELECT') AS read, has_function_privilege($1,'master_private.enqueue_contract_notification(uuid,uuid,uuid,uuid)','EXECUTE') AS enqueue, has_function_privilege($1,'master_private.simulate_contract_notification(boolean)','EXECUTE') AS worker`,[role]);
   assert.deepEqual(privileges.rows[0],{read:false,enqueue:false,worker:false});
 }
-await db.exec(await readFile('supabase/migrations/20270103000000_contract_notification_smtp.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20270103010000_contract_notification_smtp.sql','utf8'));
 await db.exec('UPDATE public.organization_memberships SET ativo=true');
 const call = async (sql, args=[]) => (await db.query(sql,args)).rows[0].result;
 const claim = () => call('SELECT public.contract_notification_claim() AS result');
