@@ -119,7 +119,7 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
         .order('nome');
       if (!platformAdmin) query = query.in('id', allowedIds);
       const host = resolvePontoHost(window.location.hostname);
-      if (host.kind === 'organization') query = query.eq('slug', host.slug);
+      if (host.kind === 'organization') query = query.or(`slug.eq.${host.slug},domain_slug.eq.${host.slug}`);
 
       const { data, error: organizationsError } = await query;
       if (organizationsError) throw organizationsError;

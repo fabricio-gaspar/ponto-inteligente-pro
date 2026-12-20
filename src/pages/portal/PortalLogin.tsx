@@ -34,7 +34,7 @@ export default function PortalLogin() {
     setLoading(true);
     setError('');
     const result = await login(
-      organizationSlug.trim().toLowerCase(),
+      (branding?.slug || organizationSlug).trim().toLowerCase(),
       identificador.trim(),
       senha,
     );
