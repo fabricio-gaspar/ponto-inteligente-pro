@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
+import RecoveryCallback from "./pages/RecoveryCallback";
 import "./index.css";
 import "./portal-design.css";
 import { RuntimeErrorBoundary } from "@/components/system/RuntimeErrorBoundary";
@@ -17,7 +18,7 @@ if (!rootElement) {
 createRoot(rootElement).render(
   <StrictMode>
     <RuntimeErrorBoundary>
-      <App />
+      {window.location.pathname === "/auth-recovery" ? <RecoveryCallback /> : <App />}
     </RuntimeErrorBoundary>
   </StrictMode>
 );

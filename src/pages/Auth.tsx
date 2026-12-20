@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useTenantBranding } from '@/hooks/useTenantBranding';
 import { resolvePontoHost } from '@/services/tenantHostname';
+import { recoveryRedirect } from '@/services/passwordRecovery';
 import { tenantPath, validTenantSlug } from '@/services/tenantLinks';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -29,8 +30,9 @@ export default function Auth() {
   const requested = host.kind === 'organization' ? host.slug : new URLSearchParams(location.search).get('empresa') || undefined;
   const destination = host.kind === 'master' ? '/master' : validTenantSlug(requested) ? tenantPath(requested, 'gestao') : '/dashboard';
   const { user } = useAuth();
+  const recoveryExpired = new URLSearchParams(location.search).get('recuperacao') === 'expirada';
 
-  if (user) {
+  if (user && !recoveryExpired) {
     return <Navigate to={destination} replace />;
   }
 
@@ -87,6 +89,8 @@ export default function Auth() {
             <p className="text-sm text-[#68747e] mt-1">Gestão de jornada</p>
           </div>
         </div>
+
+        {recoveryExpired && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Este link de recuperação expirou ou é inválido. Solicite um novo link abaixo.</p>}
 
         {/* Card */}
         <div className="bg-white border border-[#d7dce0] rounded-2xl shadow-sm overflow-hidden">
@@ -177,14 +181,14 @@ export default function Auth() {
                         disabled={loading || !resetEmail}
                         onClick={async () => {
                           setLoading(true);
-                          const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
-                            redirectTo: window.location.origin + '/#/auth/reset-password',
+                          const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
+                            redirectTo: recoveryRedirect(window.location.origin),
                           });
                           setLoading(false);
                           if (error) {
                             toast({ title: 'Erro', description: error.message, variant: 'destructive' });
                           } else {
-                            toast({ title: 'Email enviado', description: 'Verifique sua caixa de entrada para redefinir a senha.' });
+                            toast({ title: 'Solicitação recebida', description: 'Se houver uma conta com este e-mail, verifique a caixa de entrada e o spam.' });
                             setShowReset(false);
                             setResetEmail('');
                           }

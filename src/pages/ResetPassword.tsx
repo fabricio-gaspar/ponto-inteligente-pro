@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { resolvePontoHost } from '@/services/tenantHostname';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,7 +37,7 @@ export default function ResetPassword() {
       toast({ title: 'Erro', description: error.message, variant: 'destructive' });
     } else {
       toast({ title: 'Senha redefinida!', description: 'Sua senha foi alterada com sucesso.' });
-      navigate('/dashboard', { replace: true });
+      navigate(resolvePontoHost(window.location.hostname).kind === 'master' ? '/master' : '/auth', { replace: true });
     }
   };
 
