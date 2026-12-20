@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { getCommercialPlanState, isFeatureEnabled } from '@/lib/commercial';
 import { paidFeatureAllowed } from '../../supabase/functions/_shared/commercial-policy';
 import {
+  biometricTermVersionMatches,
   employeeMayConfirm,
   invitationIsConfirmed,
   portalLevelAllowed,
+  portalSessionAllows,
   shouldClearPortalSession,
 } from '../../supabase/functions/_shared/employee-confirmation';
 
@@ -39,6 +41,19 @@ describe('acesso comercial liberado pelo proprietário', () => {
 });
 
 describe('confirmações pessoais e convites permanecem protegidos', () => {
+  it('restringe a sessão breve do quiosque às ações de consentimento', () => {
+    for (const action of ['logout', 'alterar-senha', 'consentimento', 'consentir-biometria']) expect(portalSessionAllows('kiosk_biometric', action)).toBe(true);
+    for (const action of ['dados', 'baixar-documento', 'cartao-ponto', 'assinar', 'revogar-biometria']) expect(portalSessionAllows('kiosk_biometric', action)).toBe(false);
+    expect(portalSessionAllows('portal', 'dados')).toBe(true);
+    expect(portalSessionAllows(undefined, 'dados')).toBe(false);
+  });
+  it('aceita a versão vigente ou omitida e rejeita versões antigas', () => {
+    expect(biometricTermVersionMatches(undefined)).toBe(true);
+    expect(biometricTermVersionMatches('2.0')).toBe(true);
+    expect(biometricTermVersionMatches('1.0')).toBe(false);
+    expect(biometricTermVersionMatches('')).toBe(false);
+  });
+
   it('exige aceite explícito e senha válida do funcionário', () => {
     expect(employeeMayConfirm(true, true)).toBe(true);
     expect(employeeMayConfirm(false, true)).toBe(false);

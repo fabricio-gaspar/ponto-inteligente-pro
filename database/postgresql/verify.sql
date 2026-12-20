@@ -14,8 +14,8 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public';
-  IF actual <> 58 THEN
-    RAISE EXCEPTION 'Esperadas 58 funções públicas; encontradas %', actual;
+  IF actual <> 61 THEN
+    RAISE EXCEPTION 'Esperadas 61 funções públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -30,8 +30,8 @@ BEGIN
   FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND NOT t.tgisinternal;
-  IF actual <> 64 THEN
-    RAISE EXCEPTION 'Esperados 64 triggers públicos; encontrados %', actual;
+  IF actual <> 65 THEN
+    RAISE EXCEPTION 'Esperados 65 triggers públicos; encontrados %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -120,6 +120,11 @@ RESET ROLE;
 -- Exercise real punch integrity, idempotency, biometric consumption and
 -- operation-window rules using only this disposable transaction.
 \ir ../../scripts/test-punch-rules.sql
+
+-- The preceding synthetic punch fixture enabled biometrics; start the
+-- transactional consent test from the disabled state.
+UPDATE public.employees SET facial_enabled=false WHERE id=(SELECT id FROM punch_fixture);
+\ir ../../scripts/test-transactional-biometric-consent.sql
 
 ROLLBACK;
 
