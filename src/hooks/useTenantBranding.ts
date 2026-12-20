@@ -20,6 +20,7 @@ export function useTenantBranding() {
           setUnavailable(true);
           return;
         }
+        document.title = `${data.name} | PontoWeb Pro`;
         setBranding({ name: data.name, slug: data.slug, logo: typeof data.logo === 'string' ? data.logo : null });
       }).catch(() => { if (!cancelled) setUnavailable(true); });
     return () => { cancelled = true; };
