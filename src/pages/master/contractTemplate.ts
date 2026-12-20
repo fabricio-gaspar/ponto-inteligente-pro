@@ -2,7 +2,7 @@
 export const contractTemplate = `MINUTA DE CONTRATO DE PRESTAÇÃO DE SERVIÇOS
 RASCUNHO — PREENCHIMENTO E REVISÃO JURÍDICA PENDENTES
 
-CONTRATADA: [PENDENTE: razão social, CNPJ, endereço e representante].
+CONTRATADA: 65.044.076 FABRICIO GASPAR, CNPJ 65.044.076/0001-64, endereço e representante: [PENDENTE].
 CONTRATANTE: [PENDENTE: razão social, CNPJ, endereço e representante].
 
 1. OBJETO
