@@ -104,3 +104,58 @@ END $$;
 REVOKE ALL ON FUNCTION public.client_plan_usage(uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.client_plan_usage(uuid) TO authenticated;
 
+
+-- Scheduled internal invoices snapshot usage only for explicitly priced versions.
+CREATE OR REPLACE FUNCTION master_private.run_billing_automation() RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE v_run uuid;v_schedule record;v_cycle date;v_next_month date;v_next_due date;v_invoice uuid;v_amount bigint;
+  v_rate integer; v_quantity bigint; v_version uuid; v_processed integer:=0;v_failed integer:=0;v_today date:=(now() AT TIME ZONE 'America/Sao_Paulo')::date;
+BEGIN
+  IF NOT pg_try_advisory_xact_lock(hashtextextended('wf-master-billing-automation',0)) THEN RETURN jsonb_build_object('busy',true); END IF;
+  INSERT INTO master_private.automation_runs(kind,status) VALUES('billing','running') RETURNING id INTO v_run;
+  FOR v_schedule IN SELECT b.* FROM master_private.billing_schedules b
+    JOIN public.organization_subscriptions s ON s.organization_id=b.organization_id AND s.status='active'
+    WHERE b.enabled AND b.attempts<5 AND b.retry_after<=now() AND b.next_due<=v_today+b.lead_days
+    ORDER BY b.next_due,b.organization_id FOR UPDATE OF b SKIP LOCKED LIMIT 50
+  LOOP
+    BEGIN
+      v_cycle:=date_trunc('month',v_schedule.next_due)::date;
+      SELECT invoice_id INTO v_invoice FROM master_private.billing_cycles WHERE organization_id=v_schedule.organization_id AND cycle_month=v_cycle;
+      IF NOT FOUND THEN
+        SELECT monthly_cents INTO v_amount FROM master_private.subscription_terms WHERE organization_id=v_schedule.organization_id AND starts_on<=v_schedule.next_due;
+        SELECT t.plan_version_id,u.unit_cents INTO v_version,v_rate
+          FROM master_private.subscription_terms t JOIN master_private.plan_unit_prices u ON u.version_id=t.plan_version_id
+          WHERE t.organization_id=v_schedule.organization_id AND t.starts_on<=v_schedule.next_due;
+        IF FOUND THEN
+          SELECT active_count INTO STRICT v_quantity FROM master_private.employee_capacity
+            WHERE organization_id=v_schedule.organization_id FOR UPDATE;
+          v_amount:=v_quantity*v_rate;
+        ELSIF v_amount IS NULL THEN
+          RAISE EXCEPTION 'Condição mensal ausente.' USING ERRCODE='P0001';
+        END IF;
+        INSERT INTO master_private.invoices(organization_id,description,amount_cents,due_on,status,request_id,created_by,source)
+          VALUES(v_schedule.organization_id,'Mensalidade '||to_char(v_cycle,'MM/YYYY'),v_amount,v_schedule.next_due,
+            CASE WHEN v_amount=0 THEN 'waived' ELSE 'issued' END,gen_random_uuid(),NULL,'scheduled') RETURNING id INTO v_invoice;
+        IF v_rate IS NOT NULL THEN
+          INSERT INTO master_private.usage_invoices(organization_id,cycle_month,invoice_id,version_id,quantity,unit_cents)
+            VALUES(v_schedule.organization_id,v_cycle,v_invoice,v_version,v_quantity,v_rate);
+        END IF;
+        INSERT INTO master_private.billing_cycles(organization_id,cycle_month,invoice_id) VALUES(v_schedule.organization_id,v_cycle,v_invoice);
+        PERFORM master_private.log_event(NULL,'automation.invoice_created','invoice',v_invoice,v_schedule.organization_id,NULL,
+          jsonb_build_object('cycle_month',v_cycle,'amount_cents',v_amount,'due_on',v_schedule.next_due,'run_id',v_run));
+        v_processed:=v_processed+1;
+      END IF;
+      v_next_month:=(v_cycle+interval '1 month')::date;
+      v_next_due:=v_next_month+(least(v_schedule.billing_day,extract(day FROM (v_next_month+interval '1 month - 1 day'))::integer)-1);
+      UPDATE master_private.billing_schedules SET next_due=v_next_due,attempts=0,retry_after=now(),last_error=NULL,updated_at=clock_timestamp() WHERE organization_id=v_schedule.organization_id;
+    EXCEPTION WHEN OTHERS THEN
+      v_failed:=v_failed+1;
+      UPDATE master_private.billing_schedules SET attempts=attempts+1,retry_after=now()+make_interval(secs=>least(86400,(power(2,least(attempts,10))*300)::integer)),
+        last_error=left(SQLSTATE,5),updated_at=clock_timestamp() WHERE organization_id=v_schedule.organization_id;
+    END;
+  END LOOP;
+  UPDATE master_private.automation_runs SET finished_at=clock_timestamp(),processed=v_processed,failed=v_failed,
+    status=CASE WHEN v_failed>0 THEN 'completed_with_errors' ELSE 'completed' END WHERE id=v_run;
+  RETURN jsonb_build_object('id',v_run,'busy',false,'processed',v_processed,'failed',v_failed);
+END;
+$$;

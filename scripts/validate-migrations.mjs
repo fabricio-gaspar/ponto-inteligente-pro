@@ -453,4 +453,29 @@ assert.ok(events.every(event => JSON.stringify(event).includes('Solicitação de
 await database.exec('ROLLBACK');
 console.log('customer manager password authorization validated');
 
+// Verify metered scheduled invoices use a snapshot and preserve it after changes.
+await database.exec('BEGIN; RESET ROLE');
+const usageOwner='10000000-0000-0000-0000-000000000091';
+const usageOrg='20000000-0000-0000-0000-000000000091';
+const usagePlan='30000000-0000-0000-0000-000000000091';
+const usageVersion='40000000-0000-0000-0000-000000000091';
+await database.query("INSERT INTO auth.users(id,email) VALUES ($1,'usage@example.test')",[usageOwner]);
+await database.query("INSERT INTO master_private.staff(user_id,display_name,role) VALUES ($1,'Usage','owner')",[usageOwner]);
+await database.query("INSERT INTO public.organizations(id,nome,slug) VALUES ($1,'Usage','usage-test')",[usageOrg]);
+await database.query("INSERT INTO master_private.plans(id,code,name,created_by) VALUES ($1,'usage-test','Usage',$2)",[usagePlan,usageOwner]);
+await database.query("INSERT INTO master_private.plan_versions(id,plan_id,version,monthly_cents,created_by) VALUES ($1,$2,1,1000,$3)",[usageVersion,usagePlan,usageOwner]);
+await database.query("INSERT INTO public.organization_subscriptions(organization_id,plan,status) VALUES ($1,'pro','active')",[usageOrg]);
+await database.query("INSERT INTO master_private.subscription_terms(organization_id,plan_version_id,monthly_cents,starts_on,created_by) VALUES ($1,$2,1000,'2026-01-01',$3)",[usageOrg,usageVersion,usageOwner]);
+await database.query("INSERT INTO master_private.plan_unit_prices(version_id,unit_cents,configured_by) VALUES ($1,699,$2)",[usageVersion,usageOwner]);
+await database.query("UPDATE master_private.employee_capacity SET active_count=3 WHERE organization_id=$1",[usageOrg]);
+await database.query("INSERT INTO master_private.billing_schedules(organization_id,enabled,next_due,billing_day,updated_by) VALUES ($1,true,(now() AT TIME ZONE 'America/Sao_Paulo')::date,extract(day FROM (now() AT TIME ZONE 'America/Sao_Paulo'))::integer,$2)",[usageOrg,usageOwner]);
+await database.query("SELECT master_private.run_billing_automation()");
+const usageInvoice=(await database.query("SELECT quantity,unit_cents FROM master_private.usage_invoices WHERE organization_id=$1",[usageOrg])).rows[0];
+assert.equal(Number(usageInvoice.quantity),3);assert.equal(usageInvoice.unit_cents,699);
+await database.query("UPDATE master_private.employee_capacity SET active_count=2 WHERE organization_id=$1",[usageOrg]);
+const savedUsage=(await database.query("SELECT quantity FROM master_private.usage_invoices WHERE organization_id=$1",[usageOrg])).rows[0];
+assert.equal(Number(savedUsage.quantity),3);
+await database.exec('ROLLBACK');
+console.log('metered billing snapshot validated');
+
 await database.close();
