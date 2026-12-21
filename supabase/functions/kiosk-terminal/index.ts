@@ -56,22 +56,46 @@ Deno.serve(async (req) => {
     const client = serviceClient();
     if (body.action === "pair") {
       const code = body.code.replace(/[-\s]/g, "").toLowerCase();
-      if (!/^[0-9a-f]{32}$/.test(code)) {
+      const numeric = /^[0-9]{8}$/.test(code);
+      if (!numeric && !/^[0-9a-f]{32}$/.test(code)) {
         throw new HttpError(400, "Código inválido ou expirado.");
       }
+      if (numeric && !body.slug) {
+        throw new HttpError(
+          400,
+          "Abra o endereço do quiosque da sua empresa para usar este código.",
+        );
+      }
       const secret = hex(crypto.getRandomValues(new Uint8Array(32)));
-      const args = {
-        p_hash: await digest(code),
-        p_secret_hash: await digest(secret),
-      };
-      const { data, error } = body.slug
-        ? await client.rpc("claim_kiosk_pairing_for_tenant", {
-          ...args,
-          p_slug: body.slug,
-        })
-        : await client.rpc("claim_kiosk_pairing", args);
-      if (error || !data?.public_id) {
-        throw new HttpError(400, "Código inválido ou expirado.");
+      const secretHash = await digest(secret);
+      let publicId: string | undefined;
+      if (numeric) {
+        const { data, error } = await client.rpc(
+          "claim_numeric_kiosk_pairing_for_tenant",
+          { p_code: code, p_secret_hash: secretHash, p_slug: body.slug },
+        );
+        if (error || data?.status === "unavailable") {
+          throw new HttpError(503, "Não foi possível validar o código agora.");
+        }
+        if (data?.status === "limited") {
+          throw new HttpError(429, "Muitas tentativas. Aguarde cinco minutos.");
+        }
+        if (data?.status !== "paired" || !data.public_id) {
+          throw new HttpError(400, "Código inválido ou expirado.");
+        }
+        publicId = data.public_id;
+      } else {
+        const args = { p_hash: await digest(code), p_secret_hash: secretHash };
+        const { data, error } = body.slug
+          ? await client.rpc("claim_kiosk_pairing_for_tenant", {
+            ...args,
+            p_slug: body.slug,
+          })
+          : await client.rpc("claim_kiosk_pairing", args);
+        if (error || !data?.public_id) {
+          throw new HttpError(400, "Código inválido ou expirado.");
+        }
+        publicId = data.public_id;
       }
       return new Response(JSON.stringify({ paired: true }), {
         status: 201,
@@ -80,7 +104,7 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json; charset=utf-8",
           "Cache-Control": "no-store",
           "Set-Cookie":
-            `__Host-ponto-terminal=${data.public_id}.${secret}; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Strict`,
+            `__Host-ponto-terminal=${publicId}.${secret}; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Strict`,
         },
       });
     }

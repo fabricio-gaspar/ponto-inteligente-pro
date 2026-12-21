@@ -1,6 +1,7 @@
 import { z } from "npm:zod@4.6.6";
 import { invitationIsConfirmed } from "../_shared/employee-confirmation.ts";
 import { portalPasswordFitsBcrypt } from "../_shared/portal-password.ts";
+import { numericPairingCode } from "../_shared/kiosk-pairing.ts";
 import {
   fileResponse,
   requireLiveUserSession,
@@ -35,6 +36,7 @@ interface AccessRequest {
     | "device-list"
     | "device-create"
     | "device-pair"
+    | "device-pair-numeric"
     | "device-revoke";
   organizationId: string;
   userId?: string;
@@ -124,6 +126,7 @@ Deno.serve(async (req) => {
         "device-list",
         "device-create",
         "device-pair",
+        "device-pair-numeric",
         "device-revoke",
       ]),
       organizationId: z.guid(),
@@ -304,12 +307,38 @@ Deno.serve(async (req) => {
         if (error) throw error;
         return json(req, data || []);
       }
-      if (body.action === "device-pair") {
+      if (
+        body.action === "device-pair" || body.action === "device-pair-numeric"
+      ) {
         await requirePaidFeature(body.organizationId, "kiosk");
         if (!body.companyId || !body.deviceName?.trim()) {
           throw new HttpError(
             400,
             "Informe o estabelecimento e o nome do dispositivo.",
+          );
+        }
+        if (body.action === "device-pair-numeric") {
+          // Retry the very unlikely collision with another active code.
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const code = numericPairingCode();
+            const { data, error } = await supabase.rpc(
+              "create_numeric_kiosk_pairing",
+              {
+                p_org: body.organizationId,
+                p_company: body.companyId,
+                p_name: body.deviceName.trim(),
+                p_code: code,
+                p_actor: actor.userId,
+              },
+            );
+            if (!error && data?.expires_at) {
+              return json(req, { code, expiresAt: data.expires_at }, 201);
+            }
+            if (error?.code !== "23505") break;
+          }
+          throw new HttpError(
+            400,
+            "Não foi possível criar o código de vinculação.",
           );
         }
         const code = randomSecret().slice(0, 32);

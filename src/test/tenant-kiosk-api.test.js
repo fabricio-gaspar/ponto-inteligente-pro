@@ -31,4 +31,25 @@ describe('vinculação por endereço de empresa',()=>{
     expect(mocks.rpc).toHaveBeenCalledWith('claim_kiosk_pairing',expect.any(Object));
     expect(response.status).toBe(201);expect(response.headers.get('set-cookie')).toContain('__Host-ponto-terminal=');
   });
+  it('vincula um código numérico apenas ao domínio da empresa',async()=>{
+    mocks.rpc.mockResolvedValue({data:{status:'paired',public_id:'20000000-0000-4000-8000-000000000001'},error:null});
+    const response=await handler(request({action:'pair',code:'0123 4567',slug:'seasaembalagens'}));
+    expect(mocks.rpc).toHaveBeenCalledWith('claim_numeric_kiosk_pairing_for_tenant',expect.objectContaining({p_code:'01234567',p_slug:'seasaembalagens'}));
+    expect(response.status).toBe(201);expect(response.headers.get('set-cookie')).toContain('__Host-ponto-terminal=');
+  });
+  it('não aceita código numérico sem o domínio da empresa',async()=>{
+    const response=await handler(request({action:'pair',code:'01234567'}));
+    expect(response.status).toBe(400);expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
+  it('bloqueia tentativas excedidas e não instala credencial',async()=>{
+    mocks.rpc.mockResolvedValue({data:{status:'limited'},error:null});
+    const response=await handler(request({action:'pair',code:'01234567',slug:'seasaembalagens'}));
+    expect(response.status).toBe(429);expect(response.headers.get('set-cookie')).toBeNull();
+  });
+  it('falha de forma fechada quando a verificação não está disponível',async()=>{
+    mocks.rpc.mockResolvedValue({data:null,error:{message:'offline'}});
+    const response=await handler(request({action:'pair',code:'01234567',slug:'seasaembalagens'}));
+    expect(response.status).toBe(503);expect(response.headers.get('set-cookie')).toBeNull();
+  });
 });

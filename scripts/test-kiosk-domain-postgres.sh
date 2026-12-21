@@ -122,3 +122,48 @@ DO $$ BEGIN
 END $$;
 SQL
 printf '%s\n' 'Concorrência de domínio e de consumo único aprovada em PostgreSQL 17.'
+
+psql_db kiosk_test <<'SQL'
+SELECT public.create_numeric_kiosk_pairing(
+ '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001',
+ 'Numérico concorrente', '01234567', '10000000-0000-4000-8000-000000000001');
+SQL
+(psql_db kiosk_test -At >"$scratch/numeric-a" 2>&1 <<'SQL'
+BEGIN;
+SELECT public.claim_numeric_kiosk_pairing_for_tenant('01234567',repeat('d',64),'race-a')->>'status';
+SELECT pg_sleep(1);
+COMMIT;
+SQL
+) & a=$!
+(psql_db kiosk_test -At >"$scratch/numeric-b" 2>&1 <<'SQL'
+SELECT pg_sleep(0.2);
+SELECT public.claim_numeric_kiosk_pairing_for_tenant('01234567',repeat('e',64),'race-shared')->>'status';
+SQL
+) & b=$!
+set +e; wait "$a"; status_a=$?; wait "$b"; status_b=$?; set -e
+if [ "$status_a" != 0 ] || [ "$status_b" != 0 ] || ! grep -qx 'paired' "$scratch/numeric-a" || ! grep -qx 'invalid' "$scratch/numeric-b"; then
+  cat "$scratch/numeric-a" "$scratch/numeric-b" >&2; exit 1
+fi
+psql_db kiosk_test <<'SQL'
+DO $$ BEGIN
+ IF (SELECT count(*) FROM public.kiosk_devices WHERE name='Numérico concorrente') <> 1 THEN
+   RAISE EXCEPTION 'Código numérico consumido mais de uma vez';
+ END IF;
+END $$;
+DELETE FROM kiosk_private.numeric_pairing_attempts WHERE organization_id='20000000-0000-4000-8000-000000000001';
+SQL
+
+# Concurrent requests across both aliases share one per-organization window.
+pids=()
+for i in {1..8}; do
+  if (( i % 2 )); then slug='race-a'; else slug='race-shared'; fi
+  (psql_db kiosk_test -Atc "SELECT public.claim_numeric_kiosk_pairing_for_tenant('00000000',repeat('f',64),'$slug')->>'status'" >"$scratch/attempt-$i" 2>&1) &
+  pids+=("$!")
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+invalid_count=$(grep -l '^invalid$' "$scratch"/attempt-* | wc -l)
+limited_count=$(grep -l '^limited$' "$scratch"/attempt-* | wc -l)
+if [ "$invalid_count" -ne 5 ] || [ "$limited_count" -ne 3 ]; then
+  cat "$scratch"/attempt-* >&2; exit 1
+fi
+printf '%s\n' 'Código numérico de uso único e limite concorrente aprovados em PostgreSQL 17.'

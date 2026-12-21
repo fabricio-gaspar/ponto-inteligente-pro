@@ -20,6 +20,7 @@ import { useOrganization } from '@/contexts/OrganizationContext';
 import { TenantAccessLinks } from '@/components/TenantAccessLinks';
 import { GeofenceMap } from '@/components/GeofenceMap';
 import { tenantUrl, validTenantSlug } from '@/services/tenantLinks';
+import { validPublicTenantSlug } from '@/services/tenantHostname';
 import { useOrganizationCompanies } from '@/hooks/useOrganizationCompanies';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
@@ -163,7 +164,8 @@ export default function RepConfig() {
       { code: string; expiresAt: string }
     >('access-admin', {
       body: {
-        action: 'device-pair',
+        action: activeOrganization && validPublicTenantSlug(activeOrganization.domain_slug || activeOrganization.slug)
+          ? 'device-pair-numeric' : 'device-pair',
         organizationId: activeOrganizationId,
         companyId: activeCompanyId,
         deviceName: deviceName.trim(),
@@ -325,8 +327,8 @@ export default function RepConfig() {
             </div>
             {pairCode && <div className="rounded-lg border bg-muted/40 p-4" role="status">
               <p className="font-medium">Código de uso único</p>
-              <p className="mt-1 break-all font-mono text-lg tracking-wide select-all">{pairCode.code.match(/.{1,4}/g)?.join('-')}</p>
-              <p className="mt-2 text-sm text-muted-foreground">No aparelho dedicado, abra <strong className="break-all">{activeOrganization && validTenantSlug(activeOrganization.domain_slug || activeOrganization.slug) ? tenantUrl(activeOrganization.domain_slug || activeOrganization.slug, 'quiosque') : `${window.location.origin}/#/terminal`}</strong> e digite este código. Válido até {new Date(pairCode.expiresAt).toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'})}.</p>
+              <p className="mt-1 break-all font-mono text-lg tracking-wide select-all">{/^\d{8}$/.test(pairCode.code) ? pairCode.code : pairCode.code.match(/.{1,4}/g)?.join('-')}</p>
+              <p className="mt-2 text-sm text-muted-foreground">No aparelho dedicado, abra <strong className="break-all">{activeOrganization && validPublicTenantSlug(activeOrganization.domain_slug || activeOrganization.slug) ? `https://${activeOrganization.domain_slug || activeOrganization.slug}-quiosque.wfponto.com.br/` : activeOrganization && validTenantSlug(activeOrganization.domain_slug || activeOrganization.slug) ? tenantUrl(activeOrganization.domain_slug || activeOrganization.slug, 'quiosque') : `${window.location.origin}/#/terminal`}</strong> e digite este código. Válido até {new Date(pairCode.expiresAt).toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'})}.</p>
               <Button className="mt-2" variant="outline" size="sm" onClick={()=>setPairCode(null)}>Ocultar código</Button>
             </div>}
             {getKioskDeviceCredentials() && (

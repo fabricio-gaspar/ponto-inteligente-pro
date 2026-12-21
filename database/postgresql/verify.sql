@@ -14,8 +14,8 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public';
-  IF actual <> 66 THEN
-    RAISE EXCEPTION 'Esperadas 66 funções públicas; encontradas %', actual;
+  IF actual <> 68 THEN
+    RAISE EXCEPTION 'Esperadas 68 funções públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -70,6 +70,11 @@ BEGIN
     'public.schedule_overtime_rule_version(uuid,date,integer,integer,integer,integer,integer,integer)',
     'EXECUTE') THEN
     RAISE EXCEPTION 'Configuração de horas extras acessível a anon';
+  END IF;
+  IF has_function_privilege('anon', 'public.claim_numeric_kiosk_pairing_for_tenant(text,text,text)', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'public.create_numeric_kiosk_pairing(uuid,uuid,text,text,uuid)', 'EXECUTE')
+    OR NOT has_function_privilege('service_role', 'public.claim_numeric_kiosk_pairing_for_tenant(text,text,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Permissões indevidas para vinculação numérica';
   END IF;
 END
 $structure$;

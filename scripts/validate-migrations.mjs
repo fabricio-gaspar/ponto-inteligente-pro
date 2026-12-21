@@ -55,6 +55,16 @@ const files = (await readdir(migrationsDirectory))
   .sort();
 
 for (const file of files) {
+  if (file === '20270112000000_numeric_kiosk_pairing.sql') {
+    // The legacy PGlite fixture installs pgcrypto in public; production and the
+    // clean installer place it in extensions. Keep the migration qualified.
+    await database.exec(`
+      CREATE SCHEMA IF NOT EXISTS extensions;
+      CREATE FUNCTION extensions.crypt(text,text) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$ SELECT public.crypt($1,$2) $$;
+      CREATE FUNCTION extensions.gen_salt(text,integer) RETURNS text LANGUAGE sql VOLATILE STRICT AS $$ SELECT public.gen_salt($1,$2) $$;
+      CREATE FUNCTION extensions.gen_random_bytes(integer) RETURNS bytea LANGUAGE sql VOLATILE STRICT AS $$ SELECT public.gen_random_bytes($1) $$;
+    `);
+  }
   const sql = await readFile(resolve(migrationsDirectory, file), 'utf8');
   try {
     await database.exec(sql);
@@ -345,6 +355,8 @@ await database.exec(await readFile(resolve('scripts/test-kiosk-domains.sql'), 'u
 console.log('kiosk domain names, collisions and boundaries validated');
 await database.exec(await readFile(resolve('scripts/test-kiosk-pairing.sql'), 'utf8'));
 console.log('one-use device pairing and atomic terminal punches validated');
+await database.exec(await readFile(resolve('scripts/test-numeric-kiosk-pairing.sql'), 'utf8'));
+console.log('numeric kiosk pairing, tenant scope and attempt limits validated');
 // Calendar generation uses future dates, respects company scope and manual removal.
 await database.exec(`BEGIN;
  UPDATE public.companies SET pais='Brasil', estado='SP', cidade='São Roque' WHERE organization_id='${orgA}';

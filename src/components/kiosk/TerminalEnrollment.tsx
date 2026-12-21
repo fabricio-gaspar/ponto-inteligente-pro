@@ -42,10 +42,10 @@ export function TerminalEnrollment({ code, busy, message, onCodeChange, onSubmit
             </details>
             <form className="terminal-setup__form" onSubmit={onSubmit}>
               <label htmlFor="pair-code">Código de vinculação</label>
-              <Input id="pair-code" autoComplete="off" spellCheck={false} required value={code}
+              <Input id="pair-code" autoComplete="one-time-code" inputMode="numeric" spellCheck={false} required value={code}
                 onChange={event => onCodeChange(event.target.value)} placeholder="Digite o código"
                 aria-describedby="pair-code-help" />
-              <small id="pair-code-help">O código deve corresponder ao aparelho que será vinculado.</small>
+              <small id="pair-code-help">Digite o código numérico gerado no painel da empresa.</small>
               {message && <p role="alert" className="terminal-setup__error">{message}</p>}
               <Button disabled={busy} type="submit">{busy ? 'Vinculando…' : 'Vincular aparelho'} <ArrowRight aria-hidden="true" /></Button>
             </form>

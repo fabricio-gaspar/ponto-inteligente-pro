@@ -41,6 +41,7 @@ psql "$DATABASE_URL" \
   -f "$script_dir/../../supabase/migrations/20270101000000_biometric_administrative_authorization.sql" \
   -f "$script_dir/../../supabase/migrations/20270101010000_biometric_legacy_active_consent.sql" \
   -f "$script_dir/../../supabase/migrations/20270106000000_kiosk_public_domain_pairing.sql" \
-  -f "$script_dir/../../supabase/migrations/20270111000000_overtime_rule_versions.sql"
+  -f "$script_dir/../../supabase/migrations/20270111000000_overtime_rule_versions.sql" \
+  -f "$script_dir/../../supabase/migrations/20270112000000_numeric_kiosk_pairing.sql"
 
 printf 'Estrutura instalada. Execute verify.sql para validar a instalação.\n'
