@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
   Building2, Users, Clock, LayoutDashboard, Settings, ChevronDown, ChevronRight,
-  MonitorSmartphone, Calendar, BarChart3, HelpCircle, LogOut, UserCircle,
+  MonitorSmartphone, Calendar, ClipboardCheck, BarChart3, HelpCircle, LogOut, UserCircle,
 } from 'lucide-react';
 import {
   Collapsible, CollapsibleContent, CollapsibleTrigger,
@@ -27,7 +27,7 @@ interface MenuSection { title: string; items: MenuItem[] }
 // The order follows setup, daily work, review and administration. Routes and
 // access levels remain those enforced by the corresponding protected pages.
 const menuSections: MenuSection[] = [
-  { title: '', items: [
+  { title: 'Visão geral', items: [
     { title: 'Página inicial', icon: LayoutDashboard, href: '/dashboard', access: 'authenticated' },
   ] },
   { title: 'Cadastro inicial', items: [
@@ -45,14 +45,18 @@ const menuSections: MenuSection[] = [
     ] },
   ] },
   { title: 'Gestão da jornada', items: [
-    { title: 'Ponto e jornada', icon: Calendar, access: 'manager', children: [
+    { title: 'Planejamento e escalas', icon: Calendar, access: 'manager', children: [
       { title: 'Planejamento de jornada', href: '/movimentacoes/planejamento-jornada' },
       { title: 'Escala mensal', href: '/movimentacoes/escala-mensal' },
+    ] },
+    { title: 'Ponto e ajustes', icon: ClipboardCheck, access: 'manager', children: [
       { title: 'Batidas', href: '/movimentacoes/batidas' },
       { title: 'Cartão de ponto', href: '/cartao-ponto' },
       { title: 'Justificativas', href: '/movimentacoes/justificativas' },
       { title: 'Abonos', href: '/movimentacoes/abonos' },
     ] },
+  ] },
+  { title: 'Análise', items: [
     { title: 'Relatórios', icon: BarChart3, access: 'authenticated', children: [
       { title: 'Espelho de ponto', href: '/relatorios/espelho' },
       { title: 'Resumo mensal', href: '/relatorios/resumo' },
@@ -194,85 +198,84 @@ export function AppSidebar({ collapsed = false, onToggle, brandName, brandLogo }
       </div>
 
       {/* Navigation */}
-      <nav aria-label="Navegação da empresa" className="flex-1 overflow-y-auto py-2 scrollbar-thin">
-        {visibleSections.map((section) => (
-        <div key={section.title || 'inicio'} className={cn(section.title && 'mt-3')}>
-          {section.title && (collapsed
-            ? <div className="mx-3 mb-2 border-t border-sidebar-border" aria-hidden="true" />
-            : <p className="px-5 pb-1 text-[10px] font-semibold text-sidebar-foreground/50">{section.title}</p>)}
-        <ul className="space-y-px px-2">
-          {section.items.map((item) => (
-            <li key={item.title}>
-              {item.children ? (
-                <Collapsible open={openMenus.includes(item.title)} onOpenChange={() => toggleMenu(item.title)}>
-                  <CollapsibleTrigger aria-label={collapsed ? item.title : undefined} title={collapsed ? item.title : undefined} className={cn(
-                    "flex items-center w-full gap-3 px-3 py-2.5 text-[13px] font-normal rounded-md transition-colors",
-                    "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    isParentActive(item.children)
-                      ? "text-sidebar-primary font-medium"
-                      : "text-sidebar-foreground/70"
-                  )}>
-                    <item.icon className="w-[18px] h-[18px] flex-shrink-0 text-sidebar-foreground/50" />
-                    {!collapsed && (
-                      <>
-                        <span className="flex-1 text-left">{item.title}</span>
-                        <ChevronDown className={cn(
-                          "w-4 h-4 text-sidebar-foreground/40 transition-transform duration-200",
-                          openMenus.includes(item.title) && "rotate-180"
-                        )} />
-                      </>
-                    )}
-                  </CollapsibleTrigger>
-                  {!collapsed && (
-                    <CollapsibleContent className="mt-0.5">
-                      {item.children.map((child) => (
-                        <Link
-                          key={child.href}
-                          to={child.href}
-                          aria-current={isActive(child.href) ? 'page' : undefined}
-                          className={cn(
-                            "flex items-center gap-2 pl-10 pr-3 py-2 text-[13px] rounded-md transition-colors",
-                            "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            isActive(child.href)
-                              ? "text-sidebar-primary font-medium bg-sidebar-accent"
-                              : "text-sidebar-foreground/60"
-                          )}
-                        >
-                          <ChevronRight className={cn(
-                            "w-3 h-3 flex-shrink-0",
-                            isActive(child.href) ? "text-sidebar-primary" : "text-sidebar-foreground/30"
+      <nav aria-label="Navegação da empresa" className="flex-1 space-y-4 overflow-y-auto px-2 py-4 scrollbar-thin">
+        {visibleSections.map((section, index) => (
+        <section key={section.title} aria-label={section.title}>
+          {collapsed
+            ? index > 0 && <div className="mx-3 mb-2 border-t border-sidebar-border" aria-hidden="true" />
+            : <h2 className="mb-1 px-3 text-[11px] font-semibold leading-4 text-sidebar-foreground/70">{section.title}</h2>}
+          <ul className="space-y-0.5">
+            {section.items.map((item) => (
+              <li key={item.title}>
+                {item.children ? (
+                  <Collapsible open={!collapsed && openMenus.includes(item.title)} onOpenChange={() => toggleMenu(item.title)}>
+                    <CollapsibleTrigger aria-label={collapsed ? item.title : undefined} title={collapsed ? item.title : undefined} className={cn(
+                      "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors motion-reduce:transition-none",
+                      "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground",
+                      collapsed && "justify-center px-0",
+                      isParentActive(item.children)
+                        ? "bg-sidebar-accent/50 text-sidebar-primary"
+                        : "text-sidebar-foreground/80"
+                    )}>
+                      <item.icon aria-hidden="true" className="h-[19px] w-[19px] flex-shrink-0" />
+                      {!collapsed && (
+                        <>
+                          <span className="flex-1 text-left">{item.title}</span>
+                          <ChevronDown aria-hidden="true" className={cn(
+                            "h-4 w-4 flex-shrink-0 text-sidebar-foreground/60 transition-transform duration-200 motion-reduce:transition-none",
+                            openMenus.includes(item.title) && "rotate-180"
                           )} />
-                          <span>{child.title}</span>
-                        </Link>
-                      ))}
-                    </CollapsibleContent>
-                  )}
-                </Collapsible>
-              ) : (
-                <Link
-                  to={item.href === '/terminal' ? kioskTarget : item.href || '/'}
-                  aria-label={collapsed ? item.title : undefined}
-                  aria-current={isActive(item.href || '') ? 'page' : undefined}
-                  title={collapsed ? item.title : undefined}
-                  className={cn(
-                    "relative flex items-center gap-3 px-3 py-2.5 text-[13px] font-normal rounded-md transition-colors",
-                    "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    isActive(item.href || '')
-                      ? "text-sidebar-primary font-medium bg-sidebar-accent"
-                      : "text-sidebar-foreground/70"
-                  )}
-                >
-                  <item.icon className={cn(
-                    "w-[18px] h-[18px] flex-shrink-0",
-                    isActive(item.href || '') ? "text-sidebar-primary" : "text-sidebar-foreground/50"
-                  )} />
-                  {!collapsed && <span>{item.title}</span>}
-                </Link>
-              )}
-            </li>
-          ))}
-        </ul>
-        </div>
+                        </>
+                      )}
+                    </CollapsibleTrigger>
+                    {!collapsed && (
+                      <CollapsibleContent className="mt-0.5 space-y-0.5">
+                        {item.children.map((child) => (
+                          <Link
+                            key={child.href}
+                            to={child.href}
+                            aria-current={isActive(child.href) ? 'page' : undefined}
+                            className={cn(
+                              "flex items-center gap-2 rounded-lg py-2 pl-10 pr-3 text-[13px] transition-colors motion-reduce:transition-none",
+                              "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground",
+                              isActive(child.href)
+                                ? "bg-sidebar-accent font-semibold text-sidebar-primary"
+                                : "text-sidebar-foreground/75"
+                            )}
+                          >
+                            <ChevronRight aria-hidden="true" className={cn(
+                              "h-3 w-3 flex-shrink-0",
+                              isActive(child.href) ? "text-sidebar-primary" : "text-sidebar-foreground/50"
+                            )} />
+                            <span>{child.title}</span>
+                          </Link>
+                        ))}
+                      </CollapsibleContent>
+                    )}
+                  </Collapsible>
+                ) : (
+                  <Link
+                    to={item.href === '/terminal' ? kioskTarget : item.href || '/'}
+                    aria-label={collapsed ? item.title : undefined}
+                    aria-current={isActive(item.href || '') ? 'page' : undefined}
+                    title={collapsed ? item.title : undefined}
+                    className={cn(
+                      "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors motion-reduce:transition-none",
+                      "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground",
+                      collapsed && "justify-center px-0",
+                      isActive(item.href || '')
+                        ? "bg-sidebar-accent font-semibold text-sidebar-primary"
+                        : "text-sidebar-foreground/80"
+                    )}
+                  >
+                    <item.icon aria-hidden="true" className="h-[19px] w-[19px] flex-shrink-0" />
+                    {!collapsed && <span>{item.title}</span>}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
         ))}
       </nav>
 
