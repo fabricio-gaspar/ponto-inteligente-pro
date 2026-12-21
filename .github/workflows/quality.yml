@@ -31,7 +31,9 @@ jobs:
       - run: bun run db:test
       - run: bun run build
       - name: Dependency audit
-        run: bun audit --audit-level=high
+        run: |
+          bun audit --audit-level=moderate
+          npm audit --audit-level=moderate --package-lock-only
 
   edge-functions:
     runs-on: ubuntu-latest

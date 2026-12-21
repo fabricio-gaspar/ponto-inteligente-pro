@@ -20,6 +20,11 @@ Validação completa:
 npm run validate
 ```
 
+O CI audita os lockfiles do Bun e do npm a partir de gravidade moderada.
+O override de `esbuild` é restrito ao carregador legado usado pelo Drizzle;
+ao atualizar o Drizzle, reavalie se ele ainda é necessário e execute os testes
+de compatibilidade das ferramentas.
+
 O frontend usa React, TypeScript, Vite e Supabase. Banco, RLS e funções estão em
 `supabase/`.
 
