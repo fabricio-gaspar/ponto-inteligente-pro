@@ -1,0 +1,106 @@
+-- Version-specific pricing is opt-in. Existing invoices and schedules remain unchanged.
+CREATE TABLE master_private.plan_unit_prices (
+ version_id uuid PRIMARY KEY REFERENCES master_private.plan_versions(id) ON DELETE RESTRICT,
+ unit_cents integer NOT NULL CHECK(unit_cents BETWEEN 1 AND 1000000),
+ configured_by uuid NOT NULL REFERENCES auth.users(id), configured_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE master_private.usage_invoices (
+ organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
+ cycle_month date NOT NULL CHECK(extract(day FROM cycle_month)=1),
+ invoice_id uuid NOT NULL UNIQUE REFERENCES master_private.invoices(id) ON DELETE RESTRICT,
+ version_id uuid NOT NULL REFERENCES master_private.plan_versions(id),
+ quantity bigint NOT NULL CHECK(quantity>=0), unit_cents integer NOT NULL CHECK(unit_cents>0),
+ PRIMARY KEY(organization_id,cycle_month)
+);
+ALTER TABLE master_private.plan_unit_prices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE master_private.usage_invoices ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON master_private.plan_unit_prices,master_private.usage_invoices FROM PUBLIC,anon,authenticated;
+
+CREATE FUNCTION public.master_plan_usage(p_action text,p_version_id uuid DEFAULT NULL,p_org_id uuid DEFAULT NULL,p_unit_cents integer DEFAULT NULL,p_due_on date DEFAULT NULL,p_expected_quantity bigint DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE actor uuid; result jsonb; quantity bigint; rate integer; ver uuid; invoice uuid; month_value date;
+BEGIN
+ actor:=master_private.require_permission('plans.read');
+ IF p_action='monitor' THEN
+  SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.name,r.version),'[]'::jsonb) INTO result FROM (
+   SELECT p.id,p.name,p.status,v.id AS version_id,v.version,u.unit_cents,
+    count(DISTINCT t.organization_id) AS organizations,
+    coalesce(sum(c.active_count) FILTER(WHERE s.status='active'),0) AS active_employees
+   FROM master_private.plans p JOIN master_private.plan_versions v ON v.plan_id=p.id
+   LEFT JOIN master_private.plan_unit_prices u ON u.version_id=v.id
+   LEFT JOIN master_private.subscription_terms t ON t.plan_version_id=v.id
+   LEFT JOIN public.organization_subscriptions s ON s.organization_id=t.organization_id
+   LEFT JOIN master_private.employee_capacity c ON c.organization_id=t.organization_id
+   WHERE NOT EXISTS(SELECT 1 FROM master_private.archived_organizations a WHERE a.organization_id=t.organization_id)
+   GROUP BY p.id,p.name,p.status,v.id,v.version,u.unit_cents
+  ) r;
+  RETURN result;
+ ELSIF p_action='configure' THEN
+  PERFORM master_private.require_permission('plans.write');
+  PERFORM master_private.require_permission('plans.publish');
+  IF p_unit_cents IS NULL OR p_unit_cents NOT BETWEEN 1 AND 1000000 OR NOT EXISTS(SELECT 1 FROM master_private.plan_versions WHERE id=p_version_id) THEN
+   RAISE EXCEPTION 'Versão ou preço inválido.' USING ERRCODE='22023'; END IF;
+  INSERT INTO master_private.plan_unit_prices(version_id,unit_cents,configured_by) VALUES(p_version_id,p_unit_cents,actor)
+   ON CONFLICT(version_id) DO NOTHING;
+  IF (SELECT unit_cents FROM master_private.plan_unit_prices WHERE version_id=p_version_id)<>p_unit_cents THEN
+   RAISE EXCEPTION 'Preço já definido. Crie uma nova versão para alterá-lo.' USING ERRCODE='55000'; END IF;
+  PERFORM master_private.log_event(actor,'plan.unit_price_configured','plan_version',p_version_id,NULL,NULL,jsonb_build_object('unit_cents',p_unit_cents));
+  RETURN jsonb_build_object('ok',true);
+ ELSIF p_action='preview' THEN
+  PERFORM master_private.require_permission('customers.read');
+  SELECT jsonb_build_object('active_count',c.active_count,'unit_cents',u.unit_cents,
+   'estimated_cents',CASE WHEN u.unit_cents IS NOT NULL THEN c.active_count*u.unit_cents END)
+  INTO result FROM master_private.employee_capacity c
+   LEFT JOIN master_private.subscription_terms t ON t.organization_id=c.organization_id
+   LEFT JOIN master_private.plan_unit_prices u ON u.version_id=t.plan_version_id
+  WHERE c.organization_id=p_org_id;
+  RETURN coalesce(result,'{}'::jsonb);
+ ELSIF p_action='invoice' THEN
+  PERFORM master_private.require_permission('billing.write');
+  PERFORM master_private.require_permission('terms.write');
+  IF p_due_on IS NULL OR NOT isfinite(p_due_on) OR p_expected_quantity IS NULL OR p_expected_quantity<=0 THEN
+   RAISE EXCEPTION 'Informe vencimento e quantidade positiva.' USING ERRCODE='22023'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('wf-master-billing-automation',0));
+  PERFORM 1 FROM public.organization_subscriptions WHERE organization_id=p_org_id AND status='active' FOR UPDATE;
+  IF NOT FOUND OR EXISTS(SELECT 1 FROM master_private.archived_organizations WHERE organization_id=p_org_id) THEN
+   RAISE EXCEPTION 'Assinatura indisponível.' USING ERRCODE='55000'; END IF;
+  SELECT t.plan_version_id,u.unit_cents INTO ver,rate FROM master_private.subscription_terms t
+   JOIN master_private.plan_unit_prices u ON u.version_id=t.plan_version_id
+   WHERE t.organization_id=p_org_id AND t.starts_on<=p_due_on;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Preço por usuário não configurado na versão contratada.' USING ERRCODE='55000'; END IF;
+  SELECT active_count INTO quantity FROM master_private.employee_capacity WHERE organization_id=p_org_id FOR UPDATE;
+  IF quantity IS DISTINCT FROM p_expected_quantity THEN RAISE EXCEPTION 'A quantidade mudou. Atualize a prévia.' USING ERRCODE='40001'; END IF;
+  month_value:=date_trunc('month',p_due_on)::date;
+  IF EXISTS(SELECT 1 FROM master_private.billing_cycles WHERE organization_id=p_org_id AND cycle_month=month_value)
+   OR EXISTS(SELECT 1 FROM master_private.invoices WHERE organization_id=p_org_id AND date_trunc('month',due_on)::date=month_value AND status<>'cancelled') THEN
+   RAISE EXCEPTION 'Já existe fatura neste mês. Confira o financeiro antes de emitir.' USING ERRCODE='55000'; END IF;
+  INSERT INTO master_private.invoices(organization_id,description,amount_cents,due_on,status,request_id,created_by,source)
+   VALUES(p_org_id,'Licenças por usuário '||to_char(month_value,'MM/YYYY'),quantity*rate,p_due_on,'issued',gen_random_uuid(),actor,'manual') RETURNING id INTO invoice;
+  INSERT INTO master_private.billing_cycles(organization_id,cycle_month,invoice_id) VALUES(p_org_id,month_value,invoice);
+  INSERT INTO master_private.usage_invoices VALUES(p_org_id,month_value,invoice,ver,quantity,rate);
+  PERFORM master_private.log_event(actor,'invoice.usage_created','invoice',invoice,p_org_id,NULL,jsonb_build_object('quantity',quantity,'unit_cents',rate,'amount_cents',quantity*rate));
+  RETURN jsonb_build_object('id',invoice,'amount_cents',quantity*rate);
+ END IF;
+ RAISE EXCEPTION 'Ação inválida.' USING ERRCODE='22023';
+END $$;
+REVOKE ALL ON FUNCTION public.master_plan_usage(text,uuid,uuid,integer,date,bigint) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.master_plan_usage(text,uuid,uuid,integer,date,bigint) TO authenticated;
+
+CREATE FUNCTION public.client_plan_usage(p_org_id uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE result jsonb;
+BEGIN
+ IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.organization_memberships m
+  JOIN public.organizations o ON o.id=m.organization_id WHERE m.organization_id=p_org_id AND m.user_id=auth.uid()
+  AND m.ativo AND m.role IN ('owner','admin') AND lower(o.status) IN ('active','ativa')) THEN
+  RAISE EXCEPTION 'Acesso negado.' USING ERRCODE='42501'; END IF;
+ SELECT jsonb_build_object('active_count',c.active_count,'unit_cents',u.unit_cents,
+  'estimated_cents',CASE WHEN u.unit_cents IS NOT NULL THEN c.active_count*u.unit_cents END,
+  'last_invoiced_quantity',(SELECT quantity FROM master_private.usage_invoices WHERE organization_id=p_org_id ORDER BY cycle_month DESC LIMIT 1))
+ INTO result FROM master_private.employee_capacity c LEFT JOIN master_private.subscription_terms t ON t.organization_id=c.organization_id
+ LEFT JOIN master_private.plan_unit_prices u ON u.version_id=t.plan_version_id WHERE c.organization_id=p_org_id;
+ RETURN coalesce(result,'{}'::jsonb);
+END $$;
+REVOKE ALL ON FUNCTION public.client_plan_usage(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.client_plan_usage(uuid) TO authenticated;
+
