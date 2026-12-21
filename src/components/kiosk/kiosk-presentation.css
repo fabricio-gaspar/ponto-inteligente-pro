@@ -32,7 +32,11 @@
 .kiosk-presentation__panel h2 { margin: 0 0 7px; font-size: 16px; font-weight: 700; }
 .kiosk-presentation__panel p { margin: 4px 0; color: var(--kiosk-muted); font-size: 14px; overflow-wrap: anywhere; }
 .kiosk-presentation__panel-close { position: absolute; top: 12px; right: 12px; padding: 4px; }
-.kiosk-presentation__panel-action { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 0; font-weight: 650; }
+.kiosk-presentation__panel-action { display: flex; width: fit-content; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 0; font-weight: 650; text-align: left; }
+.kiosk-presentation__panel-action:disabled { opacity: .55; cursor: not-allowed; }
+.kiosk-presentation__disconnect-form { display: grid; gap: 8px; margin-top: 14px; }
+.kiosk-presentation__disconnect-form label { font-size: 14px; font-weight: 650; }
+.kiosk-presentation__disconnect-form input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--kiosk-line); border-radius: 8px; background: var(--kiosk-surface); color: var(--kiosk-ink); }
 .kiosk-presentation__main { flex: 1; padding: 24px clamp(16px, 4vw, 28px) 22px; }
 .kiosk-presentation__greeting { margin: 4px 6px 30px; }
 .kiosk-presentation__greeting h1 { margin: 0; font-size: clamp(26px, 6vw, 38px); font-weight: 750; line-height: 1.14; letter-spacing: -.04em; overflow-wrap: anywhere; }

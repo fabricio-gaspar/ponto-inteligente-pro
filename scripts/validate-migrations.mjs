@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { testRepConfigCas } from './test-rep-config-cas.mjs';
 
 await import('./test-employee-history-migration.mjs');
 
@@ -213,6 +214,7 @@ assert.equal(
 );
 
 await database.exec('RESET ROLE');
+await testRepConfigCas(database, { orgA, orgB, userA });
 const protectedTables = await database.sql`
   SELECT relname, relrowsecurity
   FROM pg_class

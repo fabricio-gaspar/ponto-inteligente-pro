@@ -29,13 +29,13 @@ const integrations: IntegrationCard[] = [
     details: 'A aplicação usa o Supabase como infraestrutura principal. A implantação de migrations e funções é controlada pelo pipeline de entrega.',
   },
   {
-    id: 'aws-liveness',
-    name: 'AWS Face Liveness',
-    description: 'Vivacidade e comparação facial 1:1 com decisão no servidor',
+    id: 'facial',
+    name: 'Reconhecimento facial',
+    description: 'Identificação e validação facial com decisão no servidor',
     status: 'configuration',
     statusLabel: 'Verificação necessária',
     icon: ScanFace,
-    details: 'A integração está implementada, mas somente fica operacional quando as credenciais, a região e a função IAM são configuradas no ambiente Supabase.',
+    details: 'O sistema utiliza um serviço facial no servidor. Sua disponibilidade e configuração devem ser verificadas antes do uso.',
   },
   {
     id: 'payroll',

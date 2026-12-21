@@ -34,6 +34,18 @@ describe('apresentação do terminal',()=>{
     render(<KioskPresentation {...base} connection="unavailable" clockTime={()=>Date.now()}/>);
     expect(screen.getByText('Serviço indisponível')).toBeInTheDocument();expect(screen.queryByText('Online')).not.toBeInTheDocument();
   });
+  it('recebe a confirmação administrativa e limpa os campos após o envio',()=>{
+    const onRegister=vi.fn();const onDisconnect=vi.fn().mockResolvedValue(undefined);render(<KioskPresentation {...base} onRegister={onRegister} onDisconnect={onDisconnect} clockTime={()=>Date.now()}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+    fireEvent.click(screen.getByRole('button',{name:'Desconectar quiosque'}));
+    expect(screen.getByRole('heading',{name:'Desconectar este quiosque'})).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('E-mail do administrador'),{target:{value:'admin@example.test'}});
+    fireEvent.change(screen.getByLabelText('Senha do administrador'),{target:{value:'synthetic-password'}});
+    fireEvent.click(screen.getByRole('button',{name:'Confirmar desconexão'}));
+    expect(onDisconnect).toHaveBeenCalledWith('admin@example.test','synthetic-password');
+    expect(screen.getByLabelText('Senha do administrador')).toHaveValue('');
+    expect(onRegister).not.toHaveBeenCalled();
+  });
   it('mantém o estado acessível durante a captura e exibe erros fora dela',()=>{
     const clockTime=()=>Date.now();
     const view=render(<KioskPresentation {...base} clockTime={clockTime} state="busy" status="Validando identidade" captureActive capture={<div>Prévia</div>}/>);

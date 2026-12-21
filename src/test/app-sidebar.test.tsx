@@ -71,30 +71,26 @@ const modules = [
 ];
 
 describe('navegação da empresa', () => {
-  it('organiza os módulos na ordem do fluxo de trabalho', () => {
+  it('mostra os módulos na ordem do fluxo, com todos os destinos visíveis', () => {
     state.role = 'admin';
     sidebar();
     const navigation = screen.getByRole('navigation', { name: 'Navegação da empresa' });
     expect(within(navigation).getAllByRole('region').map(region => region.getAttribute('aria-label'))).toEqual([
-      'Visão geral', 'Cadastro inicial', 'Gestão da jornada', 'Análise', 'Acessos', 'Administração',
+      'Visão geral', 'Empresa e estrutura', 'Pessoas e horários', 'Planejamento e escalas',
+      'Ponto e ajustes', 'Relatórios', 'Acessos', 'Configurações',
     ]);
-    expect(within(screen.getByRole('region', { name: 'Gestão da jornada' })).getAllByRole('button').map(button => button.textContent)).toEqual([
-      'Planejamento e escalas', 'Ponto e ajustes',
+    expect(within(navigation).queryAllByRole('button')).toHaveLength(0);
+    expect(within(within(navigation).getByRole('region', { name: 'Ponto e ajustes' })).getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Batidas', 'Justificativas', 'Abonos', 'Cartão de ponto',
     ]);
-    expect(within(screen.getByRole('region', { name: 'Análise' })).getByRole('button', { name: 'Relatórios' })).toBeInTheDocument();
-  });
-
-  it('preserva todos os destinos nos módulos e os acessos diretos', () => {
-    state.role = 'admin';
-    sidebar();
-    const navigation = screen.getByRole('navigation', { name: 'Navegação da empresa' });
+    expect(within(within(navigation).getByRole('region', { name: 'Configurações' })).getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Geral', 'Aparência', 'Jornada e dispositivos', 'Biometria facial', 'Cálculo de extras',
+      'Controle de acesso', 'Integrações', 'Backup e dados', 'Minha assinatura',
+    ]);
     for (const module of modules) {
-      const trigger = within(navigation).getByRole('button', { name: module.title });
-      fireEvent.click(trigger);
-      expect(trigger).toHaveAttribute('aria-expanded', 'true');
-      const moduleContent = within(trigger.parentElement!);
+      const section = within(navigation).getByRole('region', { name: module.title });
       for (const [title, href] of module.links) {
-        expect(moduleContent.getByRole('link', { name: title })).toHaveAttribute('href', href);
+        expect(within(section).getByRole('link', { name: title })).toHaveAttribute('href', href);
       }
     }
     expect(within(navigation).getByRole('link', { name: 'Página inicial' })).toHaveAttribute('href', '/dashboard');
@@ -117,73 +113,42 @@ describe('navegação da empresa', () => {
     state.role = role;
     sidebar();
     expect(screen.getByRole('link', { name: 'Página inicial' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Relatórios' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Espelho de ponto' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Portal do funcionário' })).toBeInTheDocument();
     expect(Boolean(screen.queryByRole('link', { name: 'Quiosque' }))).toBe(kiosk);
-    expect(Boolean(screen.queryByRole('button', { name: 'Empresa e estrutura' }))).toBe(management);
-    expect(Boolean(screen.queryByRole('button', { name: 'Pessoas e horários' }))).toBe(management);
-    expect(Boolean(screen.queryByRole('button', { name: 'Planejamento e escalas' }))).toBe(management);
-    expect(Boolean(screen.queryByRole('button', { name: 'Ponto e ajustes' }))).toBe(management);
-    expect(Boolean(screen.queryByRole('button', { name: 'Configurações' }))).toBe(administration);
-    expect(Boolean(screen.queryByRole('region', { name: 'Cadastro inicial' }))).toBe(management);
-    expect(Boolean(screen.queryByRole('region', { name: 'Gestão da jornada' }))).toBe(management);
-    expect(Boolean(screen.queryByRole('region', { name: 'Administração' }))).toBe(administration);
+    for (const title of ['Empresa e estrutura', 'Pessoas e horários', 'Planejamento e escalas', 'Ponto e ajustes']) {
+      expect(Boolean(screen.queryByRole('region', { name: title }))).toBe(management);
+    }
+    expect(Boolean(screen.queryByRole('region', { name: 'Configurações' }))).toBe(administration);
+    expect(Boolean(screen.queryByRole('link', { name: 'Controle de acesso' }))).toBe(administration);
   });
 
-  it('abre o módulo e marca a página correspondente em rotas semelhantes ou aninhadas', () => {
+  it('marca somente a página ativa em rotas semelhantes ou aninhadas', () => {
     sidebar('/cadastros/funcionarios-demitidos');
-    expect(screen.getByRole('button', { name: 'Pessoas e horários' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'Funcionários desligados' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Funcionários' })).not.toHaveAttribute('aria-current');
     expect(workspaceLocation('/cadastros/funcionarios/123')).toEqual({ section: 'Pessoas e horários', page: 'Funcionários' });
     expect(workspaceLocation('/movimentacoes/escala-mensal')).toEqual({ section: 'Planejamento e escalas', page: 'Escala mensal' });
+    expect(workspaceLocation('/config/extras')).toEqual({ section: 'Configurações', page: 'Cálculo de extras' });
     expect(workspaceLocation('/dashboard')).toEqual({ section: 'Visão geral', page: 'Página inicial' });
     expect(workspaceLocation('/desconhecida')).toEqual({ section: 'Gestão', page: 'Área de trabalho' });
   });
 
-  it('abre as configurações para a rota administrativa ativa', () => {
-    state.role = 'admin';
-    sidebar('/config/extras');
-    expect(screen.getByRole('button', { name: 'Configurações' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('link', { name: 'Cálculo de extras' })).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('abre o módulo ao mudar de rota e permite fechá-lo manualmente', () => {
+  it('atualiza a página ativa ao navegar, mantendo os demais links visíveis', () => {
     function SidebarWithNavigation() {
       const navigate = useNavigate();
       return <><AppSidebar /><button onClick={() => navigate('/movimentacoes/abonos')}>Ir para abonos</button></>;
     }
     sidebar('/dashboard', <SidebarWithNavigation />);
-    const pointModule = screen.getByRole('button', { name: 'Ponto e ajustes' });
-    expect(pointModule).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'Ir para abonos' }));
-    expect(pointModule).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'Abonos' })).toHaveAttribute('aria-current', 'page');
-    fireEvent.click(pointModule);
-    expect(pointModule).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('link', { name: 'Abonos' })).not.toBeInTheDocument();
-  });
-
-  it('expande o menu recolhido ao abrir um módulo e informa corretamente seu estado', () => {
-    function CollapsedSidebar() {
-      const [collapsed, setCollapsed] = React.useState(true);
-      return <AppSidebar collapsed={collapsed} onToggle={() => setCollapsed(false)} />;
-    }
-    sidebar('/cartao-ponto', <CollapsedSidebar />);
-    const pointModule = screen.getByRole('button', { name: 'Ponto e ajustes' });
-    expect(pointModule).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('link', { name: 'Cartão de ponto' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Página inicial' })).toHaveAttribute('title', 'Página inicial');
-    fireEvent.click(pointModule);
-    expect(pointModule).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('link', { name: 'Cartão de ponto' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Empresas' })).toBeInTheDocument();
   });
 
   it('mantém URLs HashRouter e o domínio público do quiosque', () => {
     state.organization = { slug: 'nome-interno', domain_slug: 'nome-publico' };
     window.history.replaceState(null, '', '/#/dashboard');
     render(<HashRouter><AppSidebar /></HashRouter>);
-    fireEvent.click(screen.getByRole('button', { name: 'Planejamento e escalas' }));
     expect(screen.getByRole('link', { name: 'Escala mensal' })).toHaveAttribute('href', '#/movimentacoes/escala-mensal');
     expect(screen.getByRole('link', { name: 'Quiosque' })).toHaveAttribute('href', 'https://nome-publico-quiosque.wfponto.com.br/');
   });

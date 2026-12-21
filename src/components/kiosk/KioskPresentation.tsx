@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Building2, ClipboardList, Clock3, LayoutGrid, LockKeyhole, Menu, Moon, Sun, Wifi, WifiOff, X } from 'lucide-react';
+import { Bell, Building2, ClipboardList, Clock3, LayoutGrid, LockKeyhole, LogOut, Menu, Moon, Sun, Wifi, WifiOff, X } from 'lucide-react';
 import './kiosk-presentation.css';
 
 type Connection = 'online' | 'offline' | 'unavailable' | 'checking';
@@ -10,6 +10,8 @@ interface KioskPresentationProps {
   registerLabel: string; registerAction?: React.ReactNode; capture?: React.ReactNode; captureActive?: boolean;
   receipt?: React.ReactNode; lastRecord?: string;
   dark?: boolean; onToggleTheme?: () => void; themeNotice?: string; accent?: string; accentText?: string;
+  onDisconnect?: (email: string, password: string) => Promise<void>;
+  disconnectBlocked?: boolean; disconnectBusy?: boolean; disconnectError?: string;
 }
 
 function LiveClock({ clockTime, timezone }: { clockTime: () => number; timezone: string }) {
@@ -37,8 +39,8 @@ function LiveClock({ clockTime, timezone }: { clockTime: () => number; timezone:
 
 export function KioskPresentation({ organization, location, logo, timezone, clockTime, clockVerified, connection, name,
   status, state, onRegister, registerDisabled, registerLabel, registerAction, capture, captureActive, receipt, lastRecord,
-  dark, onToggleTheme, themeNotice, accent, accentText }: KioskPresentationProps) {
-  const [panel, setPanel] = useState<'menu' | 'notifications' | 'records' | 'unit' | null>(null);
+  dark, onToggleTheme, themeNotice, accent, accentText, onDisconnect, disconnectBlocked, disconnectBusy, disconnectError }: KioskPresentationProps) {
+  const [panel, setPanel] = useState<'menu' | 'disconnect' | 'notifications' | 'records' | 'unit' | null>(null);
   useEffect(() => { if (state === 'idle') setPanel(null); }, [state]);
   const firstName = name?.trim().split(/\s+/)[0];
   const connectionLabel = ({ online: 'Online', offline: 'Offline', unavailable: 'Serviço indisponível', checking: 'Verificando conexão' } as const)[connection];
@@ -52,8 +54,9 @@ export function KioskPresentation({ organization, location, logo, timezone, cloc
         <button type="button" className="kiosk-presentation__icon-button" onClick={() => togglePanel('notifications')} aria-label="Avisos de conexão" aria-expanded={panel === 'notifications'}><Bell aria-hidden="true"/>{connection !== 'online' && <span className="kiosk-presentation__alert-dot"/>}</button>
       </header>
       {panel && <section className="kiosk-presentation__panel" aria-live="polite">
-        <button type="button" className="kiosk-presentation__panel-close" onClick={() => setPanel(null)} aria-label="Fechar"><X size={19}/></button>
-        {panel === 'menu' && <><h2>Quiosque</h2><p>{organization}</p><p>{location}</p>{onToggleTheme && <button type="button" className="kiosk-presentation__panel-action" onClick={onToggleTheme}>{dark ? <Sun size={18}/> : <Moon size={18}/>} {dark ? 'Ativar modo claro' : 'Ativar modo escuro'}</button>}{themeNotice && <p>{themeNotice}</p>}</>}
+        <button type="button" className="kiosk-presentation__panel-close" onClick={() => setPanel(null)} aria-label="Fechar" disabled={disconnectBusy}><X size={19}/></button>
+        {panel === 'menu' && <><h2>Quiosque</h2><p>{organization}</p><p>{location}</p>{onToggleTheme && <button type="button" className="kiosk-presentation__panel-action" onClick={onToggleTheme}>{dark ? <Sun size={18}/> : <Moon size={18}/>} {dark ? 'Ativar modo claro' : 'Ativar modo escuro'}</button>}{themeNotice && <p>{themeNotice}</p>}{onDisconnect && <><button type="button" className="kiosk-presentation__panel-action" onClick={() => setPanel('disconnect')} disabled={disconnectBlocked || disconnectBusy}><LogOut size={18} aria-hidden="true"/> Desconectar quiosque</button>{disconnectBlocked && <p>Conclua a identificação ou confira a tentativa pendente antes de desconectar.</p>}</>}</>}
+        {panel === 'disconnect' && onDisconnect && <><h2>Desconectar este quiosque</h2><p>Um administrador da empresa deve confirmar a desconexão deste aparelho. Antes, confira se não há registro em andamento ou pendente em outra aba.</p><form className="kiosk-presentation__disconnect-form" autoComplete="off" onSubmit={event=>{event.preventDefault();if(disconnectBlocked||disconnectBusy)return;const form=event.currentTarget;const values=new FormData(form);const email=String(values.get('email')||'').trim();const password=String(values.get('password')||'');form.reset();void onDisconnect(email,password);}}><label htmlFor="disconnect-email">E-mail do administrador</label><input id="disconnect-email" name="email" type="email" autoComplete="off" required disabled={disconnectBlocked||disconnectBusy}/><label htmlFor="disconnect-password">Senha do administrador</label><input id="disconnect-password" name="password" type="password" autoComplete="new-password" required disabled={disconnectBlocked||disconnectBusy}/>{disconnectError&&<p role="alert">{disconnectError}</p>}<button type="submit" className="kiosk-presentation__panel-action" disabled={disconnectBlocked||disconnectBusy}>{disconnectBusy?'Desconectando…':'Confirmar desconexão'}</button></form><button type="button" className="kiosk-presentation__panel-action" onClick={() => setPanel('menu')} disabled={disconnectBusy}>Voltar ao menu</button></>}
         {panel === 'notifications' && <><h2>Avisos de conexão</h2><p>{connectionLabel}. {connection === 'online' ? 'O serviço está disponível.' : 'Procure o responsável se a conexão não for restabelecida.'}</p></>}
         {panel === 'records' && <><h2>Registros</h2><p>A consulta de registros está indisponível neste quiosque. Procure o responsável pela empresa.</p></>}
         {panel === 'unit' && <><h2>Unidade</h2><p>{location}</p><p>{organization}</p></>}

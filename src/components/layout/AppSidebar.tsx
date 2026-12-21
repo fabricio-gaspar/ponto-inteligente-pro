@@ -2,12 +2,9 @@ import React, { useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
-  Building2, Users, Clock, LayoutDashboard, Settings, ChevronDown, ChevronRight,
+  Building2, Users, Clock, LayoutDashboard, Settings, ChevronRight,
   MonitorSmartphone, Calendar, ClipboardCheck, BarChart3, HelpCircle, LogOut, UserCircle,
 } from 'lucide-react';
-import {
-  Collapsible, CollapsibleContent, CollapsibleTrigger,
-} from '@/components/ui/collapsible';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganization, type OrganizationRole } from '@/contexts/OrganizationContext';
@@ -51,9 +48,9 @@ const menuSections: MenuSection[] = [
     ] },
     { title: 'Ponto e ajustes', icon: ClipboardCheck, access: 'manager', children: [
       { title: 'Batidas', href: '/movimentacoes/batidas' },
-      { title: 'Cartão de ponto', href: '/cartao-ponto' },
       { title: 'Justificativas', href: '/movimentacoes/justificativas' },
       { title: 'Abonos', href: '/movimentacoes/abonos' },
+      { title: 'Cartão de ponto', href: '/cartao-ponto' },
     ] },
   ] },
   { title: 'Análise', items: [
@@ -73,13 +70,13 @@ const menuSections: MenuSection[] = [
     { title: 'Configurações', icon: Settings, access: 'admin', children: [
       { title: 'Geral', href: '/config/geral' },
       { title: 'Aparência', href: '/config/aparencia' },
-      { title: 'Cálculo de extras', href: '/config/extras' },
       { title: 'Jornada e dispositivos', href: '/config/rep' },
-      { title: 'Controle de acesso', href: '/config/usuarios' },
-      { title: 'Minha assinatura', href: '/config/minha-assinatura' },
-      { title: 'Backup e dados', href: '/config/backup' },
-      { title: 'Integrações', href: '/config/integracoes' },
       { title: 'Biometria facial', href: '/config/biometria' },
+      { title: 'Cálculo de extras', href: '/config/extras' },
+      { title: 'Controle de acesso', href: '/config/usuarios' },
+      { title: 'Integrações', href: '/config/integracoes' },
+      { title: 'Backup e dados', href: '/config/backup' },
+      { title: 'Minha assinatura', href: '/config/minha-assinatura' },
     ] },
   ] },
 ];
@@ -99,8 +96,6 @@ export function workspaceLocation(path: string): { section: string; page: string
 
 
 interface AppSidebarProps {
-  collapsed?: boolean;
-  onToggle?: () => void;
   brandName?: string;
   brandLogo?: string | null;
 }
@@ -121,177 +116,98 @@ const REQUIRED_LEVEL = {
   admin: 3,
 };
 
-export function AppSidebar({ collapsed = false, onToggle, brandName, brandLogo }: AppSidebarProps) {
+export function AppSidebar({ brandName, brandLogo }: AppSidebarProps) {
   const location = useLocation();
+  const navigationRef = React.useRef<HTMLElement>(null);
   const navigate = useNavigate();
   const { activeRole, activeOrganization } = useOrganization();
   const kioskTarget = kioskNavigationTarget(activeOrganization?.slug, activeOrganization?.domain_slug);
   const visibleSections = useMemo(
-    () => menuSections.map((section) => ({
-      ...section,
-      items: section.items.filter((item) =>
-        (ACCESS_LEVEL[activeRole || 'auditor'] ?? 0) >= REQUIRED_LEVEL[item.access]),
-    })).filter((section) => section.items.length > 0),
+    () => menuSections.flatMap((section) => {
+      const items = section.items.filter((item) =>
+        (ACCESS_LEVEL[activeRole || 'auditor'] ?? 0) >= REQUIRED_LEVEL[item.access]);
+      const direct = items.filter((item) => item.href);
+      const groups = items.filter((item) => item.children).map((item) => ({
+        title: item.title,
+        items: item.children!.map((child) => ({ ...child, icon: item.icon })),
+      }));
+      return [...(direct.length ? [{ title: section.title, items: direct }] : []), ...groups];
+    }),
     [activeRole],
   );
-
-  // Initialize open menus based on active route, and keep them open until manually closed
-  const [openMenus, setOpenMenus] = React.useState<string[]>(() => {
-    const initial: string[] = [];
-    visibleSections.flatMap((section) => section.items).forEach((item) => {
-      if (item.children?.some((child) => matchesRoute(location.pathname, child.href))) initial.push(item.title);
-    });
-    return initial;
-  });
-
-  // When route changes, ensure the parent group of the active route is open
-  React.useEffect(() => {
-    visibleSections.flatMap((section) => section.items).forEach((item) => {
-      if (item.children?.some((child) => matchesRoute(location.pathname, child.href))) {
-        setOpenMenus((prev) => (prev.includes(item.title) ? prev : [...prev, item.title]));
-      }
-    });
-  }, [location.pathname, visibleSections]);
   const { config } = useSystemConfig();
   const { signOut } = useAuth();
 
   const isActive = (href: string) => matchesRoute(location.pathname, href);
-  const isParentActive = (children?: { href: string }[]) =>
-    children?.some(child => matchesRoute(location.pathname, child.href));
-
-  const toggleMenu = (title: string) => {
-    if (collapsed && onToggle) {
-      setOpenMenus(prev => prev.includes(title) ? prev : [...prev, title]);
-      onToggle();
-      return;
-    }
-    setOpenMenus(prev =>
-      prev.includes(title) ? prev.filter(m => m !== title) : [...prev, title]
-    );
-  };
-
+  React.useEffect(() => {
+    navigationRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [location.pathname, activeRole]);
   const handleSignOut = async () => {
     await signOut();
     navigate('/auth', { replace: true });
   };
 
   return (
-    <aside className={cn(
-      "manager-sidebar flex flex-col h-dvh bg-sidebar border-r border-sidebar-border transition-all duration-300",
-      collapsed ? "w-16" : "w-64"
-    )}>
+    <aside className="manager-sidebar flex h-dvh w-64 flex-col border-r border-sidebar-border bg-sidebar">
       {/* Logo */}
       <div className="flex items-center h-16 px-4 border-b border-sidebar-border">
         <Link to="/" aria-label="Ir para a página inicial" className="flex items-center gap-3 min-w-0">
-          {(brandLogo || config.logo) && !collapsed ? (
+          {(brandLogo || config.logo) ? (
             <img src={brandLogo || config.logo || undefined} alt={`Logotipo de ${brandName || config.systemTitle}`} className="h-9 w-auto max-w-[70px] rounded object-contain" />
           ) : (
             <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center flex-shrink-0">
               <Clock className="w-5 h-5 text-primary-foreground" />
             </div>
           )}
-          {!collapsed && <div className="flex flex-col min-w-0">
+          <div className="flex flex-col min-w-0">
             <span className="font-semibold text-sidebar-foreground text-[13px] truncate">{brandName || config.systemTitle}</span>
             <span className="text-[10px] text-sidebar-foreground/60">Gestão de jornada</span>
-          </div>}
+          </div>
         </Link>
       </div>
 
       {/* Navigation */}
-      <nav aria-label="Navegação da empresa" className="flex-1 space-y-4 overflow-y-auto px-2 py-4 scrollbar-thin">
-        {visibleSections.map((section, index) => (
-        <section key={section.title} aria-label={section.title}>
-          {collapsed
-            ? index > 0 && <div className="mx-3 mb-2 border-t border-sidebar-border" aria-hidden="true" />
-            : <h2 className="mb-1 px-3 text-[11px] font-semibold leading-4 text-sidebar-foreground/70">{section.title}</h2>}
-          <ul className="space-y-0.5">
-            {section.items.map((item) => (
-              <li key={item.title}>
-                {item.children ? (
-                  <Collapsible open={!collapsed && openMenus.includes(item.title)} onOpenChange={() => toggleMenu(item.title)}>
-                    <CollapsibleTrigger aria-label={collapsed ? item.title : undefined} title={collapsed ? item.title : undefined} className={cn(
-                      "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors motion-reduce:transition-none",
-                      "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground",
-                      collapsed && "justify-center px-0",
-                      isParentActive(item.children)
-                        ? "bg-sidebar-accent/50 text-sidebar-primary"
-                        : "text-sidebar-foreground/80"
-                    )}>
-                      <item.icon aria-hidden="true" className="h-[19px] w-[19px] flex-shrink-0" />
-                      {!collapsed && (
-                        <>
-                          <span className="flex-1 text-left">{item.title}</span>
-                          <ChevronDown aria-hidden="true" className={cn(
-                            "h-4 w-4 flex-shrink-0 text-sidebar-foreground/60 transition-transform duration-200 motion-reduce:transition-none",
-                            openMenus.includes(item.title) && "rotate-180"
-                          )} />
-                        </>
+      <nav ref={navigationRef} aria-label="Navegação da empresa" className="flex-1 space-y-4 overflow-y-auto px-2 py-4 scrollbar-thin">
+        {visibleSections.map((section) => (
+          <section key={section.title} aria-label={section.title}>
+            <h2 className="mb-1 px-3 text-[11px] font-semibold leading-4 text-sidebar-foreground/70">{section.title}</h2>
+            <ul className="space-y-0.5">
+              {section.items.map((item) => {
+                const href = item.href!;
+                return (
+                  <li key={href}>
+                    <Link
+                      to={href === '/terminal' ? kioskTarget : href}
+                      aria-current={isActive(href) ? 'page' : undefined}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors motion-reduce:transition-none",
+                        "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground",
+                        isActive(href) ? "bg-sidebar-accent font-semibold text-sidebar-primary" : "text-sidebar-foreground/80"
                       )}
-                    </CollapsibleTrigger>
-                    {!collapsed && (
-                      <CollapsibleContent className="mt-0.5 space-y-0.5">
-                        {item.children.map((child) => (
-                          <Link
-                            key={child.href}
-                            to={child.href}
-                            aria-current={isActive(child.href) ? 'page' : undefined}
-                            className={cn(
-                              "flex items-center gap-2 rounded-lg py-2 pl-10 pr-3 text-[13px] transition-colors motion-reduce:transition-none",
-                              "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground",
-                              isActive(child.href)
-                                ? "bg-sidebar-accent font-semibold text-sidebar-primary"
-                                : "text-sidebar-foreground/75"
-                            )}
-                          >
-                            <ChevronRight aria-hidden="true" className={cn(
-                              "h-3 w-3 flex-shrink-0",
-                              isActive(child.href) ? "text-sidebar-primary" : "text-sidebar-foreground/50"
-                            )} />
-                            <span>{child.title}</span>
-                          </Link>
-                        ))}
-                      </CollapsibleContent>
-                    )}
-                  </Collapsible>
-                ) : (
-                  <Link
-                    to={item.href === '/terminal' ? kioskTarget : item.href || '/'}
-                    aria-label={collapsed ? item.title : undefined}
-                    aria-current={isActive(item.href || '') ? 'page' : undefined}
-                    title={collapsed ? item.title : undefined}
-                    className={cn(
-                      "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors motion-reduce:transition-none",
-                      "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-foreground",
-                      collapsed && "justify-center px-0",
-                      isActive(item.href || '')
-                        ? "bg-sidebar-accent font-semibold text-sidebar-primary"
-                        : "text-sidebar-foreground/80"
-                    )}
-                  >
-                    <item.icon aria-hidden="true" className="h-[19px] w-[19px] flex-shrink-0" />
-                    {!collapsed && <span>{item.title}</span>}
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
+                    >
+                      <item.icon aria-hidden="true" className="h-[19px] w-[19px] flex-shrink-0" />
+                      <span className="min-w-0 flex-1">{item.title}</span>
+                      <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0 text-sidebar-foreground/50" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         ))}
       </nav>
 
       {/* Footer */}
       <div className="border-t border-sidebar-border p-2">
-        <Link to="/ajuda" aria-label={collapsed ? 'Ajuda' : undefined} title={collapsed ? 'Ajuda' : undefined} className="flex items-center gap-3 px-3 py-2 text-[13px] text-sidebar-foreground/60 hover:bg-sidebar-accent rounded-md transition-colors">
+        <Link to="/ajuda" className="flex items-center gap-3 px-3 py-2 text-[13px] text-sidebar-foreground/60 hover:bg-sidebar-accent rounded-md transition-colors">
           <HelpCircle className="w-[18px] h-[18px]" />
-          {!collapsed && <span>Ajuda</span>}
+          <span>Ajuda</span>
         </Link>
-        <button onClick={handleSignOut} aria-label={collapsed ? 'Sair' : undefined} title={collapsed ? 'Sair' : undefined} className="flex items-center gap-3 px-3 py-2 text-[13px] w-full hover:bg-sidebar-accent rounded-md transition-colors text-red-300">
+        <button onClick={handleSignOut} className="flex items-center gap-3 px-3 py-2 text-[13px] w-full hover:bg-sidebar-accent rounded-md transition-colors text-red-300">
           <LogOut className="w-[18px] h-[18px]" />
-          {!collapsed && <span>Sair</span>}
+          <span>Sair</span>
         </button>
-        {!collapsed && (
-          <p className="text-[10px] text-sidebar-foreground/60 px-3 pt-1">v1.0.0 • Edição Comercial</p>
-        )}
+        <p className="text-[10px] text-sidebar-foreground/60 px-3 pt-1">v1.0.0 • Edição Comercial</p>
       </div>
     </aside>
   );

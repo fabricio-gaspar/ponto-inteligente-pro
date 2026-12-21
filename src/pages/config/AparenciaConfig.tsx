@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useAppearanceConfig, type AppearanceConfig } from '@/hooks/useAppearanceConfig';
+import { defaultAppearance, useAppearanceConfig, type AppearanceConfig } from '@/hooks/useAppearanceConfig';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -11,7 +11,8 @@ import { Palette, Save, Sun, Moon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 const colorPresets = [
-  { label: 'Azul (Padrão)', value: '217 91% 60%' },
+  { label: 'Grafite (Padrão)', value: defaultAppearance.primaryColor },
+  { label: 'Azul', value: '217 91% 60%' },
   { label: 'Verde', value: '142 76% 36%' },
   { label: 'Roxo', value: '262 83% 58%' },
   { label: 'Vermelho', value: '0 84% 60%' },
@@ -57,6 +58,8 @@ export default function AparenciaConfig() {
                 {colorPresets.map(color => (
                   <button
                     key={color.value}
+                    type="button"
+                    aria-pressed={config.primaryColor === color.value}
                     onClick={() => setConfig(p => ({ ...p, primaryColor: color.value }))}
                     className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-colors ${
                       config.primaryColor === color.value ? 'border-primary bg-primary/10' : 'border-border hover:border-primary/50'

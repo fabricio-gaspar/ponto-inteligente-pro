@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppLayout } from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -37,6 +37,7 @@ const roleLabels: Record<MembershipRole, string> = {
 
 export default function UsuariosConfig() {
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [usersOrganization, setUsersOrganization] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showInvite, setShowInvite] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
@@ -44,6 +45,7 @@ export default function UsuariosConfig() {
   const [inviteRole, setInviteRole] = useState<MembershipRole>('operator');
   const [inviteConfirmed, setInviteConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const loadSequence = useRef(0);
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
   const { activeOrganization, activeOrganizationId, activeRole } = useOrganization();
@@ -61,23 +63,28 @@ export default function UsuariosConfig() {
   }, [activeOrganizationId]);
 
   const loadUsers = useCallback(async () => {
-    if (!activeOrganizationId) return;
+    const sequence = ++loadSequence.current;
+    setUsers([]);
+    setUsersOrganization(activeOrganizationId);
+    if (!activeOrganizationId) { setLoading(false); return; }
     setLoading(true);
     try {
-      setUsers(await invoke<UserRow[]>('list'));
+      const members = await invoke<UserRow[]>('list');
+      if (sequence === loadSequence.current) setUsers(members);
     } catch (cause) {
-      toast({
+      if (sequence === loadSequence.current) toast({
         title: 'Falha ao carregar acessos',
         description: cause instanceof Error ? cause.message : 'Erro inesperado.',
         variant: 'destructive',
       });
     } finally {
-      setLoading(false);
+      if (sequence === loadSequence.current) setLoading(false);
     }
   }, [activeOrganizationId, invoke, toast]);
 
   useEffect(() => {
     void loadUsers();
+    return () => { loadSequence.current += 1; };
   }, [loadUsers]);
 
   const handleChangeRole = async (userId: string, role: MembershipRole) => {
@@ -179,7 +186,7 @@ export default function UsuariosConfig() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {loading ? (
+            {loading || usersOrganization !== activeOrganizationId ? (
               <div className="flex justify-center py-10">
                 <Loader2 className="h-6 w-6 animate-spin" />
               </div>
@@ -263,12 +270,13 @@ export default function UsuariosConfig() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label>Nome</Label>
-              <Input value={inviteName} onChange={(event) => setInviteName(event.target.value)} />
+              <Label htmlFor="invite-name">Nome</Label>
+              <Input id="invite-name" value={inviteName} onChange={(event) => setInviteName(event.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>E-mail</Label>
+              <Label htmlFor="invite-email">E-mail</Label>
               <Input
+                id="invite-email"
                 type="email"
                 value={inviteEmail}
                 onChange={(event) => { setInviteEmail(event.target.value); setInviteConfirmed(false); }}

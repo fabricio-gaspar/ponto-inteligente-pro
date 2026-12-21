@@ -509,16 +509,63 @@ Deno.serve(async (req) => {
         invitationSent = true;
       }
 
-      const { error: membershipError } = await supabase
-        .from("organization_memberships")
-        .upsert({
-          organization_id: body.organizationId,
-          user_id: invitedUser.id,
-          role,
-          ativo: true,
-          invited_by: actor.userId,
-        }, { onConflict: "organization_id,user_id" });
-      if (membershipError) throw membershipError;
+      const { data: existingMembership, error: membershipReadError } =
+        await supabase
+          .from("organization_memberships")
+          .select("role, ativo")
+          .eq("organization_id", body.organizationId)
+          .eq("user_id", invitedUser.id)
+          .maybeSingle();
+      if (membershipReadError) throw membershipReadError;
+
+      if (existingMembership?.role === "owner" && role !== "owner") {
+        if (actor.role !== "owner" && actor.role !== "platform_admin") {
+          throw new HttpError(
+            403,
+            "Somente o proprietário pode alterar esse perfil.",
+          );
+        }
+        // Owner changes must use the dedicated action and its last-owner check.
+        throw new HttpError(
+          409,
+          "Altere o perfil do proprietário pelo Controle de Acesso.",
+        );
+      }
+
+      if (existingMembership) {
+        const { data: updatedMembership, error } = await supabase
+          .from("organization_memberships")
+          .update({ role, ativo: true, invited_by: actor.userId })
+          .eq("organization_id", body.organizationId)
+          .eq("user_id", invitedUser.id)
+          .eq("role", existingMembership.role)
+          .eq("ativo", existingMembership.ativo)
+          .select("user_id")
+          .maybeSingle();
+        if (error) throw error;
+        if (!updatedMembership) {
+          throw new HttpError(
+            409,
+            "O vínculo foi alterado. Atualize e tente novamente.",
+          );
+        }
+      } else {
+        const { error } = await supabase.from("organization_memberships")
+          .insert({
+            organization_id: body.organizationId,
+            user_id: invitedUser.id,
+            role,
+            ativo: true,
+            invited_by: actor.userId,
+          });
+        if (error?.code === "23505") {
+          throw new HttpError(
+            409,
+            "O vínculo foi alterado. Atualize e tente novamente.",
+          );
+        }
+        if (error) throw error;
+      }
 
       await supabase.from("audit_logs").insert({
         organization_id: body.organizationId,

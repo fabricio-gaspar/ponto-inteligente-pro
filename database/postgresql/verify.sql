@@ -14,8 +14,8 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public';
-  IF actual <> 68 THEN
-    RAISE EXCEPTION 'Esperadas 68 funções públicas; encontradas %', actual;
+  IF actual <> 70 THEN
+    RAISE EXCEPTION 'Esperadas 70 funções públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -38,8 +38,8 @@ BEGIN
   FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public';
-  IF actual <> 86 THEN
-    RAISE EXCEPTION 'Esperadas 86 políticas públicas; encontradas %', actual;
+  IF actual <> 84 THEN
+    RAISE EXCEPTION 'Esperadas 84 políticas públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -99,6 +99,11 @@ INSERT INTO public.companies (
 INSERT INTO public.organization_subscriptions (organization_id, plan, status, employee_limit) VALUES
   ('20000000-0000-4000-8000-000000000001', 'trial', 'trialing', 50),
   ('20000000-0000-4000-8000-000000000002', 'trial', 'trialing', 50);
+
+-- Verify kiosk device permissions using only this disposable transaction.
+\ir verify-kiosk-device-security.sql
+\ir verify-rep-config-cas.sql
+\ir verify-kiosk-disconnect.sql
 
 SET ROLE authenticated;
 SELECT set_config(

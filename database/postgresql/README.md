@@ -11,7 +11,7 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `001-compatibility.sql` | Papéis de acesso e camada mínima de compatibilidade para `auth`, `storage` e extensões |
 | `002-tables.sql` | 47 tabelas públicas, dois enums, sequência, restrições e índices |
 | `003-functions.sql` | 44 funções públicas, incluindo integridade de marcações e regras de jornada |
-| `004-security.sql` | RLS, 83 políticas públicas, 47 triggers públicos, grants e revokes |
+| `004-security.sql` | RLS, 81 políticas públicas, 47 triggers públicos, grants e revokes |
 | `../../supabase/migrations/20261128160537_fiscal_punch_evidence.sql` | Evidências privadas de marcação |
 | `../../supabase/migrations/20261128163826_aej_dsr_banco_horas.sql` | Revisões de jornada, fechamento e banco |
 | `../../supabase/migrations/20261218100000_employee_employment_history.sql` | Histórico de vínculo, gatilho e proteção por organização |
@@ -27,9 +27,14 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `../../supabase/migrations/20270106000000_kiosk_public_domain_pairing.sql` | Espaço de nomes e vinculação por domínio público do quiosque |
 | `../../supabase/migrations/20270111000000_overtime_rule_versions.sql` | Regras de horas extras por organização, vigência e auditoria |
 | `../../supabase/migrations/20270112000000_numeric_kiosk_pairing.sql` | Código numérico de uso único e limite de tentativas por organização |
+| `../../supabase/migrations/20270113000000_company_rep_config_cas.sql` | Salvamento concorrente das regras por estabelecimento |
+| `../../supabase/migrations/20270114000000_disconnect_kiosk_device.sql` | Revogação e auditoria transacionais do quiosque |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
+| `verify-kiosk-device-security.sql` | Verificação das permissões dos quiosques dentro da transação de teste |
+| `verify-rep-config-cas.sql` | Verificação de permissões e concorrência das configurações |
+| `verify-kiosk-disconnect.sql` | Verificação de autenticação, isolamento e auditoria da desconexão |
 
-Com as migrações incluídas, a instalação final contém 50 tabelas e 68 funções públicas, 148 índices, 68 triggers e 86 políticas públicas.
+Com as migrações incluídas, a instalação final contém 50 tabelas e 70 funções públicas, 148 índices, 68 triggers e 84 políticas públicas.
 
 A estrutura foi extraída por definições de catálogo do banco atual, sem exportar seus registros. A origem usa PostgreSQL 17.6.
 

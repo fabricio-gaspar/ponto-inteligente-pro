@@ -19,7 +19,7 @@ it('vincula o código ao alias público e aceita o slug interno retornado pelo s
   let paired = false;
   mocks.invoke.mockImplementation(async (_name, { body }) => {
     if (body.action === 'pair') { paired = true; return ok({ paired: true }); }
-    if (body.action === 'status') return paired ? ok(config) : { data: null, error: { context: new Response('{}', { status: 401 }) } };
+    if (body.action === 'status') return paired ? ok(config) : { data: null, error: { context: new Response(JSON.stringify({ code: 'DEVICE_AUTH_REQUIRED' }), { status: 401 }) } };
     return ok({});
   });
   render(<MemoryRouter initialEntries={['/terminal']}><Terminal/></MemoryRouter>);

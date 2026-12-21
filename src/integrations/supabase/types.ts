@@ -2698,6 +2698,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      compare_and_set_company_rep_config: {
+        Args: {
+          p_organization_id: string
+          p_company_id: string
+          p_expected: Json
+          p_expected_is_sql_null: boolean
+          p_next: Json
+        }
+        Returns: { rep_config: Json }[]
+      }
       master_invoice_management: {
         Args: { p_action: string; p_payload?: Json }
         Returns: Json

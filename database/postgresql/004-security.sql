@@ -149,10 +149,6 @@ CREATE POLICY justificativas_select ON public.justificativas AS PERMISSIVE FOR S
 
 CREATE POLICY justificativas_write ON public.justificativas AS PERMISSIVE FOR ALL TO authenticated USING (can_manage_organization(organization_id)) WITH CHECK (can_manage_organization(organization_id));
 
-CREATE POLICY kiosk_devices_tenant_manage ON public.kiosk_devices AS PERMISSIVE FOR ALL TO authenticated USING (can_manage_organization(organization_id)) WITH CHECK (can_manage_organization(organization_id));
-
-CREATE POLICY kiosk_devices_tenant_select ON public.kiosk_devices AS PERMISSIVE FOR SELECT TO authenticated USING (is_organization_member(organization_id));
-
 CREATE POLICY notification_outbox_tenant_manage ON public.notification_outbox AS PERMISSIVE FOR ALL TO authenticated USING (can_manage_organization(organization_id)) WITH CHECK (can_manage_organization(organization_id));
 
 CREATE POLICY notification_outbox_tenant_select ON public.notification_outbox AS PERMISSIVE FOR SELECT TO authenticated USING (is_organization_member(organization_id));
@@ -664,14 +660,7 @@ GRANT SELECT ON TABLE public.justificativas TO service_role;
 GRANT UPDATE ON TABLE public.justificativas TO service_role;
 
 REVOKE ALL ON TABLE public.kiosk_devices FROM PUBLIC, anon, authenticated, service_role;
-GRANT DELETE ON TABLE public.kiosk_devices TO anon;
-GRANT INSERT ON TABLE public.kiosk_devices TO anon;
-GRANT SELECT ON TABLE public.kiosk_devices TO anon;
-GRANT UPDATE ON TABLE public.kiosk_devices TO anon;
-GRANT DELETE ON TABLE public.kiosk_devices TO authenticated;
-GRANT INSERT ON TABLE public.kiosk_devices TO authenticated;
-GRANT SELECT ON TABLE public.kiosk_devices TO authenticated;
-GRANT UPDATE ON TABLE public.kiosk_devices TO authenticated;
+-- Device access is restricted to the service; no end-user RLS policies exist.
 GRANT DELETE ON TABLE public.kiosk_devices TO service_role;
 GRANT INSERT ON TABLE public.kiosk_devices TO service_role;
 GRANT SELECT ON TABLE public.kiosk_devices TO service_role;

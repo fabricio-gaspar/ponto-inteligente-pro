@@ -1,5 +1,11 @@
 import { z } from "npm:zod@4.6.6";
-import { authorizeDevice, serviceClient } from "../_shared/access.ts";
+import { timingSafeEqual } from "node:crypto";
+import {
+  authorizeDevice,
+  authorizeUser,
+  serviceClient,
+} from "../_shared/access.ts";
+import { readDeviceCredentials } from "../_shared/device-credentials.ts";
 import { requirePaidFeature } from "../_shared/paid-access.ts";
 import { workdayKey } from "../_shared/workday.ts";
 import { requiresBiometrics } from "../_shared/biometric-policy.ts";
@@ -42,6 +48,7 @@ Deno.serve(async (req) => {
         slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80).optional(),
       }),
       z.object({ action: z.literal("status") }),
+      z.object({ action: z.literal("disconnect") }).strict(),
       z.object({ action: z.literal("history") }),
       z.object({
         action: z.literal("today"),
@@ -108,7 +115,74 @@ Deno.serve(async (req) => {
         },
       });
     }
-    const device = await authorizeDevice(req);
+    let device: Awaited<ReturnType<typeof authorizeDevice>>;
+    try {
+      device = await authorizeDevice(req);
+    } catch (cause) {
+      // A revoked device may be re-paired, but only after proving possession of
+      // its existing credential. Other authorization failures remain ambiguous.
+      if (
+        body.action !== "status" || !(cause instanceof HttpError) ||
+        cause.code !== "INVALID_DEVICE"
+      ) throw cause;
+      const credentials = readDeviceCredentials(req);
+      if (!credentials) throw cause;
+      const { data: previous, error } = await client.from("kiosk_devices")
+        .select("status,secret_hash").eq("public_id", credentials.publicId)
+        .maybeSingle();
+      if (error) {
+        throw new HttpError(503, "Não foi possível verificar o terminal.");
+      }
+      if (
+        previous?.status === "revoked" &&
+        typeof previous.secret_hash === "string"
+      ) {
+        const supplied = new TextEncoder().encode(
+          await digest(credentials.secret),
+        );
+        const stored = new TextEncoder().encode(previous.secret_hash);
+        if (
+          supplied.length === stored.length && timingSafeEqual(supplied, stored)
+        ) {
+          throw new HttpError(
+            401,
+            "Este terminal foi revogado.",
+            "DEVICE_REVOKED",
+          );
+        }
+      }
+      throw cause;
+    }
+    if (body.action === "disconnect") {
+      const actor = await authorizeUser(req, device.organizationId, [
+        "owner",
+        "admin",
+      ]);
+      const { data, error } = await client.rpc("disconnect_kiosk_device", {
+        p_organization_id: device.organizationId,
+        p_device_id: device.deviceId,
+        p_actor_id: actor.userId,
+      });
+      if (error?.code === "42501") {
+        throw new HttpError(403, "Sem permissão para desconectar o quiosque.");
+      }
+      if (error) {
+        throw new HttpError(503, "Não foi possível desconectar o quiosque.");
+      }
+      if (data !== true) {
+        throw new HttpError(409, "O vínculo deste terminal não foi alterado.");
+      }
+      return new Response(JSON.stringify({ disconnected: true }), {
+        status: 200,
+        headers: {
+          ...corsHeaders(req),
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Set-Cookie":
+            "__Host-ponto-terminal=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict",
+        },
+      });
+    }
     if (!device.companyId) {
       throw new HttpError(403, "Terminal sem estabelecimento autorizado.");
     }

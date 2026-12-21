@@ -1,6 +1,6 @@
 import { loadCommercialState } from '@/services/commercialAccessService';
 import { biometricThresholds, requiresBiometrics } from "../../../supabase/functions/_shared/biometric-policy";
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera, Clock, KeyRound, MapPin, MonitorSmartphone, Save, ShieldOff,
 } from 'lucide-react';
@@ -63,6 +63,14 @@ interface JourneyConfig {
   maxOfflineAgeHours: number;
 }
 
+interface ConfigSnapshot {
+  organizationId: string;
+  companyId: string;
+  companyName: string;
+  repConfig: Record<string, unknown> | null;
+  jsonNull: boolean;
+}
+
 const defaultConfig: JourneyConfig = {
   fullscreenAuto: true,
   somConfirmacao: true,
@@ -100,6 +108,8 @@ export function normalizedConfig(raw: Record<string, unknown>): JourneyConfig {
 
 export default function RepConfig() {
   const [config, setConfig] = useState<JourneyConfig>(defaultConfig);
+  const [configSnapshot, setConfigSnapshot] = useState<ConfigSnapshot | null>(null);
+  const [saving, setSaving] = useState(false);
   const [commercialState, setCommercialState] = useState(() => getCommercialPlanState());
   const [devices, setDevices] = useState<KioskDevice[]>([]);
   const [deviceName, setDeviceName] = useState('');
@@ -113,13 +123,72 @@ export default function RepConfig() {
     selectCompany,
     loading: loadingCompanies,
   } = useOrganizationCompanies();
+  const savedConfigs = useRef(new Map<string, {
+    company: NonNullable<typeof activeCompany>;
+    repConfig: Record<string, unknown>;
+  }>());
   const { toast } = useToast();
 
   useEffect(() => {
-    const raw = (activeCompany?.rep_config || {}) as Record<string, unknown>;
-    setConfig(normalizedConfig(raw));
-    if (!activeOrganizationId) return;
     let active = true;
+    const saved = savedConfigs.current.get(JSON.stringify([activeOrganizationId, activeCompanyId]));
+    const repConfig = saved && saved.company === activeCompany
+      ? saved.repConfig
+      : activeCompany?.rep_config ?? null;
+    const raw = repConfig ?? {};
+    setConfig(normalizedConfig(raw));
+    setConfigSnapshot(null);
+
+    if (activeOrganizationId && activeCompany && activeCompany.id === activeCompanyId) {
+      const snapshot = {
+        organizationId: activeOrganizationId,
+        companyId: activeCompany.id,
+        companyName: activeCompany.nome,
+        repConfig,
+      };
+      if (snapshot.repConfig === null) {
+        // Both SQL NULL and the JSON value null arrive as null in JavaScript.
+        void (async () => {
+          try {
+            const { data, error } = await supabase.from('companies')
+              .select('rep_config_text:rep_config::text')
+              .eq('organization_id', snapshot.organizationId)
+              .eq('id', snapshot.companyId)
+              .maybeSingle();
+            if (!active) return;
+            if (error || !data) {
+              toast({
+                title: 'Falha ao carregar configurações',
+                description: error?.message || 'Atualize a página e verifique seu acesso.',
+                variant: 'destructive',
+              });
+              return;
+            }
+            if (data.rep_config_text !== null && data.rep_config_text !== 'null') {
+              toast({
+                title: 'Configurações alteradas',
+                description: 'Atualize a página e confira as regras antes de salvar.',
+                variant: 'destructive',
+              });
+              return;
+            }
+            setConfigSnapshot({ ...snapshot, jsonNull: data.rep_config_text === 'null' });
+          } catch {
+            if (active) toast({ title: 'Falha ao carregar configurações', description: 'Atualize a página e tente novamente.', variant: 'destructive' });
+          }
+        })();
+      } else if (typeof snapshot.repConfig === 'object' && !Array.isArray(snapshot.repConfig)) {
+        setConfigSnapshot({ ...snapshot, jsonNull: false });
+      } else {
+        toast({
+          title: 'Configuração inválida',
+          description: 'A configuração do estabelecimento não é um objeto. Atualize a página e verifique os dados.',
+          variant: 'destructive',
+        });
+      }
+    }
+
+    if (!activeOrganizationId) return;
     void supabase.from('organization_subscriptions')
       .select('plan')
       .eq('organization_id', activeOrganizationId)
@@ -132,7 +201,7 @@ export default function RepConfig() {
         setCommercialState(getCommercialPlanState({ plan, repConfig: raw }));
       });
     return () => { active = false; };
-  }, [activeCompany, activeOrganizationId]);
+  }, [activeCompany, activeCompanyId, activeOrganizationId, toast]);
 
   const loadDevices = useCallback(async () => {
     if (!activeOrganizationId) return;
@@ -212,7 +281,10 @@ export default function RepConfig() {
   ) => setConfig((current) => ({ ...current, [key]: value }));
 
   const handleSave = async () => {
-    if (!activeCompanyId || !activeOrganizationId) {
+    if (saving) return;
+    if (!activeCompanyId || !activeOrganizationId || !configSnapshot
+      || configSnapshot.companyId !== activeCompanyId
+      || configSnapshot.organizationId !== activeOrganizationId) {
       toast({ title: 'Selecione um estabelecimento', variant: 'destructive' });
       return;
     }
@@ -250,19 +322,71 @@ export default function RepConfig() {
       });
       return;
     }
-    const { error } = await supabase
-      .from('companies')
-      .update({ rep_config: { ...activeCompany?.rep_config, ...config, biometriaAtiva: config.biometriaObrigatoria, validacaoBiometrica: config.biometriaObrigatoria } as unknown as Json })
-      .eq('organization_id', activeOrganizationId)
-      .eq('id', activeCompanyId);
-    if (error) {
-      toast({ title: 'Falha ao salvar', description: error.message, variant: 'destructive' });
-      return;
+    const journeyConfig = Object.fromEntries(
+      (Object.keys(defaultConfig) as (keyof JourneyConfig)[])
+        .filter((key) => key !== 'livenessMinConfidence' && key !== 'faceMatchThreshold')
+        .map((key) => [key, config[key]]),
+    );
+    const nextConfig = {
+      ...configSnapshot.repConfig,
+      ...journeyConfig,
+      biometriaAtiva: config.biometriaObrigatoria,
+      validacaoBiometrica: config.biometriaObrigatoria,
+    } as Json;
+
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.rpc('compare_and_set_company_rep_config', {
+        p_organization_id: activeOrganizationId,
+        p_company_id: activeCompanyId,
+        p_expected: configSnapshot.repConfig as Json,
+        p_expected_is_sql_null: configSnapshot.repConfig === null && !configSnapshot.jsonNull,
+        p_next: nextConfig,
+      });
+      if (error) {
+        toast({ title: 'Falha ao salvar', description: error.message, variant: 'destructive' });
+        return;
+      }
+      if (!data || data.length !== 1) {
+        toast({
+          title: 'Configurações não foram salvas',
+          description: 'As regras podem ter sido alteradas ou o estabelecimento pode estar indisponível. Atualize a página e verifique seu acesso antes de tentar novamente.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      const savedConfig = data[0].rep_config;
+      if (!savedConfig || typeof savedConfig !== 'object' || Array.isArray(savedConfig)) {
+        setConfigSnapshot((current) => current === configSnapshot ? null : current);
+        toast({
+          title: 'Não foi possível confirmar as regras salvas',
+          description: 'Atualize a página e confira a configuração do estabelecimento.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      if (activeCompany && activeCompany.id === activeCompanyId) {
+        savedConfigs.current.set(JSON.stringify([activeOrganizationId, activeCompanyId]), {
+          company: activeCompany,
+          repConfig: savedConfig,
+        });
+      }
+      setConfigSnapshot((current) => current === configSnapshot
+        ? { ...current, repConfig: savedConfig, jsonNull: false }
+        : current);
+      toast({
+        title: 'Regras atualizadas',
+        description: `Configurações de ${configSnapshot.companyName} salvas. As próximas marcações serão validadas pelo backend.`,
+      });
+    } catch (error) {
+      toast({
+        title: 'Falha ao salvar',
+        description: error instanceof Error ? error.message : 'Tente novamente.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSaving(false);
     }
-    toast({
-      title: 'Regras atualizadas',
-      description: 'As próximas marcações serão validadas pelo backend.',
-    });
   };
 
   return (
@@ -275,7 +399,7 @@ export default function RepConfig() {
               Regras operacionais aplicadas pelo servidor por estabelecimento
             </p>
           </div>
-          <Button onClick={handleSave}><Save className="mr-2 h-4 w-4" />Salvar</Button>
+          <Button onClick={handleSave} disabled={saving || !configSnapshot || configSnapshot.companyId !== activeCompanyId || configSnapshot.organizationId !== activeOrganizationId}><Save className="mr-2 h-4 w-4" />{saving ? 'Salvando…' : 'Salvar'}</Button>
         </div>
 
         <Separator />
@@ -287,7 +411,7 @@ export default function RepConfig() {
             <Select
               value={activeCompanyId}
               onValueChange={selectCompany}
-              disabled={loadingCompanies || companies.length === 0}
+              disabled={saving || loadingCompanies || companies.length === 0}
             >
               <SelectTrigger className="mt-2 max-w-md">
                 <SelectValue placeholder="Selecione o estabelecimento" />

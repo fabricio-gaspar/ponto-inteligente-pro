@@ -4,8 +4,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import Terminal from '@/pages/Terminal';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-const mocks=vi.hoisted(()=>({invoke:vi.fn(),getSession:vi.fn(),signOut:vi.fn(),mode:false}));
+const mocks=vi.hoisted(()=>({invoke:vi.fn(),getSession:vi.fn(),signOut:vi.fn(),createClient:vi.fn(),adminSignIn:vi.fn(),adminSignOut:vi.fn(),stopAutoRefresh:vi.fn(),apiOrigin:'',mode:false}));
+vi.mock('@supabase/supabase-js',()=>({createClient:mocks.createClient}));
 vi.mock('@/hooks/useTenantBranding',()=>({useTenantBranding:()=>({branding:null})}));
+vi.mock('@/services/tenantHostname',async importOriginal=>({...await importOriginal<typeof import('@/services/tenantHostname')>(),terminalApiUrl:()=>mocks.apiOrigin||window.location.origin}));
 vi.mock('@/services/terminalClient',()=>({terminalClient:{functions:{invoke:mocks.invoke}}}));
 vi.mock('@/services/terminalMode',()=>({isTerminalMode:()=>mocks.mode,setTerminalMode:(value:boolean)=>{mocks.mode=value;}}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{auth:{getSession:mocks.getSession,signOut:mocks.signOut}}}));
@@ -16,7 +18,7 @@ const config={organizationId:'10000000-0000-4000-8000-000000000001',companyId:'c
 const renderTerminal=(path='/terminal')=>render(<MemoryRouter initialEntries={[path]}><Terminal/></MemoryRouter>);
 const ok=(data:unknown)=>({data,error:null});
 const fail=(status:number,code?:string)=>({data:null,error:{context:new Response(JSON.stringify({error:'Erro de teste',code}),{status})}});
-beforeEach(()=>{mocks.mode=false;mocks.invoke.mockReset();mocks.getSession.mockReset();mocks.signOut.mockReset();sessionStorage.clear();Object.defineProperty(navigator,'onLine',{configurable:true,value:true});Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop:vi.fn()}]})}});});
+beforeEach(()=>{mocks.mode=false;mocks.apiOrigin='';mocks.invoke.mockReset();mocks.getSession.mockReset();mocks.signOut.mockReset();mocks.createClient.mockReset();mocks.adminSignIn.mockReset();mocks.adminSignOut.mockReset();mocks.stopAutoRefresh.mockReset();mocks.createClient.mockImplementation(()=>({auth:{signInWithPassword:mocks.adminSignIn,signOut:mocks.adminSignOut,stopAutoRefresh:mocks.stopAutoRefresh}}));mocks.adminSignIn.mockResolvedValue({data:{session:{access_token:'synthetic-admin-token'}},error:null});mocks.adminSignOut.mockResolvedValue({error:null});mocks.stopAutoRefresh.mockResolvedValue(undefined);sessionStorage.clear();Object.defineProperty(navigator,'onLine',{configurable:true,value:true});Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[{stop:vi.fn()}]})}});});
 afterEach(()=>{cleanup();sessionStorage.clear();});
 it('recusa usar um aparelho vinculado ao abrir o endereço de outra empresa',async()=>{
   mocks.invoke.mockResolvedValue(ok({...config,organizationSlug:'empresa-a'}));
@@ -38,7 +40,7 @@ it('orienta a procurar o administrador quando biometria está desativada',async(
 });
 it('envia o identificador da empresa junto ao código de vinculação',async()=>{
   mocks.getSession.mockResolvedValue({data:{session:null}});
-  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?(mocks.invoke.mock.calls.some(call=>call[1].body.action==='pair')?ok({...config,organizationSlug:'empresa-a'}):fail(401)):ok({paired:true}));
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?(mocks.invoke.mock.calls.some(call=>call[1].body.action==='pair')?ok({...config,organizationSlug:'empresa-a'}):fail(401,'DEVICE_AUTH_REQUIRED')):ok({paired:true}));
   render(<MemoryRouter initialEntries={['/quiosque/empresa-a']}><Routes><Route path="/quiosque/:slug" element={<Terminal/>}/></Routes></MemoryRouter>);
   fireEvent.change(await screen.findByLabelText('Código de vinculação'),{target:{value:'1234'}});
   fireEvent.click(screen.getByRole('button',{name:'Vincular aparelho'}));
@@ -47,7 +49,7 @@ it('envia o identificador da empresa junto ao código de vinculação',async()=>
 });
 it('vincula o aparelho e encerra a sessão administrativa local',async()=>{
   mocks.getSession.mockResolvedValue({data:{session:{}}});mocks.signOut.mockResolvedValue({error:null});
-  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?(mocks.mode?ok(config):mocks.invoke.mock.calls.filter(call=>call[1].body.action==='pair').length?ok(config):fail(401)):ok({paired:true}));
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?(mocks.mode?ok(config):mocks.invoke.mock.calls.filter(call=>call[1].body.action==='pair').length?ok(config):fail(401,'DEVICE_AUTH_REQUIRED')):ok({paired:true}));
   renderTerminal();fireEvent.change(await screen.findByLabelText('Código de vinculação'),{target:{value:'1234'}});fireEvent.click(screen.getByRole('button',{name:'Vincular aparelho'}));
   expect(await screen.findByRole('button',{name:'Bater o ponto'})).toBeInTheDocument();expect(mocks.signOut).toHaveBeenCalledWith({scope:'local'});expect(mocks.mode).toBe(true);
 });
@@ -257,4 +259,187 @@ it('mantém a verificação pendente ao reconectar um aparelho vinculado',async(
   fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));
   expect(await screen.findByRole('heading',{name:'Confirmação pendente'})).toBeInTheDocument();
   expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch')).toBe(false);
+});
+
+it('abre a confirmação administrativa sem desconectar antes do envio',async()=>{
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByRole('button',{name:'Desconectar quiosque'}));
+  expect(screen.getByLabelText('E-mail do administrador')).toBeInTheDocument();expect(screen.getByLabelText('Senha do administrador')).toBeInTheDocument();
+  expect(mocks.invoke.mock.calls.every(call=>call[1].body.action==='status')).toBe(true);
+  expect(mocks.adminSignIn).not.toHaveBeenCalled();expect(mocks.mode).toBe(true);
+});
+
+const openDisconnect=async()=>{fireEvent.click(await screen.findByRole('button',{name:'Menu'}));fireEvent.click(screen.getByRole('button',{name:'Desconectar quiosque'}));};
+const submitDisconnect=()=>{fireEvent.change(screen.getByLabelText('E-mail do administrador'),{target:{value:'admin@example.test'}});fireEvent.change(screen.getByLabelText('Senha do administrador'),{target:{value:'synthetic-password'}});fireEvent.click(screen.getByRole('button',{name:'Confirmar desconexão'}));};
+
+it('desconecta com sessão administrativa efêmera e oferece nova vinculação',async()=>{
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):body.action==='disconnect'?ok({disconnected:true}):ok({}));
+  renderTerminal();await openDisconnect();submitDisconnect();
+  expect(await screen.findByRole('heading',{name:'Quiosque desconectado'})).toBeInTheDocument();
+  expect(mocks.createClient).toHaveBeenCalledWith(expect.any(String),expect.any(String),{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  expect(mocks.adminSignIn).toHaveBeenCalledWith({email:'admin@example.test',password:'synthetic-password'});
+  expect(mocks.invoke).toHaveBeenCalledWith('kiosk-terminal',{body:{action:'disconnect'},headers:{Authorization:'Bearer synthetic-admin-token'}});
+  expect(mocks.adminSignOut).toHaveBeenCalledWith({scope:'local'});expect(mocks.stopAutoRefresh).toHaveBeenCalled();
+  expect(mocks.signOut).not.toHaveBeenCalled();expect(mocks.mode).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Vincular novamente'}));expect(screen.getByLabelText('Código de vinculação')).toBeInTheDocument();
+});
+
+it('mantém o vínculo quando a autenticação administrativa falha e encerra o cliente temporário',async()=>{
+  mocks.adminSignIn.mockResolvedValue({data:{session:null},error:new Error('denied')});
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();await openDisconnect();submitDisconnect();
+  expect(await screen.findByText(/Não foi possível confirmar a desconexão/)).toBeInTheDocument();
+  expect(screen.getByLabelText('Senha do administrador')).toHaveValue('');
+  expect(mocks.invoke.mock.calls.some(call=>call[1].body.action==='disconnect')).toBe(false);
+  expect(mocks.adminSignOut).toHaveBeenCalledWith({scope:'local'});expect(mocks.mode).toBe(true);
+});
+
+it('não encerra o modo terminal quando o backend nega a autorização',async()=>{
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):body.action==='disconnect'?fail(403,'FORBIDDEN'):ok({}));
+  renderTerminal();await openDisconnect();submitDisconnect();
+  expect(await screen.findByText(/Não foi possível confirmar a desconexão/)).toBeInTheDocument();
+  expect(mocks.adminSignOut).toHaveBeenCalledWith({scope:'local'});expect(mocks.mode).toBe(true);
+  expect(screen.queryByRole('heading',{name:'Quiosque desconectado'})).not.toBeInTheDocument();
+});
+
+it('não envia credenciais quando a função está em outra origem',async()=>{
+  mocks.apiOrigin='https://other.example.test';mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();await openDisconnect();submitDisconnect();
+  expect(await screen.findByText(/Abra o endereço seguro deste quiosque/)).toBeInTheDocument();
+  expect(mocks.createClient).not.toHaveBeenCalled();expect(mocks.mode).toBe(true);
+});
+
+it('bloqueia a desconexão enquanto existe tentativa pendente',async()=>{
+  const pending=JSON.stringify({organizationId:config.organizationId,employeeId:'10000000-0000-4000-8000-000000000002',capturedAt:new Date().toISOString(),idempotencyKey:'10000000-0000-4000-8000-000000000004'});
+  sessionStorage.setItem('ponto:terminal-pending',pending);mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();await screen.findByRole('heading',{name:'Confirmação pendente'});fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.getByRole('button',{name:'Desconectar quiosque'})).toBeDisabled();
+  expect(sessionStorage.getItem('ponto:terminal-pending')).toBe(pending);expect(mocks.createClient).not.toHaveBeenCalled();
+});
+
+it('interrompe a desconexão se surgir uma pendência durante a autenticação',async()=>{
+  let finish:((value:unknown)=>void)|undefined;
+  mocks.adminSignIn.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();await openDisconnect();submitDisconnect();await waitFor(()=>expect(finish).toBeDefined());
+  expect(screen.getByRole('button',{name:'Bater o ponto'})).toBeDisabled();
+  sessionStorage.setItem('ponto:terminal-pending','pending-synthetic');
+  await act(async()=>{finish?.({data:{session:{access_token:'synthetic-admin-token'}},error:null});});
+  expect(await screen.findByText(/Há uma tentativa de ponto pendente/)).toBeInTheDocument();
+  expect(sessionStorage.getItem('ponto:terminal-pending')).toBe('pending-synthetic');
+  expect(mocks.invoke.mock.calls.some(call=>call[1].body.action==='disconnect')).toBe(false);expect(mocks.adminSignOut).toHaveBeenCalled();expect(mocks.mode).toBe(true);
+});
+
+it('bloqueia a desconexão durante a identificação facial',async()=>{
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Bater o ponto'}));await screen.findByText('Simular identificação');
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));expect(screen.getByRole('button',{name:'Desconectar quiosque'})).toBeDisabled();
+  expect(mocks.createClient).not.toHaveBeenCalled();
+});
+
+it('permite novo vínculo após revogação confirmada e exige um código do administrador',async()=>{
+  mocks.mode=true;mocks.getSession.mockResolvedValue({data:{session:null}});let paired=false;
+  mocks.invoke.mockImplementation(async (_name,{body})=>{
+    if(body.action==='status')return paired?ok(config):fail(401,'DEVICE_REVOKED');
+    if(body.action==='pair'){paired=true;return ok({paired:true});}
+    return ok({});
+  });
+  renderTerminal();expect(await screen.findByRole('heading',{name:'Terminal revogado'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Vincular novamente'}));
+  expect(mocks.mode).toBe(true);expect(mocks.invoke.mock.calls.some(call=>call[1].body.action==='pair')).toBe(false);
+  fireEvent.change(screen.getByLabelText('Código de vinculação'),{target:{value:'12345678'}});
+  fireEvent.click(screen.getByRole('button',{name:'Vincular aparelho'}));
+  expect(await screen.findByRole('button',{name:'Bater o ponto'})).toBeInTheDocument();
+  expect(mocks.invoke.mock.calls.filter(call=>call[1].body.action==='pair')).toHaveLength(1);
+});
+
+it('orienta revogar o vínculo anterior quando a credencial do navegador está ausente',async()=>{
+  mocks.mode=true;mocks.invoke.mockResolvedValue(fail(401,'DEVICE_AUTH_REQUIRED'));
+  renderTerminal();expect(await screen.findByRole('heading',{name:'Credencial do terminal indisponível'})).toBeInTheDocument();
+  expect(screen.getByText(/revogue o vínculo anterior no painel/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Vincular novamente'}));
+  expect(screen.getByLabelText('Código de vinculação')).toBeInTheDocument();expect(mocks.mode).toBe(true);
+});
+
+it('não apresenta falha de serviço ou credencial inválida como revogação confirmada',async()=>{
+  mocks.mode=true;mocks.invoke.mockResolvedValue(fail(401,'INVALID_DEVICE'));
+  renderTerminal();expect(await screen.findByRole('heading',{name:'Terminal indisponível'})).toBeInTheDocument();
+  expect(screen.queryByRole('heading',{name:'Terminal revogado'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Vincular novamente'})).not.toBeInTheDocument();
+});
+
+it('preserva uma tentativa pendente e impede novo vínculo após revogação',async()=>{
+  const pending=JSON.stringify({organizationId:config.organizationId,employeeId:'10000000-0000-4000-8000-000000000002',capturedAt:new Date().toISOString(),idempotencyKey:'10000000-0000-4000-8000-000000000004'});
+  sessionStorage.setItem('ponto:terminal-pending',pending);mocks.mode=true;mocks.invoke.mockResolvedValue(fail(401,'DEVICE_REVOKED'));
+  renderTerminal();expect(await screen.findByRole('heading',{name:'Terminal revogado'})).toBeInTheDocument();
+  expect(screen.getByText(/tentativa de ponto pendente neste aparelho/)).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Vincular novamente'})).not.toBeInTheDocument();
+  expect(sessionStorage.getItem('ponto:terminal-pending')).toBe(pending);
+  expect(mocks.invoke.mock.calls.some(call=>call[1].body.action==='pair')).toBe(false);
+});
+
+it('não reenvia uma tentativa pendente de outra organização',async()=>{
+  const pending=JSON.stringify({organizationId:'10000000-0000-4000-8000-000000000099',employeeId:'10000000-0000-4000-8000-000000000002',capturedAt:new Date().toISOString(),idempotencyKey:'10000000-0000-4000-8000-000000000004'});
+  sessionStorage.setItem('ponto:terminal-pending',pending);
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();expect(await screen.findByRole('heading',{name:'Confirmação pendente'})).toBeInTheDocument();
+  expect(screen.getByText(/tentativa pendente de outra empresa/)).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Verificar novamente'})).not.toBeInTheDocument();
+  expect(sessionStorage.getItem('ponto:terminal-pending')).toBe(pending);
+  expect(mocks.invoke.mock.calls.some(call=>call[0]==='record-punch')).toBe(false);
+});
+
+it('preserva uma pendência que não pôde ser lida e não libera novas marcações',async()=>{
+  const unreadable='{pendência incompleta';sessionStorage.setItem('ponto:terminal-pending',unreadable);
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?ok(config):ok({}));
+  renderTerminal();expect(await screen.findByRole('heading',{name:'Confirmação pendente'})).toBeInTheDocument();
+  expect(screen.getByText(/Não foi possível ler a tentativa pendente/)).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Verificar novamente'})).not.toBeInTheDocument();
+  expect(sessionStorage.getItem('ponto:terminal-pending')).toBe(unreadable);
+});
+
+it('não apaga uma tentativa anterior quando uma nova verificação é recusada',async()=>{
+  const pending=JSON.stringify({organizationId:config.organizationId,employeeId:'10000000-0000-4000-8000-000000000002',capturedAt:new Date().toISOString(),idempotencyKey:'10000000-0000-4000-8000-000000000004'});
+  sessionStorage.setItem('ponto:terminal-pending',pending);
+  mocks.invoke.mockImplementation(async (name,{body})=>name==='record-punch'?fail(422,'STALE_TERMINAL_CAPTURE'):body.action==='status'?ok(config):ok({}));
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Verificar novamente'}));
+  expect(await screen.findByRole('heading',{name:'Confirmação pendente'})).toBeInTheDocument();
+  expect(sessionStorage.getItem('ponto:terminal-pending')).toBe(pending);
+});
+
+it('aguarda a resposta e mostra o comprovante quando a revogação ocorre durante a marcação',async()=>{
+  let revoked=false;let finish:((value:unknown)=>void)|undefined;
+  mocks.invoke.mockImplementation(async (name,{body})=>{
+    if(name==='kiosk-terminal'&&body.action==='status')return revoked?fail(401,'DEVICE_REVOKED'):ok({...config,autoReturn:false});
+    if(name==='record-punch')return new Promise(resolve=>{finish=resolve;});
+    return ok({});
+  });
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Bater o ponto'}));
+  fireEvent.click(await screen.findByText('Simular identificação'));fireEvent.click(screen.getByText('Simular validação'));
+  await waitFor(()=>expect(finish).toBeDefined());revoked=true;fireEvent(window,new Event('online'));
+  await waitFor(()=>expect(mocks.invoke.mock.calls.filter(call=>call[1].body.action==='status').length).toBeGreaterThan(1));
+  expect(screen.queryByRole('heading',{name:'Terminal revogado'})).not.toBeInTheDocument();
+  await act(async()=>{finish?.(ok({punch:{punchId:'punch',timestamp:'2026-12-16T12:00:00Z',type:'ENTRADA'},receipt:{number:'123',payloadHash:'abc'}}));});
+  expect(await screen.findByText(/Número: 123/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Concluir'}));
+  expect(await screen.findByRole('heading',{name:'Terminal revogado'})).toBeInTheDocument();
+});
+
+it('preserva a tentativa se a confirmação falhar durante uma revogação',async()=>{
+  let revoked=false;let finish:((value:unknown)=>void)|undefined;
+  mocks.invoke.mockImplementation(async (name,{body})=>{
+    if(name==='kiosk-terminal'&&body.action==='status')return revoked?fail(401,'DEVICE_REVOKED'):ok(config);
+    if(name==='record-punch')return new Promise(resolve=>{finish=resolve;});
+    return ok({});
+  });
+  renderTerminal();fireEvent.click(await screen.findByRole('button',{name:'Bater o ponto'}));
+  fireEvent.click(await screen.findByText('Simular identificação'));fireEvent.click(screen.getByText('Simular validação'));
+  await waitFor(()=>expect(finish).toBeDefined());revoked=true;
+  await act(async()=>{fireEvent(window,new Event('online'));await Promise.resolve();});
+  await act(async()=>{finish?.(fail(503));});
+  expect(await screen.findByRole('heading',{name:'Terminal revogado'})).toBeInTheDocument();
+  expect(screen.getByText(/tentativa de ponto pendente neste aparelho/)).toBeInTheDocument();
+  expect(sessionStorage.getItem('ponto:terminal-pending')).not.toBeNull();
+  expect(screen.queryByRole('button',{name:'Vincular novamente'})).not.toBeInTheDocument();
 });
