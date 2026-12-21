@@ -7,6 +7,11 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // Unit tests can run without real Supabase credentials.
+    env: {
+      VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL || "https://example.invalid",
+      VITE_SUPABASE_PUBLISHABLE_KEY: process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "ci-test-public-key",
+    },
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx,js}"],
   },

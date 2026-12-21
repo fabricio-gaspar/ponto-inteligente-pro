@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "db:test": "node scripts/validate-migrations.mjs",
     "typecheck": "tsgo --project tsconfig.app.json --noEmit",
-    "validate": "bun run typecheck && bun run lint --max-warnings=0 && bun run test --maxWorkers=2 && bun run db:test && bun run build",
+    "validate": "npm run typecheck && npm run lint -- --max-warnings=0 && npm run test -- --maxWorkers=2 && npm run db:test && npm run build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
