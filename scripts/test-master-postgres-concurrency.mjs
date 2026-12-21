@@ -24,9 +24,10 @@ DO $$ BEGIN
 END $$;
 CREATE SCHEMA auth;
 CREATE TABLE auth.users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text, raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb);
+CREATE TABLE auth.sessions (id uuid PRIMARY KEY, not_after timestamptz);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 CREATE SCHEMA storage;
-CREATE TABLE storage.buckets (id text PRIMARY KEY, name text NOT NULL, public boolean NOT NULL DEFAULT false);
+CREATE TABLE storage.buckets (id text PRIMARY KEY, name text NOT NULL, public boolean NOT NULL DEFAULT false, file_size_limit bigint, allowed_mime_types text[]);
 CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text NOT NULL REFERENCES storage.buckets(id), name text NOT NULL, owner uuid);
 ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
 CREATE FUNCTION storage.foldername(path text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $$ SELECT string_to_array(path, '/') $$;
@@ -163,5 +164,24 @@ try{
   await assert.rejects(db.query("SELECT public.master_resources('plan.save',$1::jsonb)",[JSON.stringify({version_id:historicalVersion,limits:historicalLimits})]),/já está contratada/);
   await db.query('RESET ROLE');
 }finally{await stale.end();}
+await (await import('./test-single-plan.mjs')).testSinglePlan(db);
+async function raceTariff(cents) {
+  const connection=await connect();
+  try {
+    await connection.query('BEGIN');
+    await connection.query('SET LOCAL ROLE authenticated');
+    await connection.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[owner]);
+    await connection.query("SELECT public.master_single_plan('save',$1,NULL)",[cents]);
+    await connection.query('COMMIT');
+    return 'saved';
+  } catch(error) {
+    await connection.query('ROLLBACK');
+    return error.code;
+  } finally { await connection.end(); }
+}
+const tariffRace=await Promise.all([raceTariff(699),raceTariff(899)]);
+assert.equal(tariffRace.filter(value=>value==='saved').length,1,JSON.stringify(tariffRace));
+assert.equal(tariffRace.filter(value=>value==='40001').length,1,JSON.stringify(tariffRace));
+assert.equal((await query('SELECT count(*)::int AS n FROM master_private.global_user_rates'))[0].n,1);
 await db.end();
 console.log('PostgreSQL: limites, lote, cupom, faturamento, conciliação e histórico de planos sob concorrência validados.');

@@ -468,7 +468,7 @@ await database.query("INSERT INTO public.organization_subscriptions(organization
 await database.query("INSERT INTO master_private.subscription_terms(organization_id,plan_version_id,monthly_cents,starts_on,created_by) VALUES ($1,$2,1000,'2026-01-01',$3)",[usageOrg,usageVersion,usageOwner]);
 await database.query("INSERT INTO master_private.plan_unit_prices(version_id,unit_cents,configured_by) VALUES ($1,699,$2)",[usageVersion,usageOwner]);
 await database.query("UPDATE master_private.employee_capacity SET active_count=3 WHERE organization_id=$1",[usageOrg]);
-await database.query("INSERT INTO master_private.billing_schedules(organization_id,enabled,next_due,billing_day,updated_by) VALUES ($1,true,(now() AT TIME ZONE 'America/Sao_Paulo')::date,extract(day FROM (now() AT TIME ZONE 'America/Sao_Paulo'))::integer,$2)",[usageOrg,usageOwner]);
+await database.query("INSERT INTO master_private.billing_schedules(organization_id,enabled,next_due,billing_day,updated_by) VALUES ($1,true,(date_trunc('month',now() AT TIME ZONE 'America/Sao_Paulo')-interval '1 day')::date,extract(day FROM (now() AT TIME ZONE 'America/Sao_Paulo'))::integer,$2)",[usageOrg,usageOwner]);
 await database.query("SELECT master_private.run_billing_automation()");
 const usageInvoice=(await database.query("SELECT quantity,unit_cents FROM master_private.usage_invoices WHERE organization_id=$1",[usageOrg])).rows[0];
 assert.equal(Number(usageInvoice.quantity),3);assert.equal(usageInvoice.unit_cents,699);
@@ -479,11 +479,13 @@ await database.query("INSERT INTO master_private.global_user_rates(effective_on,
 await database.query("INSERT INTO master_private.global_user_enrollments(organization_id,effective_on,enrolled_by) VALUES ($1,(now() AT TIME ZONE 'America/Sao_Paulo')::date,$2)",[usageOrg,usageOwner]);
 const central=(await database.query("SELECT master_private.user_rate($1,(now() AT TIME ZONE 'America/Sao_Paulo')::date) AS rate",[usageOrg])).rows[0];
 assert.equal(central.rate,799);
-await database.query("UPDATE master_private.billing_schedules SET next_due=(date_trunc('month',now() AT TIME ZONE 'America/Sao_Paulo')+interval '1 month')::date,lead_days=30 WHERE organization_id=$1",[usageOrg]);
+await database.query("UPDATE master_private.billing_schedules SET next_due=(now() AT TIME ZONE 'America/Sao_Paulo')::date,lead_days=0 WHERE organization_id=$1",[usageOrg]);
 await database.query("SELECT master_private.run_billing_automation()");
 const second=(await database.query("SELECT quantity,unit_cents FROM master_private.usage_invoices WHERE organization_id=$1 ORDER BY cycle_month DESC LIMIT 1",[usageOrg])).rows[0];
 assert.equal(Number(second.quantity),2);assert.equal(second.unit_cents,799);
 await database.exec('ROLLBACK');
 console.log('metered billing and central tariff snapshots validated');
+
+await (await import('./test-single-plan.mjs')).testSinglePlan(database);
 
 await database.close();

@@ -17,6 +17,7 @@ const summary={organization_name:'Empresa Teste',plan:'trial',status:'active',em
   contracts:[{id:'versao-1',title:'Contrato de teste',version:1,status:'offered',accepted_at:null}],
   tickets:[{id:'chamado-1',subject:'Preciso de ajuda',status:'open',updated_at:'2026-12-01'}]};
 beforeEach(()=>{mock.rpc.mockReset();mock.rpc.mockImplementation(async(_name,args)=>{
+  if(_name==='client_plan_usage')return {data:{active_count:2,unit_cents:699,estimated_cents:1398},error:null};
   if(args.p_action==='summary')return {data:summary,error:null};
   if(args.p_action==='contract')return {data:{...summary.contracts[0],content:'Conteúdo contratual que deve ser lido.',content_hash:'abc123'},error:null};
   if(args.p_action==='tickets.thread')return {data:{...summary.tickets[0],description:'Dúvida sobre a conta.',messages:[{id:'mensagem',content:'Resposta da equipe',author:'Equipe WF Digital',created_at:'2026-12-01'}]},error:null};
@@ -45,4 +46,11 @@ it('permite acompanhar e responder um chamado da organização',async()=>{
   fireEvent.change(within(dialog).getByLabelText('Sua resposta'),{target:{value:'Obrigado pelo retorno.'}});
   fireEvent.click(within(dialog).getByRole('button',{name:'Enviar resposta'}));
   await waitFor(()=>expect(mock.rpc).toHaveBeenCalledWith('client_subscription',expect.objectContaining({p_action:'tickets.reply',p_organization_id:'empresa-teste',p_payload:expect.objectContaining({ticket_id:'chamado-1',content:'Obrigado pelo retorno.',request_id:expect.any(String)})})));
+});
+
+it('exibe a tarifa por funcionário e a estimativa atual no painel da empresa',async()=>{
+  renderPage();
+  expect(await screen.findByText('WF Ponto')).toBeInTheDocument();
+  expect(screen.getByText(/13,98/)).toBeInTheDocument();
+  expect(screen.getByText(/6,99.*funcionário ativo/)).toBeInTheDocument();
 });

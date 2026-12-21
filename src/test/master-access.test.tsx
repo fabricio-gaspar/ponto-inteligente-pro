@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -36,5 +36,10 @@ it('mostra apenas módulos permitidos para um perfil de leitura',async()=>{
   expect(screen.getByRole('link',{name:'Clientes'})).toBeInTheDocument();
   expect(screen.queryByRole('link',{name:'Financeiro'})).not.toBeInTheDocument();
   expect(screen.queryByRole('link',{name:'Equipe'})).not.toBeInTheDocument();
-  expect(screen.getByText('Restrito')).toBeInTheDocument();
+  const revenue=screen.getByText('Receita mensal estimada').closest('section');
+  const receivable=screen.getByText('A receber').closest('section');
+  expect(revenue).not.toBeNull();
+  expect(receivable).not.toBeNull();
+  expect(within(revenue!).getByText('Restrito')).toBeInTheDocument();
+  expect(within(receivable!).getByText('Restrito')).toBeInTheDocument();
 });
