@@ -12,7 +12,11 @@ export interface ReservedAutomaticCharge {
 export interface AutomaticChargePort {
   verify(charge: ReservedAutomaticCharge): Promise<void>;
   create(charge: ReservedAutomaticCharge): Promise<GatewayPayment>;
-  finish(id: string, state: "issued" | "ambiguous", payment?: GatewayPayment): Promise<{ state: string }>;
+  finish(
+    id: string,
+    state: "issued" | "ambiguous",
+    payment?: GatewayPayment,
+  ): Promise<{ state: string }>;
 }
 
 /** A reserved charge is posted at most once; inconclusive results require review. */
@@ -29,5 +33,9 @@ export async function processReservedAutomaticCharge(
     // The provider or database may have accepted the request before timing out.
     result = await port.finish(charge.id, "ambiguous");
   }
-  return result.state === "issued" ? "issued" : result.state === "review" ? "review" : "ambiguous";
+  return result.state === "issued"
+    ? "issued"
+    : result.state === "review"
+    ? "review"
+    : "ambiguous";
 }

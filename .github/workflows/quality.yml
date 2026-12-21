@@ -12,6 +12,10 @@ jobs:
   application:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Synthetic values keep CI independent of production credentials.
+      VITE_SUPABASE_URL: https://example.invalid
+      VITE_SUPABASE_PUBLISHABLE_KEY: ci-test-public-key
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,7 +48,7 @@ jobs:
             function_dir="$(dirname "$entry")"
             (
               cd "$function_dir"
-              deno check --node-modules-dir=none --minimum-dependency-age=0 index.ts
+              deno check --frozen --node-modules-dir=none --minimum-dependency-age=0 index.ts
             )
           done
 

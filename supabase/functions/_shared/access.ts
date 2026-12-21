@@ -157,16 +157,22 @@ export async function authorizeDevice(
     throw new HttpError(401, "Dispositivo não autorizado.", "INVALID_DEVICE");
   }
 
-  const [{ data: organization, error: organizationError }, companyResult] = await Promise.all([
-    supabase.from("organizations").select("status").eq("id", device.organization_id).maybeSingle(),
-    device.company_id
-      ? supabase.from("companies").select("ativo").eq("id", device.company_id)
-        .eq("organization_id", device.organization_id).maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-  ]);
-  if (organizationError || !organization ||
-      !["ATIVA", "ativa", "active", "ACTIVE"].includes(organization.status) ||
-      (device.company_id && (companyResult.error || !companyResult.data?.ativo))) {
+  const [{ data: organization, error: organizationError }, companyResult] =
+    await Promise.all([
+      supabase.from("organizations").select("status").eq(
+        "id",
+        device.organization_id,
+      ).maybeSingle(),
+      device.company_id
+        ? supabase.from("companies").select("ativo").eq("id", device.company_id)
+          .eq("organization_id", device.organization_id).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+    ]);
+  if (
+    organizationError || !organization ||
+    !["ATIVA", "ativa", "active", "ACTIVE"].includes(organization.status) ||
+    (device.company_id && (companyResult.error || !companyResult.data?.ativo))
+  ) {
     throw new HttpError(401, "Dispositivo não autorizado.", "INVALID_DEVICE");
   }
 

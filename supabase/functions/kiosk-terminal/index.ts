@@ -36,7 +36,11 @@ Deno.serve(async (req) => {
   try {
     requirePost(req);
     const parsed = z.discriminatedUnion("action", [
-      z.object({ action: z.literal("pair"), code: z.string().max(64), slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80).optional() }),
+      z.object({
+        action: z.literal("pair"),
+        code: z.string().max(64),
+        slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80).optional(),
+      }),
       z.object({ action: z.literal("status") }),
       z.object({ action: z.literal("history") }),
       z.object({
@@ -61,7 +65,10 @@ Deno.serve(async (req) => {
         p_secret_hash: await digest(secret),
       };
       const { data, error } = body.slug
-        ? await client.rpc("claim_kiosk_pairing_for_tenant", { ...args, p_slug: body.slug })
+        ? await client.rpc("claim_kiosk_pairing_for_tenant", {
+          ...args,
+          p_slug: body.slug,
+        })
         : await client.rpc("claim_kiosk_pairing", args);
       if (error || !data?.public_id) {
         throw new HttpError(400, "Código inválido ou expirado.");
@@ -90,7 +97,9 @@ Deno.serve(async (req) => {
         "id",
         device.companyId,
       ).eq("organization_id", device.organizationId).maybeSingle(),
-      client.from("organizations").select("id,nome,slug,domain_slug,display_name,status,timezone").eq(
+      client.from("organizations").select(
+        "id,nome,slug,domain_slug,display_name,status,timezone",
+      ).eq(
         "id",
         device.organizationId,
       ).maybeSingle(),
@@ -131,7 +140,9 @@ Deno.serve(async (req) => {
       const now = new Date();
       const start = new Date(now.getTime() - 48 * 3_600_000).toISOString();
       const day = workdayKey(now.toISOString(), zone, 0);
-      const rows: Array<{ employee_id: string; timestamp: string; type: string }> = [];
+      const rows: Array<
+        { employee_id: string; timestamp: string; type: string }
+      > = [];
       const pageSize = 500;
       const maxRows = 5000;
       for (let offset = 0; offset <= maxRows; offset += pageSize) {
@@ -142,26 +153,48 @@ Deno.serve(async (req) => {
           .eq("status", "ATIVO")
           .gte("timestamp", start).lte("timestamp", now.toISOString())
           .order("timestamp").order("id").range(offset, offset + pageSize - 1);
-        if (error || !data) throw new HttpError(503, "Não foi possível consultar o histórico de hoje.");
-        if (offset === maxRows && data.length) {
-          throw new HttpError(503, "Há muitas marcações para exibir no quiosque. Consulte o painel da empresa.");
+        if (error || !data) {
+          throw new HttpError(
+            503,
+            "Não foi possível consultar o histórico de hoje.",
+          );
         }
-        rows.push(...data.filter((item) => workdayKey(item.timestamp, zone, 0) === day));
+        if (offset === maxRows && data.length) {
+          throw new HttpError(
+            503,
+            "Há muitas marcações para exibir no quiosque. Consulte o painel da empresa.",
+          );
+        }
+        rows.push(
+          ...data.filter((item) => workdayKey(item.timestamp, zone, 0) === day),
+        );
         if (data.length < pageSize) break;
       }
       const ids = [...new Set(rows.map((item) => item.employee_id))];
       const names = new Map<string, string>();
       for (let index = 0; index < ids.length; index += 100) {
         const { data, error } = await client.from("employees").select("id,nome")
-          .eq("organization_id", device.organizationId).eq("empresa_id", device.companyId)
+          .eq("organization_id", device.organizationId).eq(
+            "empresa_id",
+            device.companyId,
+          )
           .in("id", ids.slice(index, index + 100));
-        if (error || !data) throw new HttpError(503, "Não foi possível consultar o histórico de hoje.");
+        if (error || !data) {
+          throw new HttpError(
+            503,
+            "Não foi possível consultar o histórico de hoje.",
+          );
+        }
         for (const item of data) names.set(item.id, item.nome);
       }
-      return json(req, { items: rows.flatMap((item) => {
-        const name = names.get(item.employee_id);
-        return name ? [{ name, timestamp: item.timestamp, type: item.type }] : [];
-      }) });
+      return json(req, {
+        items: rows.flatMap((item) => {
+          const name = names.get(item.employee_id);
+          return name
+            ? [{ name, timestamp: item.timestamp, type: item.type }]
+            : [];
+        }),
+      });
     }
     const { data: employee, error: employeeError } = await client.from(
       "employees",

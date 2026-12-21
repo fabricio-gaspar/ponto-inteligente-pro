@@ -100,7 +100,9 @@ async function authenticatePortal(req: Request): Promise<PortalSession> {
   const supabase = serviceClient();
   const { data: session, error } = await supabase
     .from("employee_portal_sessions")
-    .select("id, organization_id, employee_id, expires_at, revoked_at, session_scope")
+    .select(
+      "id, organization_id, employee_id, expires_at, revoked_at, session_scope",
+    )
     .eq("token_hash", await sha256(token))
     .maybeSingle();
   if (
@@ -119,8 +121,11 @@ async function authenticatePortal(req: Request): Promise<PortalSession> {
     .eq("id", session.employee_id)
     .eq("organization_id", session.organization_id)
     .maybeSingle();
-  if (!employee?.ativo ||
-      (session.session_scope !== "kiosk_biometric" && !portalLevelAllowed(employee.portal_nivel))) {
+  if (
+    !employee?.ativo ||
+    (session.session_scope !== "kiosk_biometric" &&
+      !portalLevelAllowed(employee.portal_nivel))
+  ) {
     throw new HttpError(
       403,
       "Acesso do funcionário inativo.",
@@ -237,7 +242,10 @@ Deno.serve(async (req) => {
         .in("status", ["active", "ATIVA", "ativa", "ACTIVE"])
         .maybeSingle();
       if (!organization) throw new HttpError(401, "Credenciais inválidas.");
-      await requirePaidFeature(organization.id, body.sessionScope === "kiosk_biometric" ? "kiosk" : "portal");
+      await requirePaidFeature(
+        organization.id,
+        body.sessionScope === "kiosk_biometric" ? "kiosk" : "portal",
+      );
 
       const identifierHash = await sha256(`${organization.id}|${identifier}`);
       // Reserve before bcrypt so concurrent requests share the same limit.
@@ -245,9 +253,15 @@ Deno.serve(async (req) => {
         "reserve_portal_login_attempt",
         { p_identifier_hash: identifierHash },
       );
-      if (reservationError) throw new HttpError(503, "Não foi possível validar o acesso agora.");
+      if (reservationError) {
+        throw new HttpError(503, "Não foi possível validar o acesso agora.");
+      }
       if (!attemptId) {
-        throw new HttpError(429, "Muitas tentativas. Aguarde 15 minutos.", "RATE_LIMITED");
+        throw new HttpError(
+          429,
+          "Muitas tentativas. Aguarde 15 minutos.",
+          "RATE_LIMITED",
+        );
       }
 
       const { data: employee } = await supabase
@@ -261,7 +275,11 @@ Deno.serve(async (req) => {
         .maybeSingle();
       let authenticated = false;
       let mustChangePassword = false;
-      if (employee && (body.sessionScope === "kiosk_biometric" || portalLevelAllowed(employee.portal_nivel))) {
+      if (
+        employee &&
+        (body.sessionScope === "kiosk_biometric" ||
+          portalLevelAllowed(employee.portal_nivel))
+      ) {
         const { data: credential } = await supabase
           .from("employee_portal_credentials")
           .select(
@@ -296,9 +314,16 @@ Deno.serve(async (req) => {
         Boolean(body.companyId && employee?.empresa_id === body.companyId);
       // Record the outcome even when credentials are invalid. Forwarded IP is
       // diagnostic metadata and must not be used as an authorization signal.
-      const { error: attemptError } = await supabase.from("portal_login_attempts")
-        .update({ succeeded: authenticated && scopeMatches, source_ip: sourceIp(req) }).eq("id", attemptId);
-      if (attemptError) throw new HttpError(503, "Não foi possível validar o acesso agora.");
+      const { error: attemptError } = await supabase.from(
+        "portal_login_attempts",
+      )
+        .update({
+          succeeded: authenticated && scopeMatches,
+          source_ip: sourceIp(req),
+        }).eq("id", attemptId);
+      if (attemptError) {
+        throw new HttpError(503, "Não foi possível validar o acesso agora.");
+      }
       if (!employee || !authenticated || !scopeMatches) {
         throw new HttpError(401, "Credenciais inválidas.");
       }
@@ -308,9 +333,16 @@ Deno.serve(async (req) => {
       }).eq("employee_id", employee.id);
 
       const token = randomToken();
-      const scope = body.sessionScope === "kiosk_biometric" ? "kiosk_biometric" : "portal";
-      const expiresAt = new Date(Date.now() + (scope === "kiosk_biometric" ? 5 * 60_000 : 8 * 60 * 60_000));
-      const { error: sessionError } = await supabase.from("employee_portal_sessions").insert({
+      const scope = body.sessionScope === "kiosk_biometric"
+        ? "kiosk_biometric"
+        : "portal";
+      const expiresAt = new Date(
+        Date.now() +
+          (scope === "kiosk_biometric" ? 5 * 60_000 : 8 * 60 * 60_000),
+      );
+      const { error: sessionError } = await supabase.from(
+        "employee_portal_sessions",
+      ).insert({
         organization_id: organization.id,
         employee_id: employee.id,
         token_hash: await sha256(token),
@@ -319,7 +351,9 @@ Deno.serve(async (req) => {
         ip: sourceIp(req),
         user_agent: req.headers.get("user-agent"),
       });
-      if (sessionError) throw new HttpError(503, "Não foi possível iniciar a sessão.");
+      if (sessionError) {
+        throw new HttpError(503, "Não foi possível iniciar a sessão.");
+      }
       const { data: company } = await supabase
         .from("companies").select("nome").eq("id", employee.empresa_id)
         .maybeSingle();
@@ -344,17 +378,26 @@ Deno.serve(async (req) => {
 
     const portal = await authenticatePortal(req);
     if (!portalSessionAllows(portal.scope, body.action)) {
-      throw new HttpError(403, "Operação não permitida para esta sessão.", "PORTAL_SCOPE_FORBIDDEN");
+      throw new HttpError(
+        403,
+        "Operação não permitida para esta sessão.",
+        "PORTAL_SCOPE_FORBIDDEN",
+      );
     }
     if (body.action === "logout") {
       const { error } = await supabase.from("employee_portal_sessions")
         .update({ revoked_at: new Date().toISOString() })
         .eq("id", portal.sessionId);
-      if (error) throw new HttpError(503, "Não foi possível encerrar a sessão.");
+      if (error) {
+        throw new HttpError(503, "Não foi possível encerrar a sessão.");
+      }
       return json(req, { success: true });
     }
 
-    await requirePaidFeature(portal.organizationId, portal.scope === "kiosk_biometric" ? "kiosk" : "portal");
+    await requirePaidFeature(
+      portal.organizationId,
+      portal.scope === "kiosk_biometric" ? "kiosk" : "portal",
+    );
 
     if (body.action === "alterar-senha") {
       if (
@@ -644,10 +687,18 @@ Deno.serve(async (req) => {
     ) {
       const revoke = body.action === "revogar-biometria";
       const termHash = await sha256(BIOMETRIC_TERM);
-      if (!revoke && ((portal.scope === "kiosk_biometric" && (!body.termVersion || !body.termHash)) ||
+      if (
+        !revoke &&
+        ((portal.scope === "kiosk_biometric" &&
+          (!body.termVersion || !body.termHash)) ||
           !biometricTermVersionMatches(body.termVersion) ||
-          (body.termHash !== undefined && body.termHash !== termHash))) {
-        throw new HttpError(409, "O termo foi atualizado. Consulte a versão vigente antes de consentir.", "BIOMETRIC_TERM_VERSION_MISMATCH");
+          (body.termHash !== undefined && body.termHash !== termHash))
+      ) {
+        throw new HttpError(
+          409,
+          "O termo foi atualizado. Consulte a versão vigente antes de consentir.",
+          "BIOMETRIC_TERM_VERSION_MISMATCH",
+        );
       }
       if (
         !employeeMayConfirm(
@@ -657,12 +708,20 @@ Deno.serve(async (req) => {
       ) throw new HttpError(401, "Confirme sua escolha e senha.");
       if (!revoke) {
         await requirePaidFeature(portal.organizationId, "biometria");
-        const { data: employee, error: requestError } = await supabase.from("employees")
+        const { data: employee, error: requestError } = await supabase.from(
+          "employees",
+        )
           .select("biometric_requested,foto_base64").eq("id", portal.employeeId)
-          .eq("organization_id", portal.organizationId).eq("empresa_id", portal.companyId).maybeSingle();
+          .eq("organization_id", portal.organizationId).eq(
+            "empresa_id",
+            portal.companyId,
+          ).maybeSingle();
         if (requestError) throw requestError;
         if (!employee?.biometric_requested || !employee.foto_base64) {
-          throw new HttpError(403, "O responsável precisa solicitar a biometria e cadastrar a foto antes da autorização.");
+          throw new HttpError(
+            403,
+            "O responsável precisa solicitar a biometria e cadastrar a foto antes da autorização.",
+          );
         }
       }
       const { error } = await supabase.rpc("record_employee_biometric_choice", {
@@ -676,7 +735,11 @@ Deno.serve(async (req) => {
         p_ip: sourceIp(req),
       });
       if (error?.code === "P0001") {
-        throw new HttpError(401, "Sessão do portal inválida ou expirada.", "INVALID_PORTAL_SESSION");
+        throw new HttpError(
+          401,
+          "Sessão do portal inválida ou expirada.",
+          "INVALID_PORTAL_SESSION",
+        );
       }
       if (error) throw error;
       return json(req, { success: true });

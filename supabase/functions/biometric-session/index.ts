@@ -43,12 +43,20 @@ interface FaceReference {
 }
 
 async function hasBiometricAuthorization(
-  supabase: ReturnType<typeof serviceClient>, organizationId: string, employeeId: string,
+  supabase: ReturnType<typeof serviceClient>,
+  organizationId: string,
+  employeeId: string,
 ): Promise<boolean> {
   const { data, error } = await supabase.rpc("biometric_employee_eligible", {
-    p_organization_id: organizationId, p_employee_id: employeeId,
+    p_organization_id: organizationId,
+    p_employee_id: employeeId,
   });
-  if (error) throw new HttpError(503, "Não foi possível verificar a autorização biométrica.");
+  if (error) {
+    throw new HttpError(
+      503,
+      "Não foi possível verificar a autorização biométrica.",
+    );
+  }
   return data === true;
 }
 
@@ -427,7 +435,13 @@ Deno.serve(async (req) => {
           "Funcionário sem biometria ativa neste estabelecimento.",
         );
       }
-      if (!await hasBiometricAuthorization(supabase, body.organizationId, employee.id)) {
+      if (
+        !await hasBiometricAuthorization(
+          supabase,
+          body.organizationId,
+          employee.id,
+        )
+      ) {
         throw new HttpError(422, "Biometria não habilitada pelo responsável.");
       }
 
@@ -544,9 +558,11 @@ Deno.serve(async (req) => {
         const rows = (data || []) as typeof employees;
         for (let i = 0; i < rows.length; i += 20) {
           const batch = rows.slice(i, i + 20);
-          const allowed = await Promise.all(batch.map((row) =>
-            hasBiometricAuthorization(supabase, body.organizationId, row.id)
-          ));
+          const allowed = await Promise.all(
+            batch.map((row) =>
+              hasBiometricAuthorization(supabase, body.organizationId, row.id)
+            ),
+          );
           employees.push(...batch.filter((_, index) => allowed[index]));
         }
         if ((data || []).length < pageSize) break;
@@ -675,8 +691,18 @@ Deno.serve(async (req) => {
         );
       }
 
-      if (!await hasBiometricAuthorization(supabase, body.organizationId, body.employeeId)) {
-        throw new HttpError(422, "Biometria não habilitada pelo responsável.", "BIOMETRIC_GOVERNANCE_REQUIRED");
+      if (
+        !await hasBiometricAuthorization(
+          supabase,
+          body.organizationId,
+          body.employeeId,
+        )
+      ) {
+        throw new HttpError(
+          422,
+          "Biometria não habilitada pelo responsável.",
+          "BIOMETRIC_GOVERNANCE_REQUIRED",
+        );
       }
 
       const providerSessionId = crypto.randomUUID();

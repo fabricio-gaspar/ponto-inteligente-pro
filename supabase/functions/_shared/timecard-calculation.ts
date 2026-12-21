@@ -37,7 +37,10 @@ import {
   effectiveScheduleForDate,
   resolveScheduleDayConfig,
 } from "./schedule-calendar.ts";
-import { overtimeConfigForDate, type OvertimeRuleVersion } from "./overtime-rules.ts";
+import {
+  overtimeConfigForDate,
+  type OvertimeRuleVersion,
+} from "./overtime-rules.ts";
 const DIAS_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 export interface TimecardDayRow extends CalculatedRow {
   dayOfWeek: number;
@@ -89,9 +92,12 @@ export interface TimecardCalculationInput {
 export async function calculateTimecard(
   input: TimecardCalculationInput,
 ): Promise<TimecardResult> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.asOfDate || "") ||
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(input.asOfDate || "") ||
     Number.isNaN(Date.parse(`${input.asOfDate}T00:00:00Z`)) ||
-    new Date(`${input.asOfDate}T00:00:00Z`).toISOString().slice(0, 10) !== input.asOfDate) {
+    new Date(`${input.asOfDate}T00:00:00Z`).toISOString().slice(0, 10) !==
+      input.asOfDate
+  ) {
     throw new Error("Data de referência do cartão inválida.");
   }
   const {
@@ -256,9 +262,12 @@ export async function calculateTimecard(
       }
 
       const manualDayOff = timecardEdits.flagOverrides?.some((override) =>
-        override.dateObj === row.dateObj && override.field === "isFolga" && override.value
+        override.dateObj === row.dateObj && override.field === "isFolga" &&
+        override.value
       );
-      const extraType = manualDayOff && !modifiedRow.holiday ? "FOLGA" : modifiedRow.tipoExtra;
+      const extraType = manualDayOff && !modifiedRow.holiday
+        ? "FOLGA"
+        : modifiedRow.tipoExtra;
       const recalculated = calculateRow(
         {
           dateObj: modifiedRow.dateObj,
@@ -310,9 +319,7 @@ export async function calculateTimecard(
 
   rows = rows.map((row) => {
     const applied = applyOccurrences(applyTolerance(row), occurrences);
-    return row.dateObj > input.asOfDate
-      ? { ...applied, faltas: "" }
-      : applied;
+    return row.dateObj > input.asOfDate ? { ...applied, faltas: "" } : applied;
   });
 
   const summary = calculateMonthSummary(rows);
@@ -419,13 +426,26 @@ const generateMonthlyScheduleRows = async (
     else if (isSabado) tipoExtra = "SABADO";
     else if (isFolga) tipoExtra = "FOLGA";
 
-    const calculated = calculateRow(row, cargaDiaria, tipoExtra, overtimeConfigForDate(overtimeRules, dateStr));
+    const calculated = calculateRow(
+      row,
+      cargaDiaria,
+      tipoExtra,
+      overtimeConfigForDate(overtimeRules, dateStr),
+    );
 
     return {
       ...calculated,
       dayOfWeek: weekday,
       tipoDia,
-      scheduleDayConfig: tipoDia ? { ...fallbackDayConfig!, ...tipoDia, dia: weekday, grupo_extra: "", is_extra: tipoDia.is_folga || tipoDia.is_extra } : fallbackDayConfig,
+      scheduleDayConfig: tipoDia
+        ? {
+          ...fallbackDayConfig!,
+          ...tipoDia,
+          dia: weekday,
+          grupo_extra: "",
+          is_extra: tipoDia.is_folga || tipoDia.is_extra,
+        }
+        : fallbackDayConfig,
       tipoExtra,
       cargaDiaria,
       holiday,
@@ -507,7 +527,12 @@ const generateWeeklyScheduleRows = (
     else if (isSabado) tipoExtra = "SABADO";
     else if (isFolga) tipoExtra = "FOLGA";
 
-    const calculated = calculateRow(row, cargaDiaria, tipoExtra, overtimeConfigForDate(overtimeRules, dateStr));
+    const calculated = calculateRow(
+      row,
+      cargaDiaria,
+      tipoExtra,
+      overtimeConfigForDate(overtimeRules, dateStr),
+    );
 
     return {
       ...calculated,
@@ -526,15 +551,32 @@ function applyTolerance(row: TimecardDayRow): TimecardDayRow {
   const config = row.scheduleDayConfig;
   if (!config || row.folga || row.additionalPunches?.length) return row;
   const fields = ["e1", "s1", "e2", "s2", "e3", "s3"] as const;
-  const scheduled = [config.entrada1, config.saida1, config.entrada2, config.saida2, config.entrada3, config.saida3];
+  const scheduled = [
+    config.entrada1,
+    config.saida1,
+    config.entrada2,
+    config.saida2,
+    config.entrada3,
+    config.saida3,
+  ];
   const actual = fields.map((field) => row[field]);
-  const isTime = (value: string | undefined) => !!value && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-  if (scheduled.some((value, index) => Boolean(value) !== Boolean(actual[index])) ||
-      scheduled.some((value, index) => value && (!isTime(value) || !isTime(actual[index]))) ||
-      !scheduled[0] || !scheduled[1] ||
-      [0, 2, 4].some((index) => Boolean(scheduled[index]) !== Boolean(scheduled[index + 1]))) return row;
+  const isTime = (value: string | undefined) =>
+    !!value && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (
+    scheduled.some((value, index) =>
+      Boolean(value) !== Boolean(actual[index])
+    ) ||
+    scheduled.some((value, index) =>
+      value && (!isTime(value) || !isTime(actual[index]))
+    ) ||
+    !scheduled[0] || !scheduled[1] ||
+    [0, 2, 4].some((index) =>
+      Boolean(scheduled[index]) !== Boolean(scheduled[index + 1])
+    )
+  ) return row;
   const scheduledMinutes = calcDiff(scheduled[0], scheduled[1]) +
-    calcDiff(scheduled[2] || "", scheduled[3] || "") + calcDiff(scheduled[4] || "", scheduled[5] || "");
+    calcDiff(scheduled[2] || "", scheduled[3] || "") +
+    calcDiff(scheduled[4] || "", scheduled[5] || "");
   if (scheduledMinutes !== row.cargaDiaria) return row;
   let total = 0;
   for (let index = 0; index < scheduled.length; index++) {
@@ -544,28 +586,44 @@ function applyTolerance(row: TimecardDayRow): TimecardDayRow {
     if (delta < -720) delta += 1440;
     // Atraso na entrada e saída antecipada são variações de falta.
     const missing = index % 2 === 0 ? delta > 0 : delta < 0;
-    const configured = missing ? config.tolerancia_falta : config.tolerancia_extra;
-    const limit = Number.isFinite(configured) ? Math.max(0, Math.min(5, configured)) : 0;
+    const configured = missing
+      ? config.tolerancia_falta
+      : config.tolerancia_extra;
+    const limit = Number.isFinite(configured)
+      ? Math.max(0, Math.min(5, configured))
+      : 0;
     if (Math.abs(delta) > limit) return row;
     total += Math.abs(delta);
   }
   if (total > 10) return row;
   const missingMinutes = toMins(row.faltas);
   const extraMinutes = toMins(row.ex50) + toMins(row.ex70) + toMins(row.ex100);
-  if ((!missingMinutes && !extraMinutes) || missingMinutes > total || extraMinutes > total) return row;
-  return { ...row, faltas: "", ex50: "", ex70: "", ex100: "", toleranceApplied: { missingMinutes, extraMinutes } };
+  if (
+    (!missingMinutes && !extraMinutes) || missingMinutes > total ||
+    extraMinutes > total
+  ) return row;
+  return {
+    ...row,
+    faltas: "",
+    ex50: "",
+    ex70: "",
+    ex100: "",
+    toleranceApplied: { missingMinutes, extraMinutes },
+  };
 }
 
 function isUnjustifiedLegacyLeave(occurrence: AttendanceOccurrence): boolean {
   const evidence = occurrence.evidence;
-  return !!evidence && typeof evidence === "object" && !Array.isArray(evidence) &&
+  return !!evidence && typeof evidence === "object" &&
+    !Array.isArray(evidence) &&
     evidence.legacyTable === "employee_leaves" &&
     /^FALTA_INJUSTIFICADA(?:\s*(?:—|$))/i.test(occurrence.reason || "");
 }
 
 function isNoCredit(occurrence: AttendanceOccurrence): boolean {
   const evidence = occurrence.evidence;
-  return !!evidence && typeof evidence === 'object' && !Array.isArray(evidence) && evidence.creditPolicy === 'none';
+  return !!evidence && typeof evidence === "object" &&
+    !Array.isArray(evidence) && evidence.creditPolicy === "none";
 }
 
 function applyOccurrences(
@@ -582,8 +640,12 @@ function applyOccurrences(
   const unjustified = applicable.filter(isUnjustifiedLegacyLeave);
   if (unjustified.length) {
     return {
-      ...row, occurrences: applicable,
-      justificativa: { tipo: "FALTA_INJUSTIFICADA", observacao: applicable.map((item) => item.reason).join(" • ") },
+      ...row,
+      occurrences: applicable,
+      justificativa: {
+        tipo: "FALTA_INJUSTIFICADA",
+        observacao: applicable.map((item) => item.reason).join(" • "),
+      },
       occurrenceConflict: applicable.length > unjustified.length,
     };
   }
@@ -608,7 +670,8 @@ function applyOccurrences(
   }
 
   const creditedMinutes = applicable.reduce(
-    (total, occurrence) => total + (isNoCredit(occurrence) ? 0 : occurrence.minutes_credit),
+    (total, occurrence) =>
+      total + (isNoCredit(occurrence) ? 0 : occurrence.minutes_credit),
     0,
   );
   const missingMinutes = toMins(row.faltas);

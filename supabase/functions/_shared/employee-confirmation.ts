@@ -29,12 +29,15 @@ export function shouldClearPortalSession(
       action !== "consentir-biometria");
 }
 
-export function biometricTermVersionMatches(version: string | undefined): boolean {
+export function biometricTermVersionMatches(
+  version: string | undefined,
+): boolean {
   return version === undefined || version === BIOMETRIC_TERM_VERSION;
 }
 
 export function portalSessionAllows(scope: unknown, action: string): boolean {
-  if (scope === 'portal') return true;
-  return scope === 'kiosk_biometric' &&
-    ['logout', 'alterar-senha', 'consentimento', 'consentir-biometria'].includes(action);
+  if (scope === "portal") return true;
+  return scope === "kiosk_biometric" &&
+    ["logout", "alterar-senha", "consentimento", "consentir-biometria"]
+      .includes(action);
 }

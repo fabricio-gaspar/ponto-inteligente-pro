@@ -38,7 +38,11 @@ Deno.serve(async (req) => {
         "operator",
       ]);}
     if (hasTerminalCookie(req) && !registration) {
-      throw new HttpError(400, "Informe a matrícula para consultar o cadastro.", "REGISTRATION_REQUIRED");
+      throw new HttpError(
+        400,
+        "Informe a matrícula para consultar o cadastro.",
+        "REGISTRATION_REQUIRED",
+      );
     }
     await requirePaidFeature(organizationId, "kiosk");
     const client = serviceClient();

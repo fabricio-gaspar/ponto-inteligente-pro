@@ -18,15 +18,14 @@ export function requestOrigin(req: Request): string | null {
 export function isAllowedOrigin(req: Request): boolean {
   const origin = requestOrigin(req);
   if (!origin) return true;
-  return /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)?wfponto\.com\.br$/i.test(origin) ||
+  return /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)?wfponto\.com\.br$/i
+    .test(origin) ||
     allowedOrigin(origin, applicationOrigins());
 }
 
 export function corsHeaders(req: Request): HeadersInit {
   const origin = requestOrigin(req);
-  const allowed = origin && isAllowedOrigin(req)
-    ? origin
-    : "";
+  const allowed = origin && isAllowedOrigin(req) ? origin : "";
   return {
     ...commonHeaders,
     ...(allowed ? { "Access-Control-Allow-Origin": allowed } : {}),

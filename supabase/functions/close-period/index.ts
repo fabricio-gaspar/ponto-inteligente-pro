@@ -116,9 +116,13 @@ Deno.serve(async (req) => {
     if (!body.organizationId || !body.action) {
       throw new HttpError(400, "Organização e ação são obrigatórias.");
     }
-    const access = await authorizeUser(req, body.organizationId, body.action === "reference-date"
-      ? ["owner", "admin", "manager", "operator", "auditor"]
-      : ["owner", "admin", "manager"]);
+    const access = await authorizeUser(
+      req,
+      body.organizationId,
+      body.action === "reference-date"
+        ? ["owner", "admin", "manager", "operator", "auditor"]
+        : ["owner", "admin", "manager"],
+    );
     const supabase = serviceClient();
 
     if (body.action === "reference-date") {
@@ -127,7 +131,11 @@ Deno.serve(async (req) => {
       if (error) throw error;
       const timezone = organization.timezone || "America/Sao_Paulo";
       const generatedAt = new Date().toISOString();
-      return json(req, { timezone, asOfDate: zonedCalendarDate(generatedAt, timezone), generatedAt });
+      return json(req, {
+        timezone,
+        asOfDate: zonedCalendarDate(generatedAt, timezone),
+        generatedAt,
+      });
     }
 
     if (body.action === "status") {
@@ -170,9 +178,12 @@ Deno.serve(async (req) => {
       p_end: endsOn,
     };
     if (body.action === "bank-statement") {
-      if (!body.employeeId) throw new HttpError(400, "Funcionário obrigatório.");
+      if (!body.employeeId) {
+        throw new HttpError(400, "Funcionário obrigatório.");
+      }
       const { data, error } = await supabase.rpc("hour_bank_statement", {
-        ...scope, p_employee: body.employeeId,
+        ...scope,
+        p_employee: body.employeeId,
       });
       if (error) throw new HttpError(400, error.message);
       return json(req, data);
@@ -204,9 +215,10 @@ Deno.serve(async (req) => {
           "Confira a data, os minutos e a justificativa do lançamento.",
         );
       }
-
     }
-    if (body.action !== "close" && body.action !== "journey-save") throw new HttpError(400, "Ação desconhecida.");
+    if (body.action !== "close" && body.action !== "journey-save") {
+      throw new HttpError(400, "Ação desconhecida.");
+    }
     const year = Number(startsOn.slice(0, 4));
     const month = Number(startsOn.slice(5, 7));
     const expectedPeriod = monthBounds(year, month);
@@ -219,12 +231,20 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { data: sourceEvidenceRevision, error: revisionError } = await supabase.rpc(
-      "closure_evidence_revision", { p_org: body.organizationId },
-    );
+    const { data: sourceEvidenceRevision, error: revisionError } =
+      await supabase.rpc(
+        "closure_evidence_revision",
+        { p_org: body.organizationId },
+      );
     if (revisionError) throw revisionError;
-    if (typeof sourceEvidenceRevision !== "string" || !/^(0|[1-9][0-9]*)$/.test(sourceEvidenceRevision)) {
-      throw new HttpError(503, "Não foi possível verificar as evidências do fechamento.");
+    if (
+      typeof sourceEvidenceRevision !== "string" ||
+      !/^(0|[1-9][0-9]*)$/.test(sourceEvidenceRevision)
+    ) {
+      throw new HttpError(
+        503,
+        "Não foi possível verificar as evidências do fechamento.",
+      );
     }
 
     const employees = await readAllPages((from, to) =>
@@ -343,7 +363,8 @@ Deno.serve(async (req) => {
       holidaysError || editsError || companyError || organizationError;
     if (evidenceError) throw evidenceError;
     if (
-      body.action === "close" && (occurrences || []).some((occurrence) => occurrence.status === "pending")
+      body.action === "close" &&
+      (occurrences || []).some((occurrence) => occurrence.status === "pending")
     ) {
       throw new HttpError(
         409,
@@ -351,53 +372,67 @@ Deno.serve(async (req) => {
       );
     }
 
-    const [assignments, dayOverrides, monthlyScales, rawOvertimeRules] = await Promise.all([
-      readAllPages((from, to) =>
-        supabase.from("employee_schedule_assignments").select("*")
-          .eq("organization_id", body.organizationId).in(
-            "employee_id",
-            employeeIds,
-          ).eq("status", "active")
-          .lte("valid_from", endsOn).or(
-            `valid_to.is.null,valid_to.gte.${startsOn}`,
-          ).order("id").range(from, to)
-      ),
-      readAllPages((from, to) =>
-        supabase.from("employee_schedule_day_overrides").select("*")
-          .eq("organization_id", body.organizationId).in(
-            "employee_id",
-            employeeIds,
-          ).eq("status", "active")
-          .gte("work_date", startsOn).lte("work_date", endsOn).order("id")
-          .range(from, to)
-      ),
-      readAllPages((from, to) =>
-        supabase.from("escalas_mensais").select("*")
-          .eq("organization_id", body.organizationId).in(
-            "employee_id",
-            employeeIds,
-          )
-          .eq("ano", year).eq("mes", month).order("id").range(from, to)
-      ),
-      readAllPages((from, to) =>
-        supabase.from("overtime_rule_versions")
-          .select("id, organization_id, revision, effective_from, weekday_percent, saturday_percent, sunday_percent, holiday_percent, day_off_percent")
-          .eq("organization_id", body.organizationId).lte("effective_from", endsOn)
-          .order("revision").range(from, to)
-      ),
-    ]);
-    const overtimeRules = validateOvertimeRuleVersions(rawOvertimeRules, body.organizationId);
+    const [assignments, dayOverrides, monthlyScales, rawOvertimeRules] =
+      await Promise.all([
+        readAllPages((from, to) =>
+          supabase.from("employee_schedule_assignments").select("*")
+            .eq("organization_id", body.organizationId).in(
+              "employee_id",
+              employeeIds,
+            ).eq("status", "active")
+            .lte("valid_from", endsOn).or(
+              `valid_to.is.null,valid_to.gte.${startsOn}`,
+            ).order("id").range(from, to)
+        ),
+        readAllPages((from, to) =>
+          supabase.from("employee_schedule_day_overrides").select("*")
+            .eq("organization_id", body.organizationId).in(
+              "employee_id",
+              employeeIds,
+            ).eq("status", "active")
+            .gte("work_date", startsOn).lte("work_date", endsOn).order("id")
+            .range(from, to)
+        ),
+        readAllPages((from, to) =>
+          supabase.from("escalas_mensais").select("*")
+            .eq("organization_id", body.organizationId).in(
+              "employee_id",
+              employeeIds,
+            )
+            .eq("ano", year).eq("mes", month).order("id").range(from, to)
+        ),
+        readAllPages((from, to) =>
+          supabase.from("overtime_rule_versions")
+            .select(
+              "id, organization_id, revision, effective_from, weekday_percent, saturday_percent, sunday_percent, holiday_percent, day_off_percent",
+            )
+            .eq("organization_id", body.organizationId).lte(
+              "effective_from",
+              endsOn,
+            )
+            .order("revision").range(from, to)
+        ),
+      ]);
+    const overtimeRules = validateOvertimeRuleVersions(
+      rawOvertimeRules,
+      body.organizationId,
+    );
     const timezone = organization.timezone || "America/Sao_Paulo";
     const generatedAt = new Date().toISOString();
     const asOfDate = zonedCalendarDate(generatedAt, timezone);
     if (body.action === "close" && endsOn >= asOfDate) {
-      throw new HttpError(409, "A competência só pode ser fechada após o último dia, no fuso da organização.");
+      throw new HttpError(
+        409,
+        "A competência só pode ser fechada após o último dia, no fuso da organização.",
+      );
     }
     // Preserve only source fields needed to reproduce the calculation in snapshots.
     const calculationOccurrences = (occurrences || []).map((occurrence) => {
       const evidence = occurrence.evidence;
-      const source = evidence && typeof evidence === "object" && !Array.isArray(evidence)
-        ? evidence as Record<string, unknown> : {};
+      const source =
+        evidence && typeof evidence === "object" && !Array.isArray(evidence)
+          ? evidence as Record<string, unknown>
+          : {};
       const safeEvidence = Object.fromEntries(
         ["legacyTable", "legacyId", "justificationType", "creditPolicy"]
           .filter((key) => typeof source[key] === "string")
@@ -468,20 +503,34 @@ Deno.serve(async (req) => {
       const day = body.day!;
       const card = cardsByEmployee[body.employeeId!];
       const employee = employees.find((item) => item.id === body.employeeId);
-      if (!card || !employee || (employee.data_admissao && day.date < employee.data_admissao)
-        || (employee.data_demissao && day.date > employee.data_demissao)) {
+      if (
+        !card || !employee ||
+        (employee.data_admissao && day.date < employee.data_admissao) ||
+        (employee.data_demissao && day.date > employee.data_demissao)
+      ) {
         throw new HttpError(422, "Vínculo indisponível na data informada.");
       }
       try {
         indexJourneyDays([{ ...day, employeeId: body.employeeId! }], card.rows);
       } catch (cause) {
-        throw new HttpError(422, cause instanceof Error ? cause.message : "Lançamento inválido.");
+        throw new HttpError(
+          422,
+          cause instanceof Error ? cause.message : "Lançamento inválido.",
+        );
       }
       const { data, error } = await supabase.rpc("save_journey_day_checked", {
-        p_org: body.organizationId, p_company: body.companyId, p_employee: body.employeeId,
-        p_date: day.date, p_expected: day.revision, p_rest: day.rest,
-        p_credit50: day.credit50, p_credit70: day.credit70, p_credit100: day.credit100,
-        p_used: day.used, p_reason: day.reason, p_actor: access.userId,
+        p_org: body.organizationId,
+        p_company: body.companyId,
+        p_employee: body.employeeId,
+        p_date: day.date,
+        p_expected: day.revision,
+        p_rest: day.rest,
+        p_credit50: day.credit50,
+        p_credit70: day.credit70,
+        p_credit100: day.credit100,
+        p_used: day.used,
+        p_reason: day.reason,
+        p_actor: access.userId,
         p_source_revision: sourceEvidenceRevision,
       });
       if (error) throw new HttpError(409, error.message);

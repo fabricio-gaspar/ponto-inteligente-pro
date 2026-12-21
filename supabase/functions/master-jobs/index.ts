@@ -24,7 +24,11 @@ Deno.serve(async (req) => {
     });
   }
   return new Response(
-    JSON.stringify({ billing: billing.data, alerts: alerts.data, holidays: holidays.data }),
+    JSON.stringify({
+      billing: billing.data,
+      alerts: alerts.data,
+      holidays: holidays.data,
+    }),
     {
       status: 200,
       headers: {
