@@ -191,3 +191,17 @@
 @media (max-width: 520px) { .master-single-plan__top { flex-direction: column; } .master-single-plan__stats { gap: 20px; } }
 .master-finance-controls { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 760px) { .master-finance-controls { flex-wrap: wrap; } }
+.master-finance-usage { margin-bottom: 17px; }
+@media (min-width: 761px) {
+  .master-finance-usage__table { table-layout: fixed; }
+  .master-finance-usage__table th,
+  .master-finance-usage__table td { padding-left: 8px; padding-right: 8px; white-space: normal; overflow-wrap: anywhere; }
+  .master-finance-usage__table th:nth-child(1) { width: 23%; }
+  .master-finance-usage__table th:nth-child(2) { width: 13%; }
+  .master-finance-usage__table th:nth-child(3) { width: 16%; }
+  .master-finance-usage__table th:nth-child(4) { width: 15%; }
+  .master-finance-usage__table th:nth-child(5) { width: 15%; }
+  .master-finance-usage__table th:nth-child(6) { width: 18%; }
+  .master-finance-usage__table .master-inline-action { text-align: left; white-space: normal; }
+}
+@media (max-width: 760px) { .master-finance-usage__table { min-width: 700px; } }

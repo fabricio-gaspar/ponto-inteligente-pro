@@ -46,7 +46,7 @@ export function FinanceUsage({ session }: { session: MasterSession }) {
     refetchInterval: 60000,
   });
 
-  return <section className="master-panel master-customer-preview" aria-label="Acompanhamento de funcionários e valores">
+  return <section className="master-panel master-customer-preview master-finance-usage" aria-label="Acompanhamento de funcionários e valores">
     <div className="master-list-top">
       <div><h2>Funcionários e mensalidades</h2><p>Acompanhe a quantidade ativa e a previsão de cada cliente.</p></div>
       <div className="master-finance-controls">
@@ -57,7 +57,7 @@ export function FinanceUsage({ session }: { session: MasterSession }) {
     {usage.isLoading ? <p role="status">Carregando empresas...</p> : usage.error ?
       <p role="alert">Não foi possível consultar as empresas. <button type="button" onClick={() => void usage.refetch()}>Tentar novamente</button></p> :
       !usage.data?.items.length ? <p>Nenhuma empresa encontrada.</p> :
-      <div className="master-table-wrap"><table className="master-table">
+      <div className="master-table-wrap"><table className="master-table master-finance-usage__table">
         <thead><tr><th>EMPRESA</th><th>FUNCIONÁRIOS ATIVOS</th><th>VALOR POR FUNCIONÁRIO</th><th>ESTIMATIVA MENSAL</th><th>PRÓXIMO VENCIMENTO</th><th>SITUAÇÃO</th></tr></thead>
         <tbody>{usage.data.items.map(row => <tr key={row.id}>
           <td>{canMaster(session, 'customers.read') ? <button className="master-inline-action" onClick={() => navigate(`/master/clientes/${row.id}`)}>{row.name}</button> : <strong>{row.name}</strong>}</td>
