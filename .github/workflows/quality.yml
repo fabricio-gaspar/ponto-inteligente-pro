@@ -53,6 +53,12 @@ jobs:
               deno check --frozen --node-modules-dir=none --minimum-dependency-age=0 index.ts
             )
           done
+      - name: Audit Deno dependencies
+        run: |
+          deno audit --lock deno.lock --level moderate
+          for lock in supabase/functions/*/deno.lock; do
+            deno audit --lock "$lock" --level moderate
+          done
 
   contmatic:
     runs-on: ubuntu-latest
