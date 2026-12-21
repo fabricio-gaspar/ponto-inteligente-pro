@@ -1,6 +1,7 @@
 import { indexJourneyDays, type JourneyDay } from "../_shared/journey-days.ts";
 import { z } from "npm:zod@4.6.6";
 import { calculateTimecard } from "../_shared/timecard-calculation.ts";
+import { validateOvertimeRuleVersions } from "../_shared/overtime-rules.ts";
 import type {
   AttendanceOccurrence,
   Employee,
@@ -350,7 +351,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const [assignments, dayOverrides, monthlyScales] = await Promise.all([
+    const [assignments, dayOverrides, monthlyScales, rawOvertimeRules] = await Promise.all([
       readAllPages((from, to) =>
         supabase.from("employee_schedule_assignments").select("*")
           .eq("organization_id", body.organizationId).in(
@@ -378,7 +379,14 @@ Deno.serve(async (req) => {
           )
           .eq("ano", year).eq("mes", month).order("id").range(from, to)
       ),
+      readAllPages((from, to) =>
+        supabase.from("overtime_rule_versions")
+          .select("id, organization_id, revision, effective_from, weekday_percent, saturday_percent, sunday_percent, holiday_percent, day_off_percent")
+          .eq("organization_id", body.organizationId).lte("effective_from", endsOn)
+          .order("revision").range(from, to)
+      ),
     ]);
+    const overtimeRules = validateOvertimeRuleVersions(rawOvertimeRules, body.organizationId);
     const timezone = organization.timezone || "America/Sao_Paulo";
     const generatedAt = new Date().toISOString();
     const asOfDate = zonedCalendarDate(generatedAt, timezone);
@@ -450,6 +458,7 @@ Deno.serve(async (req) => {
           allMonthlySchedules: (schedules || []).filter((schedule) =>
             schedule.tipo === "MENSAL" && schedule.empresa_id === body.companyId
           ) as Schedule[],
+          overtimeRules,
         });
         return [employee.id, result];
       })),
@@ -563,6 +572,7 @@ Deno.serve(async (req) => {
       assignments,
       dayOverrides,
       monthlyScales,
+      overtimeRuleVersions: overtimeRules,
     };
     const snapshotHash = await sha256(canonicalize({
       snapshot,

@@ -7,39 +7,39 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');
-  IF actual <> 49 THEN
-    RAISE EXCEPTION 'Esperadas 49 tabelas públicas; encontradas %', actual;
+  IF actual <> 50 THEN
+    RAISE EXCEPTION 'Esperadas 50 tabelas públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public';
-  IF actual <> 65 THEN
-    RAISE EXCEPTION 'Esperadas 65 funções públicas; encontradas %', actual;
+  IF actual <> 66 THEN
+    RAISE EXCEPTION 'Esperadas 66 funções públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public';
-  IF actual <> 145 THEN
-    RAISE EXCEPTION 'Esperados 145 índices públicos; encontrados %', actual;
+  IF actual <> 148 THEN
+    RAISE EXCEPTION 'Esperados 148 índices públicos; encontrados %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND NOT t.tgisinternal;
-  IF actual <> 67 THEN
-    RAISE EXCEPTION 'Esperados 67 triggers públicos; encontrados %', actual;
+  IF actual <> 68 THEN
+    RAISE EXCEPTION 'Esperados 68 triggers públicos; encontrados %', actual;
   END IF;
 
   SELECT count(*) INTO actual
   FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public';
-  IF actual <> 85 THEN
-    RAISE EXCEPTION 'Esperadas 85 políticas públicas; encontradas %', actual;
+  IF actual <> 86 THEN
+    RAISE EXCEPTION 'Esperadas 86 políticas públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -52,7 +52,10 @@ BEGIN
 
   IF has_table_privilege('authenticated', 'public.assinaturas', 'INSERT')
     OR has_table_privilege('authenticated', 'public.biometric_consents', 'INSERT')
-    OR has_table_privilege('authenticated', 'public.organization_subscriptions', 'UPDATE') THEN
+    OR has_table_privilege('authenticated', 'public.organization_subscriptions', 'UPDATE')
+    OR has_table_privilege('authenticated', 'public.overtime_rule_versions', 'INSERT')
+    OR has_table_privilege('authenticated', 'public.overtime_rule_versions', 'UPDATE')
+    OR has_table_privilege('authenticated', 'public.overtime_rule_versions', 'DELETE') THEN
     RAISE EXCEPTION 'Permissão administrativa indevida concedida a authenticated';
   END IF;
 
@@ -62,6 +65,11 @@ BEGIN
     'EXECUTE'
   ) THEN
     RAISE EXCEPTION 'Fechamento de período acessível a anon';
+  END IF;
+  IF has_function_privilege('anon',
+    'public.schedule_overtime_rule_version(uuid,date,integer,integer,integer,integer,integer,integer)',
+    'EXECUTE') THEN
+    RAISE EXCEPTION 'Configuração de horas extras acessível a anon';
   END IF;
 END
 $structure$;
@@ -116,6 +124,33 @@ BEGIN
   END;
 END
 $tenant_isolation$;
+
+SAVEPOINT overtime_check;
+DO $overtime_isolation$
+DECLARE
+  rule_id uuid;
+BEGIN
+  rule_id := public.schedule_overtime_rule_version(
+    '20000000-0000-4000-8000-000000000001',
+    (clock_timestamp() AT TIME ZONE 'America/Sao_Paulo')::date + 1,
+    50, 70, 100, 100, 100, 0
+  );
+  IF rule_id IS NULL OR (SELECT count(*) FROM public.overtime_rule_versions) <> 1 THEN
+    RAISE EXCEPTION 'Regra própria de horas extras não foi registrada';
+  END IF;
+  BEGIN
+    PERFORM public.schedule_overtime_rule_version(
+      '20000000-0000-4000-8000-000000000002',
+      (clock_timestamp() AT TIME ZONE 'America/Sao_Paulo')::date + 1,
+      50, 70, 100, 100, 100, 0
+    );
+    RAISE EXCEPTION 'Configuração de outra organização foi aceita';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END
+$overtime_isolation$;
+ROLLBACK TO SAVEPOINT overtime_check;
+RELEASE SAVEPOINT overtime_check;
 
 RESET ROLE;
 

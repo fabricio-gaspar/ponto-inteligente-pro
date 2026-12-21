@@ -37,6 +37,7 @@ import {
   effectiveScheduleForDate,
   resolveScheduleDayConfig,
 } from "./schedule-calendar.ts";
+import { overtimeConfigForDate, type OvertimeRuleVersion } from "./overtime-rules.ts";
 const DIAS_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 export interface TimecardDayRow extends CalculatedRow {
   dayOfWeek: number;
@@ -79,6 +80,8 @@ export interface TimecardCalculationInput {
   timecardEdits: TimecardEdits | null;
   escalaMensal: EscalaMensal | null;
   allMonthlySchedules: Schedule[];
+  /** Tenant-scoped, explicitly scheduled versions. Omission retains legacy defaults. */
+  overtimeRules?: OvertimeRuleVersion[];
   /** Data de referência para prévias, no fuso da organização. */
   asOfDate: string;
 }
@@ -107,6 +110,7 @@ export async function calculateTimecard(
     escalaMensal,
     allMonthlySchedules,
   } = input;
+  const overtimeRules = input.overtimeRules || [];
   const horasExtrasConfig = schedule?.horas_extras_config ||
     defaultHorasExtrasConfig;
   const scheduleById = new Map(schedules.map((item) => [item.id, item]));
@@ -133,6 +137,7 @@ export async function calculateTimecard(
         timezone,
         escalaMensal,
         allMonthlySchedules,
+        overtimeRules,
       )
       : generateWeeklyScheduleRows(
         employee,
@@ -142,6 +147,7 @@ export async function calculateTimecard(
         year,
         month,
         timezone,
+        overtimeRules,
       );
     rowsBySchedule.set(scheduleId, scheduleRows);
   }
@@ -155,6 +161,7 @@ export async function calculateTimecard(
       year,
       month,
       timezone,
+      overtimeRules,
     );
   let rows: TimecardDayRow[] = fallbackRows.map((fallbackRow, index) => {
     const effective = effectiveScheduleForDate(
@@ -198,6 +205,7 @@ export async function calculateTimecard(
       },
       selectedRow.cargaDiaria,
       "FOLGA",
+      overtimeConfigForDate(overtimeRules, selectedRow.dateObj),
     );
     return {
       ...selectedRow,
@@ -250,6 +258,7 @@ export async function calculateTimecard(
       const manualDayOff = timecardEdits.flagOverrides?.some((override) =>
         override.dateObj === row.dateObj && override.field === "isFolga" && override.value
       );
+      const extraType = manualDayOff && !modifiedRow.holiday ? "FOLGA" : modifiedRow.tipoExtra;
       const recalculated = calculateRow(
         {
           dateObj: modifiedRow.dateObj,
@@ -269,13 +278,14 @@ export async function calculateTimecard(
           punchCount: modifiedRow.punchCount,
         },
         modifiedRow.cargaDiaria,
-        manualDayOff && !modifiedRow.holiday ? "FOLGA" : modifiedRow.tipoExtra,
+        extraType,
+        overtimeConfigForDate(overtimeRules, modifiedRow.dateObj),
       );
 
       return {
         ...modifiedRow,
         ...recalculated,
-        tipoExtra: manualDayOff && !modifiedRow.holiday ? "FOLGA" : modifiedRow.tipoExtra,
+        tipoExtra: extraType,
       };
     });
     // ============= APLICAR JUSTIFICATIVAS (FÉRIAS, ATESTADO, ETC.) =============
@@ -328,6 +338,7 @@ const generateMonthlyScheduleRows = async (
   timezone: string,
   escalaMensal: EscalaMensal | null,
   allMonthlySchedules: Schedule[],
+  overtimeRules: OvertimeRuleVersion[],
 ): Promise<TimecardDayRow[]> => {
   const monthStart = startOfMonth(new Date(year, month - 1));
   const monthEnd = endOfMonth(new Date(year, month - 1));
@@ -408,7 +419,7 @@ const generateMonthlyScheduleRows = async (
     else if (isSabado) tipoExtra = "SABADO";
     else if (isFolga) tipoExtra = "FOLGA";
 
-    const calculated = calculateRow(row, cargaDiaria, tipoExtra);
+    const calculated = calculateRow(row, cargaDiaria, tipoExtra, overtimeConfigForDate(overtimeRules, dateStr));
 
     return {
       ...calculated,
@@ -430,6 +441,7 @@ const generateWeeklyScheduleRows = (
   year: number,
   month: number,
   timezone: string,
+  overtimeRules: OvertimeRuleVersion[],
 ): TimecardDayRow[] => {
   const monthStart = startOfMonth(new Date(year, month - 1));
   const monthEnd = endOfMonth(new Date(year, month - 1));
@@ -495,7 +507,7 @@ const generateWeeklyScheduleRows = (
     else if (isSabado) tipoExtra = "SABADO";
     else if (isFolga) tipoExtra = "FOLGA";
 
-    const calculated = calculateRow(row, cargaDiaria, tipoExtra);
+    const calculated = calculateRow(row, cargaDiaria, tipoExtra, overtimeConfigForDate(overtimeRules, dateStr));
 
     return {
       ...calculated,

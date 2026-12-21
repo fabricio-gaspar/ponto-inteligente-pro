@@ -5,14 +5,13 @@ import HorarioForm from '@/pages/cadastros/HorarioForm';
 Element.prototype.scrollIntoView = vi.fn();
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 
-const state = vi.hoisted(() => ({ create: vi.fn(), toast: vi.fn() }));
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn(), useParams: () => ({}) }));
+const state = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), get: vi.fn(), toast: vi.fn(), id: undefined as string | undefined }));
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn(), useParams: () => ({ id: state.id }) }));
 vi.mock('@/components/layout', () => ({ AppLayout: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: state.toast }) }));
-vi.mock('@/services/databaseService', () => ({ getScheduleById: vi.fn(), createSchedule: state.create, updateSchedule: vi.fn() }));
-vi.mock('@/components/horarios', () => ({ HorasExtrasConfigDialog: () => null }));
+vi.mock('@/services/databaseService', () => ({ getScheduleById: state.get, createSchedule: state.create, updateSchedule: state.update }));
 vi.mock('@/components/horarios/ScheduleTemplatePicker', () => ({ default: () => null }));
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); vi.resetAllMocks(); state.id = undefined; });
 
 it('recalcula a carga ao marcar folga e ao apagar uma saída', async () => {
   render(<HorarioForm />);
@@ -40,3 +39,17 @@ it('não salva escala cíclica com data base inexistente', async () => {
   await waitFor(() => expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Data base inválida' })));
   expect(state.create).not.toHaveBeenCalled();
 });
+
+it.each([null, { tipos_dia: { dias_uteis: { faixas: [{ acima_de: 0, coluna: 100 }] } } }])(
+  'preserva a configuração legada de extras ao salvar um horário: %s', async (legacy) => {
+    state.id = 'schedule';
+    state.get.mockResolvedValue({ id: 'schedule', numero: '1', descricao: 'Horário existente', tipo: 'SEMANAL', desativado: false, config: { dias: [] }, horas_extras_config: legacy });
+    state.update.mockResolvedValue({});
+    render(<HorarioForm />);
+    await screen.findByDisplayValue('Horário existente');
+    expect(screen.queryByRole('button', { name: /configurações de horas extras/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(state.update).toHaveBeenCalled());
+    expect(state.update.mock.calls[0][1]).not.toHaveProperty('horas_extras_config');
+  },
+);

@@ -1,5 +1,4 @@
-import { Employee, Company, Schedule, Punch, Holiday, ExtraConfig, EscalaMensal, AuditLog, isScheduleMonthlyConfig, TipoDia, ScheduleMonthlyConfig, TimecardEdits } from '../types';
-import { defaultExtraConfig } from './calculationEngine';
+import { Employee, Company, Schedule, Punch, Holiday, EscalaMensal, AuditLog, isScheduleMonthlyConfig, TipoDia, ScheduleMonthlyConfig, TimecardEdits } from '../types';
 import { supabase } from '@/integrations/supabase/client';
 import { requireActiveOrganizationId } from './organizationScope';
 import { recordSecurePunch } from './securePunchService';
@@ -409,30 +408,6 @@ export const deleteHoliday = async (id: string): Promise<boolean> => {
     .eq('organization_id', requireActiveOrganizationId()).eq('id', id);
   if (error) throw error;
   return true;
-};
-
-// ============= EXTRA CONFIG =============
-
-export const getExtraConfig = async (): Promise<ExtraConfig> => {
-  const { data, error } = await supabase.from('extra_config').select('config')
-    .eq('organization_id', requireActiveOrganizationId()).limit(1).maybeSingle();
-  if (error) throw error;
-  return data?.config as ExtraConfig || defaultExtraConfig;
-};
-
-export const saveExtraConfig = async (config: ExtraConfig): Promise<void> => {
-  const organizationId = requireActiveOrganizationId();
-  // Upsert: check if exists
-  const { data: existing } = await supabase.from('extra_config').select('id')
-    .eq('organization_id', organizationId).limit(1).maybeSingle();
-  if (existing) {
-    await supabase.from('extra_config').update({ config: config as any }).eq('id', existing.id);
-  } else {
-    await supabase.from('extra_config').insert({
-      config: config as any,
-      organization_id: organizationId,
-    });
-  }
 };
 
 // ============= ESCALAS MENSAIS =============

@@ -5,6 +5,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { functions: { invo
 vi.mock('@/services/organizationScope', () => ({ requireActiveOrganizationId: () => 'org' }));
 vi.mock('@/services/attendanceOccurrenceService', () => ({ listAttendanceOccurrences: async () => [] }));
 vi.mock('@/services/employeeScheduleService', () => ({ listEmployeeScheduleAssignments: async () => [], listEmployeeScheduleDayOverrides: async () => [] }));
+vi.mock('@/services/overtimeRuleService', () => ({ listOvertimeRuleVersions: async () => [] }));
 vi.mock('@/services/databaseService', () => ({
   getEmployeeById: async () => ({ id: 'employee', empresa_id: 'company', horario_id: 'schedule' }),
   getScheduleById: async () => ({ id: 'schedule', tipo: 'SEMANAL', config: { dias: [{ dia: 1, carga: '08:00', is_extra: false }] } }),

@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Clock, Download, User, Calendar, TrendingUp, AlertCircle } from 'lucide-react';
 import { getEmployees } from '@/services/databaseService';
 import { csvRow } from '@/services/exportService';
-import { generateTimecard, getExtrasBreakdown, getTotalsByDayType, TimecardResult } from '@/services/timecardService';
+import { generateTimecard, getExtrasBreakdown, getTotalsByDayType } from '@/services/timecardService';
 import { toMins, toHHMM } from '@/services/calculationEngine';
 import { Employee } from '@/types';
 import { Badge } from '@/components/ui/badge';
@@ -23,31 +23,61 @@ export default function Extras() {
   const [selectedEmployee, setSelectedEmployee] = useState<string>('todos');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [extrasData, setExtrasData] = useState<any[]>([]);
+  const [employeeState, setEmployeeState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [reportState, setReportState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [reportError, setReportError] = useState('');
+  const [loadedScope, setLoadedScope] = useState('');
   const { toast } = useToast();
   
   const meses = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const calendarYear = new Date().getFullYear();
+  const years = Array.from({ length: Math.max(1, calendarYear + 2 - 2023) }, (_, index) => calendarYear + 1 - index);
+  const reportScope = `${selectedYear}-${selectedMonth}-${selectedEmployee}`;
+  const reportReady = employeeState === 'ready' && reportState === 'ready' && loadedScope === reportScope;
 
   useEffect(() => {
-    const load = async () => { setEmployees(await getEmployees()); };
-    load();
+    let active = true;
+    void getEmployees().then((result) => {
+      if (!active) return;
+      setEmployees(result);
+      setEmployeeState('ready');
+    }).catch(() => {
+      if (!active) return;
+      setEmployeeState('error');
+      setReportError('Não foi possível carregar os funcionários. Tente novamente.');
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
+    let active = true;
+    if (employeeState !== 'ready') return () => { active = false; };
     const loadExtras = async () => {
+      setReportState('loading');
+      setReportError('');
+      setExtrasData([]);
       const targetEmployees = selectedEmployee === 'todos' ? employees.filter(e => e.ativo) : employees.filter(e => e.id === selectedEmployee);
-      const results = [];
-      for (const emp of targetEmployees) {
-        const timecard = await generateTimecard(emp.id, selectedYear, selectedMonth);
-        if (!timecard) {
-          results.push({ id: emp.id, nome: emp.nome, matricula: emp.matricula, breakdown: { ex50: '00:00', ex70: '00:00', ex100: '00:00', total: '00:00', minutos: { ex50: 0, ex70: 0, ex100: 0, total: 0 } }, byDayType: {}, horasExtrasConfig: null });
-        } else {
-          results.push({ id: emp.id, nome: emp.nome, matricula: emp.matricula, breakdown: getExtrasBreakdown(timecard), byDayType: getTotalsByDayType(timecard), horasExtrasConfig: timecard.horasExtrasConfig });
+      try {
+        const results = [];
+        for (const emp of targetEmployees) {
+          const timecard = await generateTimecard(emp.id, selectedYear, selectedMonth);
+          if (!timecard) throw new Error('Cartão de ponto indisponível.');
+          results.push({ id: emp.id, nome: emp.nome, matricula: emp.matricula, breakdown: getExtrasBreakdown(timecard), byDayType: getTotalsByDayType(timecard) });
+          if (!active) return;
         }
+        if (!active) return;
+        setExtrasData(results);
+        setLoadedScope(reportScope);
+        setReportState('ready');
+      } catch {
+        if (!active) return;
+        setReportError('Não foi possível calcular as horas extras deste período. Tente novamente.');
+        setReportState('error');
       }
-      setExtrasData(results);
     };
-    if (employees.length > 0) loadExtras();
-  }, [employees, selectedMonth, selectedYear, selectedEmployee]);
+    void loadExtras();
+    return () => { active = false; };
+  }, [employeeState, employees, selectedMonth, selectedYear, selectedEmployee, reportScope]);
 
   const totals = useMemo(() => {
     let ex50 = 0, ex70 = 0, ex100 = 0;
@@ -65,6 +95,7 @@ export default function Extras() {
   }, [extrasData]);
 
   const handleExport = async () => {
+    if (!reportReady || extrasData.length === 0) return;
     try {
       await requireCommercialFeature('exportacao');
     const rows = [
@@ -83,16 +114,20 @@ export default function Extras() {
     <AppLayout>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
-          <div><h1 className="text-2xl font-bold text-foreground">Horas Extras</h1><p className="text-muted-foreground">Relatório detalhado de horas extras por faixa e tipo de dia</p></div>
-          <Button variant="outline" onClick={handleExport}><Download className="w-4 h-4 mr-2" />Exportar</Button>
+          <div><h1 className="text-2xl font-bold text-foreground">Horas Extras</h1><p className="text-muted-foreground">Relatório de horas extras por percentual e tipo de dia</p></div>
+          <Button variant="outline" onClick={handleExport} disabled={!reportReady || extrasData.length === 0}><Download className="w-4 h-4 mr-2" />Exportar</Button>
         </div>
         
         <Card><CardContent className="pt-4"><div className="flex flex-wrap gap-4 items-end">
           <div className="space-y-1.5"><label className="text-sm font-medium">Funcionário</label><Select value={selectedEmployee} onValueChange={setSelectedEmployee}><SelectTrigger className="w-[250px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos"><span className="flex items-center gap-2"><User className="w-4 h-4" />Todos os funcionários</span></SelectItem>{employees.filter(e => e.ativo).map(emp => (<SelectItem key={emp.id} value={emp.id}>{emp.nome}</SelectItem>))}</SelectContent></Select></div>
           <div className="space-y-1.5"><label className="text-sm font-medium">Mês</label><Select value={String(selectedMonth)} onValueChange={(v) => setSelectedMonth(Number(v))}><SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger><SelectContent>{meses.map((mes, i) => (<SelectItem key={i} value={String(i + 1)}>{mes}</SelectItem>))}</SelectContent></Select></div>
-          <div className="space-y-1.5"><label className="text-sm font-medium">Ano</label><Select value={String(selectedYear)} onValueChange={(v) => setSelectedYear(Number(v))}><SelectTrigger className="w-[100px]"><SelectValue /></SelectTrigger><SelectContent>{[2023, 2024, 2025, 2026].map(ano => (<SelectItem key={ano} value={String(ano)}>{ano}</SelectItem>))}</SelectContent></Select></div>
+          <div className="space-y-1.5"><label className="text-sm font-medium">Ano</label><Select value={String(selectedYear)} onValueChange={(v) => setSelectedYear(Number(v))}><SelectTrigger className="w-[100px]"><SelectValue /></SelectTrigger><SelectContent>{years.map(ano => (<SelectItem key={ano} value={String(ano)}>{ano}</SelectItem>))}</SelectContent></Select></div>
         </div></CardContent></Card>
 
+        {reportError && <p role="alert" className="text-sm text-destructive">{reportError}</p>}
+        {(employeeState === 'loading' || (employeeState === 'ready' && reportState !== 'error' && !reportReady)) && <p role="status" className="text-muted-foreground">Calculando horas extras...</p>}
+        {reportReady && extrasData.length === 0 && <p className="text-muted-foreground">Nenhum funcionário ativo para o período selecionado.</p>}
+        {reportReady && extrasData.length > 0 && <>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Extras 50%</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold text-yellow-600">{totals.ex50}</p></CardContent></Card>
           <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Extras 70%</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold text-orange-600">{totals.ex70}</p></CardContent></Card>
@@ -100,7 +135,7 @@ export default function Extras() {
           <Card className="bg-success/10"><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-success">Total Geral</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold text-success">{totals.total}</p></CardContent></Card>
         </div>
 
-        <Card><CardHeader><CardTitle className="flex items-center gap-2"><Calendar className="w-5 h-5" />Extras por Tipo de Dia</CardTitle><CardDescription>Distribuição de horas extras conforme configuração do horário</CardDescription></CardHeader>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><Calendar className="w-5 h-5" />Extras por Tipo de Dia</CardTitle><CardDescription>Distribuição conforme a regra da empresa vigente em cada data</CardDescription></CardHeader>
           <CardContent><div className="grid grid-cols-2 md:grid-cols-5 gap-4">{byDayTypeSummary.map(item => (<div key={item.tipo} className="text-center p-4 bg-muted/30 rounded-lg"><p className="text-xs text-muted-foreground uppercase mb-1">{item.label}</p><p className="text-xl font-bold">{item.extras}</p></div>))}</div></CardContent>
         </Card>
 
@@ -135,8 +170,9 @@ export default function Extras() {
             )}
           </CardContent>
         </Card>
-        
-        <Card className="border-dashed"><CardContent className="pt-4"><div className="flex items-start gap-3"><AlertCircle className="w-5 h-5 text-muted-foreground flex-shrink-0 mt-0.5" /><div className="text-sm text-muted-foreground"><p className="font-medium mb-1">Sobre o cálculo de extras</p><p>Os percentuais de horas extras são definidos na configuração de cada horário. Acesse <strong>Cadastros → Horários → Configurações de Extras</strong> para ajustar as faixas de percentual por tipo de dia.</p></div></div></CardContent></Card>
+        </>}
+
+        <Card className="border-dashed"><CardContent className="pt-4"><div className="flex items-start gap-3"><AlertCircle className="w-5 h-5 text-muted-foreground flex-shrink-0 mt-0.5" /><div className="text-sm text-muted-foreground"><p className="font-medium mb-1">Sobre o cálculo de extras</p><p>O administrador pode programar os percentuais em <strong>Configurações → Cálculo de extras</strong>. Cada regra entra em vigor na data escolhida.</p></div></div></CardContent></Card>
       </div>
     </AppLayout>
   );

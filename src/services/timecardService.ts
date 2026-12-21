@@ -7,7 +7,7 @@ import { requireActiveOrganizationId } from './organizationScope';
 import { listAttendanceOccurrences } from './attendanceOccurrenceService';
 import { listEmployeeScheduleAssignments, listEmployeeScheduleDayOverrides } from './employeeScheduleService';
 import { punchQueryBounds } from './periodBounds';
-import { defaultHorasExtrasConfig } from '@/types';
+import { listOvertimeRuleVersions } from './overtimeRuleService';
 import { calculateTimecard, type TimecardDayRow, type TimecardResult } from '../../supabase/functions/_shared/timecard-calculation.ts';
 export type { TimecardDayRow, TimecardResult } from '../../supabase/functions/_shared/timecard-calculation.ts';
 export const generateTimecard = async (
@@ -19,7 +19,6 @@ export const generateTimecard = async (
   if (!employee) return null;
 
   const schedule = await getScheduleById(employee.horario_id);
-  const horasExtrasConfig = schedule?.horas_extras_config || defaultHorasExtrasConfig;
 
   const monthStart = startOfMonth(new Date(year, month - 1));
   const monthEnd = endOfMonth(new Date(year, month - 1));
@@ -37,6 +36,7 @@ export const generateTimecard = async (
     timecardEdits,
     escalaMensal,
     allMonthlySchedules,
+    overtimeRules,
   ] = await Promise.all([
     supabase.functions.invoke<{ timezone: string; asOfDate: string }>('close-period', {
       body: { action: 'reference-date', organizationId },
@@ -69,12 +69,13 @@ export const generateTimecard = async (
     getTimecardEdits(employeeId, year, month),
     getEscalaMensal(employeeId, year, month),
     getMonthlySchedulesForCompany(employee.empresa_id),
+    listOvertimeRuleVersions(organizationId, format(monthEnd, 'yyyy-MM-dd')),
   ]);
   if (reference.error || !reference.data?.timezone || !reference.data.asOfDate) {
     throw new Error('Não foi possível obter a data de referência do servidor.');
   }
   const { timezone, asOfDate } = reference.data;
-  return calculateTimecard({ employee, schedule, year, month, timezone, punches, holidays, occurrences, assignments, dayOverrides, schedules, timecardEdits, escalaMensal, allMonthlySchedules, asOfDate });
+  return calculateTimecard({ employee, schedule, year, month, timezone, punches, holidays, occurrences, assignments, dayOverrides, schedules, timecardEdits, escalaMensal, allMonthlySchedules, overtimeRules, asOfDate });
 };
 
 // ============= FUNÇÕES DE RESUMO =============

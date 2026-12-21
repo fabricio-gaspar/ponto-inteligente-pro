@@ -46,6 +46,22 @@ function request(extra = {}) {
   return new Request('http://localhost/close-period', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'close', organizationId: org, companyId: company, startsOn: '2026-11-01', endsOn: '2026-11-30', ...extra }) });
 }
 describe('fechamento calculado no servidor', () => {
+  it('aplica a versão vigente da organização e congela as regras usadas', async () => {
+    const rule = { id: 'rule', organization_id: org, revision: 1, effective_from: '2026-11-15', weekday_percent: 100, saturday_percent: 70, sunday_percent: 100, holiday_percent: 100, day_off_percent: 100 };
+    mocks.tables.overtime_rule_versions = [rule];
+    mocks.tables.punches[1].timestamp = '2026-11-30T22:00:00Z';
+    expect((await handler(request())).status).toBe(201);
+    const call = mocks.rpc.mock.calls.find(([name]) => name === 'close_period_secure')[1];
+    const row = call.p_snapshot.employees[0].rows.find((item) => item.dateObj === '2026-11-30');
+    expect([row.ex50, row.ex70, row.ex100]).toEqual(['', '', '03:00']);
+    expect(call.p_rules_snapshot.overtimeRuleVersions).toEqual([rule]);
+    expect(mocks.selections.some(({ table }) => table === 'overtime_rule_versions')).toBe(true);
+  });
+  it('não fecha com uma regra proveniente de outra organização', async () => {
+    mocks.tables.overtime_rule_versions = [{ id: 'other', organization_id: 'another-org', revision: 1, effective_from: '2026-11-15', weekday_percent: 100, saturday_percent: 70, sunday_percent: 100, holiday_percent: 100, day_off_percent: 100 }];
+    expect((await handler(request())).status).toBe(500);
+    expect(mocks.rpc.mock.calls.some(([name]) => name === 'close_period_secure')).toBe(false);
+  });
   it('ignora totais fabricados pelo cliente e calcula a partir das marcações autorizadas', async () => {
     const response = await handler(request({ timecards: [{ employeeId: employee, rows: [], summary: { normais: '999:00' } }] }));
     expect(response.status).toBe(201);

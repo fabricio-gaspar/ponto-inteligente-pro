@@ -7,10 +7,9 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Clock, Grid3X3, Plus, Minus, Loader2 } from 'lucide-react';
+import { Clock, Plus, Minus, Loader2 } from 'lucide-react';
 import { getScheduleById, createSchedule, updateSchedule } from '@/services/databaseService';
-import { Schedule, ScheduleDayConfig, ScheduleType, isScheduleWeekConfig, isScheduleMonthlyConfig, HorasExtrasConfig, defaultHorasExtrasConfig } from '@/types';
-import { HorasExtrasConfigDialog } from '@/components/horarios';
+import { Schedule, ScheduleDayConfig, ScheduleType, isScheduleWeekConfig, isScheduleMonthlyConfig } from '@/types';
 import ScheduleTemplatePicker from '@/components/horarios/ScheduleTemplatePicker';
 import type { ScheduleTemplate, ScheduleCycleDay } from '@/services/scheduleTemplates';
 import { useToast } from '@/hooks/use-toast';
@@ -49,8 +48,6 @@ export default function HorarioForm() {
   const [formData, setFormData] = useState({ numero: '', descricao: '', tipo: 'SEMANAL' as ScheduleType, desativado: false, dataBase: '01/11/2025' });
   const [diasConfig, setDiasConfig] = useState<ScheduleDayConfig[]>(createDefaultWeekConfig());
   const [ciclosConfig, setCiclosConfig] = useState<CicloConfig[]>(createDefaultCiclos());
-  const [horasExtrasConfig, setHorasExtrasConfig] = useState<HorasExtrasConfig>(defaultHorasExtrasConfig);
-  const [horasExtrasDialogOpen, setHorasExtrasDialogOpen] = useState(false);
   const [horarioPadrao, setHorarioPadrao] = useState<ScheduleDayConfig>({ dia: 0, entrada1: '', saida1: '', entrada2: '', saida2: '', entrada3: '', saida3: '', tempo_mais_menos: '', tolerancia_extra: 5, tolerancia_falta: 5, almoco_livre: false, compensado: false, neutro: false, fechamento: '0', grupo_extra: '', somar_t: false, carga: '00:00', is_extra: false });
 
   useEffect(() => {
@@ -84,7 +81,6 @@ export default function HorarioForm() {
             if (isScheduleMonthlyConfig(schedule.config) && schedule.config.horario_padrao) {
               setHorarioPadrao(schedule.config.horario_padrao);
             }
-            if (schedule.horas_extras_config) setHorasExtrasConfig(schedule.horas_extras_config);
           }
         } catch (error) { toast({ title: 'Erro', description: 'Erro ao carregar horário.', variant: 'destructive' }); } finally { setIsInitializing(false); }
       } else { setIsInitializing(false); }
@@ -205,7 +201,8 @@ export default function HorarioForm() {
       } else {
         config = { dias: diasConfig };
       }
-      const scheduleData = { numero: formData.numero, descricao: formData.descricao, tipo: formData.tipo, desativado: formData.desativado, config, horas_extras_config: horasExtrasConfig };
+      // Omit the legacy column entirely, preserving even concurrent changes to it.
+      const scheduleData = { numero: formData.numero, descricao: formData.descricao, tipo: formData.tipo, desativado: formData.desativado, config };
       if (isEditing && id) { await updateSchedule(id, scheduleData); toast({ title: 'Horário atualizado', description: 'O horário foi atualizado com sucesso.' }); } 
       else { await createSchedule(scheduleData); toast({ title: 'Horário cadastrado', description: 'O horário foi cadastrado com sucesso.' }); }
       navigate('/cadastros/horarios');
@@ -222,9 +219,6 @@ export default function HorarioForm() {
       <div className="flex flex-col h-full bg-background">
         <div className="flex items-center justify-between border-b bg-card px-4 py-2.5">
           <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-muted-foreground" /><h1 className="text-sm font-semibold text-foreground uppercase tracking-wide">HORÁRIO</h1></div>
-          <div className="flex items-center gap-1">
-            <Button type="button" variant="outline" size="icon" className="h-8 w-8 border-muted-foreground/30" onClick={() => setHorasExtrasDialogOpen(true)} aria-label="Configurações de horas extras" title="Configurações de Horas Extras"><Grid3X3 className="w-4 h-4" /></Button>
-          </div>
         </div>
         <form onSubmit={handleSubmit} className="flex-1 flex flex-col overflow-hidden">
           <div className="p-4 space-y-3 bg-card">
@@ -288,7 +282,6 @@ export default function HorarioForm() {
           </div>
           <div className="p-4 border-t bg-card flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => navigate('/cadastros/horarios')}>Cancelar</Button><Button type="submit" disabled={isLoading}>{isLoading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}Salvar</Button></div>
         </form>
-        <HorasExtrasConfigDialog open={horasExtrasDialogOpen} onOpenChange={setHorasExtrasDialogOpen} config={horasExtrasConfig} onSave={setHorasExtrasConfig} />
       </div>
     </AppLayout>
   );
