@@ -475,7 +475,15 @@ assert.equal(Number(usageInvoice.quantity),3);assert.equal(usageInvoice.unit_cen
 await database.query("UPDATE master_private.employee_capacity SET active_count=2 WHERE organization_id=$1",[usageOrg]);
 const savedUsage=(await database.query("SELECT quantity FROM master_private.usage_invoices WHERE organization_id=$1",[usageOrg])).rows[0];
 assert.equal(Number(savedUsage.quantity),3);
+await database.query("INSERT INTO master_private.global_user_rates(effective_on,unit_cents,created_by) VALUES ((now() AT TIME ZONE 'America/Sao_Paulo')::date,799,$1)",[usageOwner]);
+await database.query("INSERT INTO master_private.global_user_enrollments(organization_id,effective_on,enrolled_by) VALUES ($1,(now() AT TIME ZONE 'America/Sao_Paulo')::date,$2)",[usageOrg,usageOwner]);
+const central=(await database.query("SELECT master_private.user_rate($1,(now() AT TIME ZONE 'America/Sao_Paulo')::date) AS rate",[usageOrg])).rows[0];
+assert.equal(central.rate,799);
+await database.query("UPDATE master_private.billing_schedules SET next_due=(date_trunc('month',now() AT TIME ZONE 'America/Sao_Paulo')+interval '1 month')::date,lead_days=30 WHERE organization_id=$1",[usageOrg]);
+await database.query("SELECT master_private.run_billing_automation()");
+const second=(await database.query("SELECT quantity,unit_cents FROM master_private.usage_invoices WHERE organization_id=$1 ORDER BY cycle_month DESC LIMIT 1",[usageOrg])).rows[0];
+assert.equal(Number(second.quantity),2);assert.equal(second.unit_cents,799);
 await database.exec('ROLLBACK');
-console.log('metered billing snapshot validated');
+console.log('metered billing and central tariff snapshots validated');
 
 await database.close();
