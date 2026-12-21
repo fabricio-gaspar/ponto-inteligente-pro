@@ -47,6 +47,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('interfaces com dados sintéticos', () => {
+  it('avisa que o espelho de período fechado é uma visualização recalculada', async () => {
+    mocks.closures.mockResolvedValue([{ id: 'closure', status: 'closed', snapshot_hash: 'hash', closed_at: '2026-01-01' }]);
+    render(<MemoryRouter><Espelho /></MemoryRouter>);
+    expect(await screen.findByRole('note')).toHaveTextContent('pode divergir do fechamento arquivado');
+  });
   it.each(['cartão', 'espelho'])('%s descarta dados da organização anterior durante troca e falha', async (page) => {
     let reject!: (error: Error) => void;
     mocks.getEmployees.mockImplementation(() => mocks.org === 'org-synthetic' ? Promise.resolve(employees) : new Promise((_resolve, rejectPromise) => { reject = rejectPromise; }));

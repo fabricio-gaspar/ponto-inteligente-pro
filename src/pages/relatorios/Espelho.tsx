@@ -183,6 +183,7 @@ function EspelhoOrganizacao() {
         {timecardError && <div role="alert" className="text-destructive">{timecardError}</div>}
         {timecard && (
           <div className="bg-white text-black p-6 rounded-lg shadow-sm border print:shadow-none print:border-none print:p-4">
+            {isClosed && <p role="note" className="mb-4 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Este espelho é recalculado com os dados atuais e pode divergir do fechamento arquivado. Confira o fechamento antes de usá-lo na folha.</p>}
             <div className="flex items-start justify-between border-b-2 border-black pb-3 mb-4">
               <div className="flex items-center gap-4">
                 {(safeBrandImage(company?.logotipo_base64) || systemConfig.logo) ? (<img src={safeBrandImage(company?.logotipo_base64) || systemConfig.logo!} alt={`Logo ${company?.nome}`} className="w-16 h-16 object-contain rounded border" />) : (<div className="w-16 h-16 bg-muted flex items-center justify-center rounded border"><span className="text-xs text-muted-foreground font-bold">LOGO</span></div>)}
