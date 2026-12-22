@@ -1,0 +1,11 @@
+**
+!services/
+services/**
+!services/uniface/
+services/uniface/**
+!services/uniface/challenge.py
+!services/uniface-identity/
+services/uniface-identity/**
+!services/uniface-identity/*.py
+!services/uniface-identity/tests/
+!services/uniface-identity/tests/*.py

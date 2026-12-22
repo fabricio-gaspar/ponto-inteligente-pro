@@ -10,7 +10,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 FILES = {
     "__init__.py": "services/uniface/__init__.py",
     "server.py": "services/uniface/server.py",
-    "challenge.py": "services/uniface-identity/challenge.py",
+    "challenge.py": "services/uniface/challenge.py",
     "identity.py": "services/uniface-identity/identity.py",
     "identity_server.py": "services/uniface-identity/identity_server.py",
     "inference.py": "services/uniface-identity/inference.py",

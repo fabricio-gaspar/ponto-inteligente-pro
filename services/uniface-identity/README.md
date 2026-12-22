@@ -6,7 +6,7 @@ Para reconstruir as duas imagens a partir da raiz do repositório:
 
 ```sh
 docker build -t ponto-uniface-candidate:4.5.0-1c366b745295-v4 services/uniface
-docker build -t ponto-uniface-identity:4.5.0 services/uniface-identity
+docker build -f services/uniface-identity/Dockerfile -t ponto-uniface-identity:4.5.0 .
 ```
 
 A primeira imagem usa as dependências e os modelos fixados em `services/uniface`; a segunda acrescenta a identificação, referências protegidas e comparação passiva. A construção baixa os pesos dos modelos, mas não inclui fotografias, representações faciais de funcionários ou segredos. A execução precisa de configurações e rede privada adequadas; os exemplos de implantação não devem ser aplicados automaticamente em produção.
@@ -15,8 +15,9 @@ Os testes usam dados sintéticos. O modo passivo não comprova, por si só, que 
 
 ## Conferência antes de uma implantação
 
-A camada base fornece `__init__.py` e `server.py`; esta extensão substitui
-`challenge.py` e `inference.py` e acrescenta `identity.py`,
+A camada base fornece `__init__.py` e `server.py`; esta extensão usa
+`services/uniface/challenge.py` como fonte única do desafio e substitui
+`inference.py` e acrescenta `identity.py`,
 `identity_server.py` e `vectors.py`. O ponto de entrada da imagem completa é
 `services.uniface.identity_server`. A composição em duas camadas é intencional;
 não implante a imagem base isolada como se fosse o motor completo.
