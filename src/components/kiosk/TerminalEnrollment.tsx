@@ -7,11 +7,12 @@ interface TerminalEnrollmentProps {
   code: string;
   busy: boolean;
   message: string;
+  organization?: string | null;
   onCodeChange: (code: string) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
 }
 
-export function TerminalEnrollment({ code, busy, message, onCodeChange, onSubmit }: TerminalEnrollmentProps) {
+export function TerminalEnrollment({ code, busy, message, organization, onCodeChange, onSubmit }: TerminalEnrollmentProps) {
   return (
     <main className="terminal-setup">
       <section className="terminal-setup__panel" aria-labelledby="terminal-setup-title">
@@ -35,6 +36,7 @@ export function TerminalEnrollment({ code, busy, message, onCodeChange, onSubmit
           <div className="terminal-setup__form-inner">
             <span className="terminal-setup__key" aria-hidden="true"><KeyRound size={23}/></span>
             <h1 id="terminal-setup-title">Vincular quiosque</h1>
+            {organization && <p>Empresa: <strong>{organization}</strong></p>}
             <p>Use o código gerado no painel da empresa.</p>
             <details className="terminal-setup__mobile-help">
               <summary>Onde encontro o código?</summary>

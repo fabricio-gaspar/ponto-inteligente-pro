@@ -35,4 +35,34 @@ describe('identificação das empresas', () => {
     await waitFor(() => expect(hook.result.current.unavailable).toBe(true));
     expect(hook.result.current.branding).toBeNull();
   });
+
+  it('distingue endereço inexistente ou indisponível de falha temporária do serviço', async () => {
+    api.invoke.mockResolvedValueOnce({ data: null, error: { context: new Response(null, { status: 404 }) } });
+    const missing = renderHook(() => useTenantBranding('endereco-inexistente'));
+    await waitFor(() => expect(missing.result.current.unavailable).toBe(true));
+    expect(missing.result.current.notFound).toBe(true);
+
+    api.invoke.mockResolvedValueOnce({ data: null, error: { context: new Response(null, { status: 503 }) } });
+    const unavailable = renderHook(() => useTenantBranding('seasa'));
+    await waitFor(() => expect(unavailable.result.current.unavailable).toBe(true));
+    expect(unavailable.result.current.notFound).toBe(false);
+
+    api.invoke.mockRejectedValueOnce(new Error('falha de rede'));
+    const disconnected = renderHook(() => useTenantBranding('outra-empresa'));
+    await waitFor(() => expect(disconnected.result.current.unavailable).toBe(true));
+    expect(disconnected.result.current.notFound).toBe(false);
+  });
+
+  it('não mantém o erro de endereço ao trocar de empresa', async () => {
+    let finishSecond: (result: unknown) => void = () => {};
+    api.invoke.mockResolvedValueOnce({ data: null, error: { context: new Response(null, { status: 404 }) } })
+      .mockImplementationOnce(() => new Promise(resolve => { finishSecond = resolve; }));
+    const hook = renderHook(({ slug }) => useTenantBranding(slug), { initialProps: { slug: 'incorreto' } });
+    await waitFor(() => expect(hook.result.current.notFound).toBe(true));
+    hook.rerender({ slug: 'seasa' });
+    expect(hook.result.current.notFound).toBe(false);
+    expect(hook.result.current.pending).toBe(true);
+    finishSecond({ data: { name: 'Seasa Embalagens', slug: 'seasa', domainSlug: 'seasa', logo: null }, error: null });
+    await waitFor(() => expect(hook.result.current.branding?.name).toBe('Seasa Embalagens'));
+  });
 });

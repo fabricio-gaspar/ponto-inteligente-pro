@@ -100,7 +100,7 @@ export default function Terminal() {
   const [connection,setConnection]=useState<'online'|'offline'|'unavailable'|'checking'>('checking');
   const [appearance,setAppearance]=useState(defaultAppearance);
   const [deviceTheme,setDeviceTheme]=useState<'light'|'dark'|null>(null);const [themeNotice,setThemeNotice]=useState('');
-  const {branding}=useTenantBranding(config?.organizationSlug??slug??null);
+  const {branding,notFound}=useTenantBranding(config?.organizationSlug??slug??null);
   const serverClockRef=useRef<{epoch:number;monotonic:number}|null>(null);
   const clockTime=useCallback(()=>serverClockRef.current?serverClockRef.current.epoch+(performance.now()-serverClockRef.current.monotonic):Date.now(),[]);
   useEffect(()=>{
@@ -229,11 +229,12 @@ export default function Terminal() {
   };
   if(loading)return <main className="grid min-h-screen place-items-center" role="status">Preparando terminal...</main>;
   if(mismatchedHost||(slug&&!validTenantSlug(slug))||wrongTenant||(slug&&config&&config.organizationSlug!==slug&&config.organizationDomainSlug!==slug))return <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6"><h1 className="text-2xl font-semibold">Endereço indisponível</h1><p role="alert" className="text-sm text-muted-foreground">Este endereço não corresponde ao vínculo deste aparelho. Solicite o endereço correto ao responsável.</p><Link className="underline" to="/terminal">Abrir quiosque vinculado</Link></main>;
+  if(!config&&slug&&notFound)return <main className="grid min-h-screen place-items-center p-6"><section className="max-w-md space-y-4 text-center" role="alert"><h1 className="text-2xl font-semibold">Empresa não encontrada ou indisponível</h1><p>Confira o endereço completo do quiosque, incluindo todas as letras, ou solicite o link ao administrador da empresa.</p></section></main>;
   if(disconnected)return <main className="grid min-h-screen place-items-center p-6"><section className="max-w-md space-y-4 text-center" role="status"><h1 className="text-2xl font-semibold">Quiosque desconectado</h1><p>O vínculo deste aparelho foi revogado. Para usá-lo novamente, peça ao administrador um novo código.</p>{disconnectNotice&&<p>{disconnectNotice}</p>}<Button onClick={()=>{setDisconnected(false);setReenrolling(true);setMessage('');}}>Vincular novamente</Button></section></main>;
-  if(reenrolling)return <TerminalEnrollment code={code} busy={busy} message={message} onCodeChange={setCode} onSubmit={pair}/>;
+  if(reenrolling)return <TerminalEnrollment code={code} busy={busy} message={message} organization={branding?.name} onCodeChange={setCode} onSubmit={pair}/>;
   if(deviceIssue&&!submitting&&view!=='success')return <main className="grid min-h-screen place-items-center p-6"><section className="max-w-md space-y-4 text-center" role="alert"><h1 className="text-2xl font-semibold">{deviceIssue==='revoked'?'Terminal revogado':'Credencial do terminal indisponível'}</h1><p>{deviceIssue==='revoked'?'O vínculo deste aparelho foi revogado no painel. Ele não pode registrar novos pontos.':'A credencial deste aparelho está ausente ou inválida. Peça ao administrador que revogue o vínculo anterior no painel.'}</p>{hasPending()?<p>Há uma tentativa de ponto pendente neste aparelho. Ela foi preservada; procure o administrador para conferir o registro antes de uma nova vinculação.</p>:<><p>Para usar novamente, peça ao administrador um novo código em Configurações → Jornada e dispositivos.</p><Button onClick={()=>{if(hasPending()){setMessage('Há uma tentativa de ponto pendente. Procure o administrador.');return;}stopCamera();setConfig(null);setView('home');setMessage('');setReenrolling(true);}}>Vincular novamente</Button></>}{message&&<p>{message}</p>}</section></main>;
   if(!config&&(statusUnavailable||isTerminalMode()))return <main className="grid min-h-screen place-items-center p-6"><section className="max-w-md space-y-4 text-center" role="alert"><h1 className="text-2xl font-semibold">Terminal indisponível</h1><p>{message||'Não foi possível verificar a conexão do aparelho. Tente novamente ou procure o responsável.'}</p><Button onClick={()=>{setLoading(true);void loadStatus().then(()=>{if(!hasPending()){setMessage('');setView('home');}}).catch(handleStatusFailure).finally(()=>setLoading(false));}}>Tentar novamente</Button></section></main>;
-  if(!config)return <TerminalEnrollment code={code} busy={busy} message={message} onCodeChange={setCode} onSubmit={pair}/>;
+  if(!config)return <TerminalEnrollment code={code} busy={busy} message={message} organization={branding?.name} onCodeChange={setCode} onSubmit={pair}/>;
   const idle=view==='home';
   const finished=view==='success';
   const testingDone=view==='test-success';
