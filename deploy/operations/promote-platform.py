@@ -15,6 +15,8 @@ HERE = Path(__file__).resolve().parent
 def run(*args):
     result = subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True)
     if result.returncode:
+        if result.stderr:
+            print(result.stderr.strip(), file=sys.stderr)
         raise RuntimeError("Etapa de publicação falhou. Consulte o registro da etapa.")
     return result.stdout
 

@@ -94,15 +94,22 @@ def health(index, commit):
         if not re.fullmatch(r"https://[a-z0-9.-]*wfponto\.com\.br/?", url):
             raise RuntimeError("Endereço de validação inválido.")
         def fetch(path):
-            return subprocess.check_output([
+            result = subprocess.run([
                 "curl", "--fail", "--silent", "--show-error", "--proto", "=https",
                 "--max-time", "25", "--max-filesize", "1048576",
                 "--header", "Cache-Control: no-cache", url.rstrip("/") + path,
-            ])
+            ], capture_output=True)
+            if result.returncode:
+                raise RuntimeError(f"HTTPS {url} {path.split('?')[0]} falhou (curl {result.returncode}).")
+            return result.stdout
         if sha(fetch("/?wf_release=" + index)) != index:
-            raise RuntimeError("Resposta pública não corresponde à versão publicada.")
-        if json.loads(fetch("/wf-release.json?version=" + commit)).get("commit") != commit:
-            raise RuntimeError("Marcador público de versão divergente.")
+            raise RuntimeError(f"HTML público divergente em {url}.")
+        try:
+            marker = json.loads(fetch("/wf-release.json?version=" + commit))
+        except (ValueError, TypeError) as error:
+            raise RuntimeError(f"Marcador público inválido em {url}.") from error
+        if marker.get("commit") != commit:
+            raise RuntimeError(f"Marcador público divergente em {url}.")
 
 
 def retain_assets(previous, release):
@@ -182,9 +189,10 @@ def promote(archive, digest, commit, apply):
         command("nginx", "-t")
         command("systemctl", "reload", "nginx")
         health(sha(contents["dist/index.html"]), commit)
-    except BaseException:
+    except BaseException as error:
         restore(record, verify_state=False)
-        print("Falha na publicação. Configuração anterior restaurada.", file=sys.stderr)
+        print("Falha na publicação. Configuração anterior restaurada.", type(error).__name__,
+              str(error) if isinstance(error, RuntimeError) else "", file=sys.stderr)
         raise
     print("Publicação validada. Registro de reversão:", record)
 
@@ -218,5 +226,6 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as error:
-        print("Operação interrompida:", type(error).__name__, file=sys.stderr)
+        print("Operação interrompida:", type(error).__name__,
+              str(error) if isinstance(error, RuntimeError) else "", file=sys.stderr)
         sys.exit(1)

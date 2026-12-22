@@ -39,10 +39,11 @@ class PromotionTest(unittest.TestCase):
             targets.write_text("https://wfponto.com.br/\n")
             commit = "a" * 40
             data = b"pagina"
-            def frontend_response(args):
-                return json.dumps({"commit": commit}).encode() if "wf-release.json" in args[-1] else data
+            def frontend_response(args, **kwargs):
+                output = json.dumps({"commit": commit}).encode() if "wf-release.json" in args[-1] else data
+                return subprocess.CompletedProcess(args, 0, stdout=output)
             with patch.object(frontend, "TARGETS", targets), \
-                    patch.object(frontend.subprocess, "check_output", side_effect=frontend_response):
+                    patch.object(frontend.subprocess, "run", side_effect=frontend_response):
                 frontend.health(hashlib.sha256(data).hexdigest(), commit)
 
     def test_frontend_rollback(self):
