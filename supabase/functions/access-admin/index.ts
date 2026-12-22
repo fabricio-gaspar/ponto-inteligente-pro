@@ -60,18 +60,6 @@ const allowedRoles: ManageableRole[] = [
   "auditor",
 ];
 
-async function ownerCount(organizationId: string): Promise<number> {
-  const supabase = serviceClient();
-  const { count, error } = await supabase
-    .from("organization_memberships")
-    .select("user_id", { count: "exact", head: true })
-    .eq("organization_id", organizationId)
-    .eq("ativo", true)
-    .eq("role", "owner");
-  if (error) throw error;
-  return count || 0;
-}
-
 function randomSecret(): string {
   return [...crypto.getRandomValues(new Uint8Array(32))]
     .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -579,83 +567,55 @@ Deno.serve(async (req) => {
     }
 
     if (!body.userId) throw new HttpError(400, "Usuário obrigatório.");
-    const { data: membership, error: membershipError } = await supabase
-      .from("organization_memberships")
-      .select("role, ativo")
-      .eq("organization_id", body.organizationId)
-      .eq("user_id", body.userId)
-      .maybeSingle();
-    if (membershipError || !membership) {
-      throw new HttpError(404, "Vínculo não encontrado.");
-    }
-
-    if (body.action === "change-role") {
-      if (!body.role || !allowedRoles.includes(body.role)) {
+    if (body.action === "change-role" || body.action === "deactivate") {
+      if (
+        body.action === "change-role" &&
+        (!body.role || !allowedRoles.includes(body.role))
+      ) {
         throw new HttpError(400, "Perfil inválido.");
       }
-      if (
-        (membership.role === "owner" || body.role === "owner") &&
-        actor.role !== "owner" && actor.role !== "platform_admin"
-      ) {
-        throw new HttpError(
-          403,
-          "Somente o proprietário pode alterar esse perfil.",
-        );
-      }
-      if (
-        membership.role === "owner" &&
-        body.role !== "owner" &&
-        await ownerCount(body.organizationId) <= 1
-      ) {
-        throw new HttpError(
-          409,
-          "A organização precisa manter ao menos um proprietário.",
-        );
-      }
-      const { error } = await supabase
-        .from("organization_memberships")
-        .update({ role: body.role })
-        .eq("organization_id", body.organizationId)
-        .eq("user_id", body.userId);
-      if (error) throw error;
-      await audit(
-        body.organizationId,
-        actor.userId,
-        "ORGANIZATION_ROLE_CHANGED",
-        "organization_membership",
-        body.userId,
-        { previousRole: membership.role, role: body.role },
+      const { data, error } = await supabase.rpc(
+        "manage_organization_member",
+        {
+          p_organization_id: body.organizationId,
+          p_actor_id: actor.userId,
+          p_user_id: body.userId,
+          p_action: body.action,
+          p_role: body.action === "change-role" ? body.role : null,
+        },
       );
-      return json(req, { success: true });
-    }
-
-    if (body.action === "deactivate") {
-      if (body.userId === actor.userId) {
-        throw new HttpError(409, "Você não pode desativar seu próprio acesso.");
+      if (error) {
+        switch (error.code) {
+          case "P4100":
+            throw new HttpError(400, "Ação ou perfil inválido.");
+          case "P4101":
+            throw new HttpError(403, "Sem permissão para gerenciar membros.");
+          case "P4102":
+            throw new HttpError(404, "Vínculo ou organização não encontrado.");
+          case "P4103":
+            throw new HttpError(
+              403,
+              "Somente o proprietário pode alterar ou desativar outro proprietário.",
+            );
+          case "P4104":
+            throw new HttpError(
+              409,
+              "Você não pode desativar seu próprio acesso.",
+            );
+          case "P4105":
+            throw new HttpError(
+              409,
+              "A organização precisa manter ao menos um proprietário.",
+            );
+          case "P4106":
+            throw new HttpError(500, "Configuração de transação incompatível.");
+          default:
+            throw error;
+        }
       }
-      if (
-        membership.role === "owner" &&
-        await ownerCount(body.organizationId) <= 1
-      ) {
-        throw new HttpError(
-          409,
-          "A organização precisa manter ao menos um proprietário.",
-        );
+      if (data !== true) {
+        throw new Error("Alteração de vínculo não confirmada.");
       }
-      const { error } = await supabase
-        .from("organization_memberships")
-        .update({ ativo: false })
-        .eq("organization_id", body.organizationId)
-        .eq("user_id", body.userId);
-      if (error) throw error;
-      await audit(
-        body.organizationId,
-        actor.userId,
-        "ORGANIZATION_USER_DEACTIVATED",
-        "organization_membership",
-        body.userId,
-        { role: membership.role },
-      );
       return json(req, { success: true });
     }
 

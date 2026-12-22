@@ -82,6 +82,10 @@ function query(table) {
 
 const client = {
   from: query,
+  rpc: async (name, args) => {
+    state.rpcCalls.push({ name, args });
+    return state.rpcResult;
+  },
   auth: {
     getUser: async () => ({ data: { user: { id: state.actorId } }, error: null }),
     admin: {
@@ -143,6 +147,8 @@ beforeEach(() => {
     invitations: [],
     failMembershipRead: false,
     beforeMembershipWrite: null,
+    rpcCalls: [],
+    rpcResult: { data: true, error: null },
   };
 });
 
@@ -189,12 +195,15 @@ describe('proteção de proprietário no convite', () => {
 
     const authorizedChange = await roleChange(orgA, targetId, 'manager');
     expect(authorizedChange.status).toBe(200);
-    expect(member(orgA, targetId).role).toBe('manager');
+    expect(state.rpcCalls).toEqual([{ name: 'manage_organization_member', args: {
+      p_organization_id: orgA, p_actor_id: actorId, p_user_id: targetId, p_action: 'change-role', p_role: 'manager',
+    } }]);
   });
 
-  it('a ação própria continua a proteger o último proprietário, sem contar proprietários de outro tenant', async () => {
+  it('propaga a recusa transacional de último proprietário', async () => {
     state.tables.platform_administrators.push({ user_id: actorId });
     state.tables.organization_memberships.push(membership(orgB, otherOwnerId, 'owner'));
+    state.rpcResult = { data: null, error: { code: 'P4105' } };
     const response = await roleChange(orgA, targetId, 'operator');
     expect(response.status).toBe(409);
     expect(member(orgA, targetId).role).toBe('owner');
@@ -304,5 +313,53 @@ describe('proteção de proprietário no convite', () => {
     expect(await response.json()).toMatchObject({ userId: newUserId, invitationSent: true });
     expect(member(orgA, newUserId)).toMatchObject({ role: 'operator', ativo: true });
     expect(state.invitations).toEqual(['novo@example.test']);
+  });
+});
+
+describe('operações de membros pelo backend', () => {
+  it('envia desativação para a transação usando o ator autenticado', async () => {
+    const response = await handler(request({ action: 'deactivate', organizationId: orgA, userId: targetId }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+    expect(state.rpcCalls).toEqual([{ name: 'manage_organization_member', args: {
+      p_organization_id: orgA, p_actor_id: actorId, p_user_id: targetId, p_action: 'deactivate', p_role: null,
+    } }]);
+    expect(state.writes).toEqual([]);
+  });
+
+  it.each([
+    ['P4100', 400, /inválido/i], ['P4101', 403, /permissão/i],
+    ['P4102', 404, /não encontrado/i], ['P4103', 403, /proprietário/i],
+    ['P4104', 409, /próprio acesso/i], ['P4105', 409, /ao menos um proprietário/i],
+    ['P4106', 500, /transação incompatível/i],
+  ])('traduz o erro transacional %s sem simular sucesso', async (code, status, message) => {
+    state.rpcResult = { data: null, error: { code } };
+    const response = await handler(request({ action: 'deactivate', organizationId: orgA, userId: targetId }));
+    expect(response.status).toBe(status);
+    expect((await response.json()).error).toMatch(message);
+  });
+
+  it('reporta falha inesperada da transação como erro interno', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      state.rpcResult = { data: null, error: { code: '42501', message: 'falha de auditoria' } };
+      const response = await roleChange(orgA, targetId, 'operator');
+      expect(response.status).toBe(500);
+      expect((await response.json()).code).toBe('INTERNAL_ERROR');
+    } finally { log.mockRestore(); }
+  });
+
+  it('não informa sucesso se a função não confirmar a alteração', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      state.rpcResult = { data: false, error: null };
+      expect((await roleChange(orgA, targetId, 'operator')).status).toBe(500);
+    } finally { log.mockRestore(); }
+  });
+
+  it('não chama a transação sem permissão no tenant ou perfil válido', async () => {
+    expect((await roleChange(orgB, targetId, 'operator')).status).toBe(403);
+    expect((await roleChange(orgA, targetId, undefined)).status).toBe(400);
+    expect(state.rpcCalls).toEqual([]);
   });
 });

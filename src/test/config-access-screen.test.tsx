@@ -3,18 +3,57 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import UsuariosConfig from '@/pages/config/UsuariosConfig';
 
-const state = vi.hoisted(() => ({ organization: 'org-a' as string | null, invoke: vi.fn(), toast: vi.fn() }));
+const state = vi.hoisted(() => ({ organization: 'org-a' as string | null, role: 'admin', invoke: vi.fn(), toast: vi.fn() }));
 vi.mock('@/components/layout', () => ({ AppLayout: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
-vi.mock('@/contexts/OrganizationContext', () => ({ useOrganization: () => ({ activeOrganizationId: state.organization, activeOrganization: { nome: 'Empresa fictícia' }, activeRole: 'admin' }) }));
+vi.mock('@/contexts/OrganizationContext', () => ({ useOrganization: () => ({ activeOrganizationId: state.organization, activeOrganization: { nome: 'Empresa fictícia' }, activeRole: state.role }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'current' } }) }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: state.toast }) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { functions: { invoke: state.invoke } } }));
 
 beforeEach(() => {
   state.organization = 'org-a';
+  state.role = 'admin';
   state.invoke.mockReset(); state.toast.mockReset();
   state.invoke.mockImplementation(async (_name, { body }) => body.action === 'list'
     ? { data: [], error: null } : { data: { invitationSent: true }, error: null });
+});
+
+it.each(['admin', 'owner', 'platform_admin'])('aplica a restrição de desativar proprietário ao perfil %s', async role => {
+  state.role = role;
+  state.invoke.mockImplementation(async (_name, { body }) => body.action === 'list'
+    ? { data: [
+      { user_id: 'owner', nome: 'Pessoa proprietária', email: 'owner@example.test', role: 'owner', ativo: true, created_at: '2026-01-01' },
+      { user_id: 'operator', nome: 'Pessoa operadora', email: 'operator@example.test', role: 'operator', ativo: true, created_at: '2026-01-01' },
+    ], error: null }
+    : { data: { success: true }, error: null });
+  render(<UsuariosConfig />);
+  const ownerButton = await screen.findByRole('button', { name: 'Desativar acesso de Pessoa proprietária' });
+  const operatorButton = screen.getByRole('button', { name: 'Desativar acesso de Pessoa operadora' });
+  expect(operatorButton).toBeEnabled();
+  if (role === 'admin') {
+    expect(ownerButton).toBeDisabled();
+    expect(ownerButton).toHaveAccessibleDescription(/Somente um proprietário ou administrador da plataforma/);
+    expect(screen.getByText(/Somente um proprietário ou administrador da plataforma/)).toBeVisible();
+    fireEvent.click(ownerButton);
+    expect(state.invoke).not.toHaveBeenCalledWith('access-admin', expect.objectContaining({ body: expect.objectContaining({ action: 'deactivate' }) }));
+  } else {
+    expect(ownerButton).toBeEnabled();
+  }
+});
+
+it('mostra a recusa do servidor quando o proprietário restante mudou', async () => {
+  state.role = 'owner';
+  state.invoke.mockImplementation(async (_name, { body }) => body.action === 'list'
+    ? { data: [{ user_id: 'owner', nome: 'Pessoa proprietária', email: 'owner@example.test', role: 'owner', ativo: true, created_at: '2026-01-01' }], error: null }
+    : { data: null, error: { message: 'Erro genérico', context: new Response(JSON.stringify({ error: 'A organização precisa manter ao menos um proprietário.' }), { status: 409 }) } });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  try {
+    render(<UsuariosConfig />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Desativar acesso de Pessoa proprietária' }));
+    await waitFor(() => expect(state.toast).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Acesso não alterado', description: 'A organização precisa manter ao menos um proprietário.', variant: 'destructive',
+    })));
+  } finally { confirm.mockRestore(); }
 });
 afterEach(cleanup);
 

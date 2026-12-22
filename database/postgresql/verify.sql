@@ -14,8 +14,8 @@ BEGIN
   SELECT count(*) INTO actual
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public';
-  IF actual <> 70 THEN
-    RAISE EXCEPTION 'Esperadas 70 funções públicas; encontradas %', actual;
+  IF actual <> 71 THEN
+    RAISE EXCEPTION 'Esperadas 71 funções públicas; encontradas %', actual;
   END IF;
 
   SELECT count(*) INTO actual
@@ -104,6 +104,10 @@ INSERT INTO public.organization_subscriptions (organization_id, plan, status, em
 \ir verify-kiosk-device-security.sql
 \ir verify-rep-config-cas.sql
 \ir verify-kiosk-disconnect.sql
+SAVEPOINT access_admin_check;
+\ir verify-access-admin.sql
+ROLLBACK TO SAVEPOINT access_admin_check;
+RELEASE SAVEPOINT access_admin_check;
 
 SET ROLE authenticated;
 SELECT set_config(

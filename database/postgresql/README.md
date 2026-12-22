@@ -29,12 +29,15 @@ Este pacote recria a estrutura pública do Ponto Inteligente Pro em um **banco P
 | `../../supabase/migrations/20270112000000_numeric_kiosk_pairing.sql` | Código numérico de uso único e limite de tentativas por organização |
 | `../../supabase/migrations/20270113000000_company_rep_config_cas.sql` | Salvamento concorrente das regras por estabelecimento |
 | `../../supabase/migrations/20270114000000_disconnect_kiosk_device.sql` | Revogação e auditoria transacionais do quiosque |
+| `../../supabase/migrations/20270115000000_transactional_access_admin.sql` | Controle transacional de perfis e desativação de membros |
 | `verify.sql` | Verificação estrutural e teste transacional de isolamento entre organizações |
 | `verify-kiosk-device-security.sql` | Verificação das permissões dos quiosques dentro da transação de teste |
 | `verify-rep-config-cas.sql` | Verificação de permissões e concorrência das configurações |
 | `verify-kiosk-disconnect.sql` | Verificação de autenticação, isolamento e auditoria da desconexão |
+| `verify-access-admin.sql` | Verificação de autorização, isolamento e auditoria do controle de acesso |
+| `test-access-admin-postgres.mjs` | Testes concorrentes com PostgreSQL 17 descartável e sem rede |
 
-Com as migrações incluídas, a instalação final contém 50 tabelas e 70 funções públicas, 148 índices, 68 triggers e 84 políticas públicas.
+Com as migrações incluídas, a instalação final contém 50 tabelas e 71 funções públicas, 148 índices, 68 triggers e 84 políticas públicas.
 
 A estrutura foi extraída por definições de catálogo do banco atual, sem exportar seus registros. A origem usa PostgreSQL 17.6.
 
@@ -65,6 +68,10 @@ psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 \
 ```
 
 O teste cria somente registros sintéticos dentro de uma transação e termina com `ROLLBACK`. Ele confere quantidades de objetos, RLS, permissões críticas, leitura e escrita entre organizações, integridade e idempotência de marcações, consumo biométrico e sinalização de horário fora da janela. A validação de referência foi executada com PostgreSQL 17.12.
+
+Para verificar também as alterações concorrentes de proprietários, use Docker e execute `node database/postgresql/test-access-admin-postgres.mjs`. O teste cria e remove seu próprio servidor isolado, sem utilizar dados existentes.
+
+A função transacional de controle de acesso exige o isolamento `READ COMMITTED`. Em uma atualização do sistema existente, aplique a migração correspondente antes de atualizar o backend que chama essa função.
 
 ## Limites fora do Lovable Cloud
 

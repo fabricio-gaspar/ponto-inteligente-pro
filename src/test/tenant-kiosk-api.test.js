@@ -43,6 +43,16 @@ describe('vinculação por endereço de empresa',()=>{
     expect(response.status).toBe(400);expect(mocks.rpc).not.toHaveBeenCalled();
     expect(response.headers.get('set-cookie')).toBeNull();
   });
+  it('registra apenas o formato da tentativa, sem registrar o código',async()=>{
+    const log=vi.spyOn(console,'info').mockImplementation(()=>{});
+    try {
+      const code='123456789';
+      const response=await handler(request({action:'pair',code,slug:'seasaembalagens-quiosque'}));
+      expect(response.status).toBe(400);
+      expect(log).toHaveBeenCalledWith('kiosk_pair_attempt',{codeLength:9,codeFormat:'invalid',slugPresent:true,slugHasKioskSuffix:true});
+      expect(JSON.stringify(log.mock.calls)).not.toContain(code);
+    } finally { log.mockRestore(); }
+  });
   it('bloqueia tentativas excedidas e não instala credencial',async()=>{
     mocks.rpc.mockResolvedValue({data:{status:'limited'},error:null});
     const response=await handler(request({action:'pair',code:'01234567',slug:'seasaembalagens'}));

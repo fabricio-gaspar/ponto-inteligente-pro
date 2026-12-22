@@ -58,7 +58,17 @@ export default function UsuariosConfig() {
     const { data, error } = await supabase.functions.invoke<T>('access-admin', {
       body: { action, organizationId: activeOrganizationId, ...values },
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      let message = error.message;
+      try {
+        const response = (error as { context?: Response }).context;
+        const details = await response?.clone().json() as { error?: unknown } | undefined;
+        if (typeof details?.error === 'string' && details.error.trim()) message = details.error;
+      } catch {
+        // Preserve the generic message when no structured response is available.
+      }
+      throw new Error(message);
+    }
     return data as T;
   }, [activeOrganizationId]);
 
@@ -240,15 +250,26 @@ export default function UsuariosConfig() {
                       </TableCell>
                       <TableCell>
                         {member.ativo && member.user_id !== currentUser?.id && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            disabled={saving}
-                            onClick={() => void handleDeactivate(member)}
-                            title="Desativar acesso"
-                          >
-                            <UserX className="h-4 w-4 text-destructive" />
-                          </Button>
+                          <div>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              disabled={saving || (member.role === 'owner' && !mayGrantOwner)}
+                              onClick={() => void handleDeactivate(member)}
+                              aria-label={`Desativar acesso de ${member.nome}`}
+                              aria-describedby={member.role === 'owner' && !mayGrantOwner ? `owner-restriction-${member.user_id}` : undefined}
+                              title={member.role === 'owner' && !mayGrantOwner
+                                ? 'Somente um proprietário ou administrador da plataforma pode desativar um proprietário.'
+                                : 'Desativar acesso'}
+                            >
+                              <UserX className="h-4 w-4 text-destructive" />
+                            </Button>
+                            {member.role === 'owner' && !mayGrantOwner && (
+                              <span id={`owner-restriction-${member.user_id}`} className="block text-xs text-muted-foreground">
+                                Somente um proprietário ou administrador da plataforma pode desativar um proprietário.
+                              </span>
+                            )}
+                          </div>
                         )}
                       </TableCell>
                     </TableRow>

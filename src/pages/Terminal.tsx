@@ -153,7 +153,7 @@ export default function Terminal() {
   const pair=async(event:React.FormEvent)=>{event.preventDefault();if(mismatchedHost)return;if(hasPending()){setMessage('Há uma tentativa de ponto pendente. Peça ao administrador para conferir o registro antes de vincular este aparelho.');return;}setBusy(true);setMessage('');let accepted=false;try{
     const session=await supabase.auth.getSession();if(session.data.session){const result=await supabase.auth.signOut({scope:'local'});if(result.error)throw result.error;}
     await terminalCall('kiosk-terminal',{action:'pair',code,...(slug?{slug}:{})});accepted=true;setCode('');await loadStatus();setReenrolling(false);
-  }catch(cause){if(accepted){setReenrolling(false);setDeviceIssue(null);setStatusUnavailable(true);setMessage('O código foi aceito, mas não foi possível confirmar o vínculo. Tente verificar novamente.');}else setMessage(cause instanceof Error?cause.message:'Não foi possível vincular o aparelho.');}finally{setBusy(false);}};
+  }catch(cause){if(accepted){setReenrolling(false);setDeviceIssue(null);setStatusUnavailable(true);setMessage('O código foi aceito, mas não foi possível confirmar o vínculo. Tente verificar novamente.');}else if(cause instanceof TerminalError&&cause.status===400&&cause.message==='Código inválido ou expirado.'){setCode('');setMessage('Código inválido ou expirado. Confira o código no painel ou gere outro se estiver vencido.');}else setMessage(cause instanceof Error?cause.message:'Não foi possível vincular o aparelho.');}finally{setBusy(false);}};
   const startFace=useCallback(async()=>{
     if(!config)return;
     testCaptureRef.current=testMode;positionRef.current=null;

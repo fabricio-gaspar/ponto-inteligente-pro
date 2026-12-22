@@ -45,7 +45,7 @@ export function TerminalEnrollment({ code, busy, message, onCodeChange, onSubmit
               <Input id="pair-code" autoComplete="one-time-code" inputMode="numeric" spellCheck={false} required value={code}
                 onChange={event => onCodeChange(event.target.value)} placeholder="Digite o código"
                 aria-describedby="pair-code-help" />
-              <small id="pair-code-help">Digite o código numérico gerado no painel da empresa.</small>
+              <small id="pair-code-help">Digite somente o código atual gerado no painel da empresa.</small>
               {message && <p role="alert" className="terminal-setup__error">{message}</p>}
               <Button disabled={busy} type="submit">{busy ? 'Vinculando…' : 'Vincular aparelho'} <ArrowRight aria-hidden="true" /></Button>
             </form>

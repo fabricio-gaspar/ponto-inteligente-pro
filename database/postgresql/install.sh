@@ -44,6 +44,7 @@ psql "$DATABASE_URL" \
   -f "$script_dir/../../supabase/migrations/20270111000000_overtime_rule_versions.sql" \
   -f "$script_dir/../../supabase/migrations/20270112000000_numeric_kiosk_pairing.sql" \
   -f "$script_dir/../../supabase/migrations/20270113000000_company_rep_config_cas.sql" \
-  -f "$script_dir/../../supabase/migrations/20270114000000_disconnect_kiosk_device.sql"
+  -f "$script_dir/../../supabase/migrations/20270114000000_disconnect_kiosk_device.sql" \
+  -f "$script_dir/../../supabase/migrations/20270115000000_transactional_access_admin.sql"
 
 printf 'Estrutura instalada. Execute verify.sql para validar a instalação.\n'

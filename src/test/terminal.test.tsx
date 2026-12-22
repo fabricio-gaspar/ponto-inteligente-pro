@@ -53,6 +53,22 @@ it('vincula o aparelho e encerra a sessão administrativa local',async()=>{
   renderTerminal();fireEvent.change(await screen.findByLabelText('Código de vinculação'),{target:{value:'1234'}});fireEvent.click(screen.getByRole('button',{name:'Vincular aparelho'}));
   expect(await screen.findByRole('button',{name:'Bater o ponto'})).toBeInTheDocument();expect(mocks.signOut).toHaveBeenCalledWith({scope:'local'});expect(mocks.mode).toBe(true);
 });
+it('limpa um código inválido antes de permitir uma nova tentativa',async()=>{
+  mocks.getSession.mockResolvedValue({data:{session:null}});
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?fail(401,'DEVICE_AUTH_REQUIRED'):{data:null,error:{context:new Response(JSON.stringify({error:'Código inválido ou expirado.'}),{status:400})}});
+  renderTerminal();const input=await screen.findByLabelText('Código de vinculação');
+  fireEvent.change(input,{target:{value:'12345678'}});fireEvent.click(screen.getByRole('button',{name:'Vincular aparelho'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Confira o código no painel ou gere outro se estiver vencido.');
+  expect(input).toHaveValue('');
+  fireEvent.change(input,{target:{value:'87654321'}});expect(input).toHaveValue('87654321');
+});
+it('preserva o código quando ocorre falha temporária de conexão',async()=>{
+  mocks.getSession.mockResolvedValue({data:{session:null}});
+  mocks.invoke.mockImplementation(async (_name,{body})=>body.action==='status'?fail(401,'DEVICE_AUTH_REQUIRED'):fail(503));
+  renderTerminal();const input=await screen.findByLabelText('Código de vinculação');
+  fireEvent.change(input,{target:{value:'12345678'}});fireEvent.click(screen.getByRole('button',{name:'Vincular aparelho'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Erro de teste');expect(input).toHaveValue('12345678');
+});
 it('só mostra o nome depois da validação e recupera tentativa de registro sem duplicar',async()=>{
   let attempts=0;
   mocks.invoke.mockImplementation(async (name,{body})=>{

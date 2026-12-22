@@ -64,6 +64,17 @@ Deno.serve(async (req) => {
     if (body.action === "pair") {
       const code = body.code.replace(/[-\s]/g, "").toLowerCase();
       const numeric = /^[0-9]{8}$/.test(code);
+      // Log only shape metadata; never log a pairing code or device credential.
+      console.info("kiosk_pair_attempt", {
+        codeLength: code.length,
+        codeFormat: numeric
+          ? "numeric"
+          : /^[0-9a-f]{32}$/.test(code)
+          ? "legacy"
+          : "invalid",
+        slugPresent: !!body.slug,
+        slugHasKioskSuffix: body.slug?.endsWith("-quiosque") ?? false,
+      });
       if (!numeric && !/^[0-9a-f]{32}$/.test(code)) {
         throw new HttpError(400, "Código inválido ou expirado.");
       }
