@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { workspaceLocation } from './AppSidebar';
-import { Menu, Wifi, WifiOff, User, ChevronDown, ChevronRight, LogOut, Settings, Building2, Check } from 'lucide-react';
+import { Menu, Wifi, WifiOff, User, ChevronDown, ChevronRight, LogOut, Settings, Building2, Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
-import { OrganizationIdentifier } from './OrganizationIdentifier';
+import { useToast } from '@/hooks/use-toast';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -36,6 +36,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true, brandName }: Ap
   const navigate = useNavigate();
   const location = useLocation();
   const currentPage = workspaceLocation(location.pathname);
+  const { toast } = useToast();
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -64,6 +65,16 @@ export function AppHeader({ onMenuToggle, showMenuButton = true, brandName }: Ap
     navigate('/auth', { replace: true });
   };
 
+  const copyOrganizationId = async () => {
+    if (!activeOrganizationId) return;
+    try {
+      await navigator.clipboard.writeText(activeOrganizationId);
+      toast({ title: 'ID da empresa copiado' });
+    } catch {
+      toast({ title: 'Não foi possível copiar', description: 'Selecione o ID completo no menu da conta.', variant: 'destructive' });
+    }
+  };
+
   return (
     <header className="workspace-header">
       <div className="workspace-header__context">
@@ -82,7 +93,6 @@ export function AppHeader({ onMenuToggle, showMenuButton = true, brandName }: Ap
         </div>
       </div>
       <div className="workspace-header__actions">
-        {activeOrganizationId && <OrganizationIdentifier key={activeOrganizationId} id={activeOrganizationId} />}
         {organizations.length > 0 && activeOrganizationId && (
           <Select value={activeOrganizationId} onValueChange={switchOrganization}>
             <SelectTrigger
@@ -118,13 +128,13 @@ export function AppHeader({ onMenuToggle, showMenuButton = true, brandName }: Ap
               <div className="hidden md:flex flex-col items-start">
                 <span className="text-sm font-medium">{profile?.nome || 'Usuário'}</span>
                 <span className="text-xs text-muted-foreground">
-                  {roleLabels[activeRole || role || ''] || ''}
+                  {roleLabels[activeRole || role || ''] || ''}{activeOrganizationId && <> · ID {activeOrganizationId.slice(0, 8).toUpperCase()}</>}
                 </span>
               </div>
               <ChevronDown className="h-4 w-4 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuContent align="end" className="w-72">
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col space-y-1">
                 <p className="text-sm font-medium">{profile?.nome || 'Usuário'}</p>
@@ -132,6 +142,9 @@ export function AppHeader({ onMenuToggle, showMenuButton = true, brandName }: Ap
                 {activeOrganization && (
                   <p className="text-xs text-muted-foreground">{activeOrganization.nome}</p>
                 )}
+                {activeOrganizationId && <p className="select-text break-all pt-1 text-xs text-muted-foreground">
+                  ID da empresa<br /><span className="font-mono">{activeOrganizationId}</span>
+                </p>}
               </div>
             </DropdownMenuLabel>
             {organizations.length > 1 && (
@@ -147,6 +160,9 @@ export function AppHeader({ onMenuToggle, showMenuButton = true, brandName }: Ap
               </div>
             )}
             <DropdownMenuSeparator />
+            {activeOrganizationId && <DropdownMenuItem onSelect={event => { event.preventDefault(); void copyOrganizationId(); }}>
+              <Copy className="mr-2 h-4 w-4" />Copiar ID da empresa
+            </DropdownMenuItem>}
             <DropdownMenuItem onClick={() => navigate('/config/geral')}>
               <Settings className="w-4 h-4 mr-2" />Configurações
             </DropdownMenuItem>
