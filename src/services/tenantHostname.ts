@@ -41,3 +41,14 @@ export function terminalApiUrl(hostname: string, origin: string, configuredUrl: 
   return (host.kind === 'site' || host.kind === 'master' || host.kind === 'organization' || host.kind === 'kiosk') && origin.startsWith('https://')
     ? origin : configuredUrl;
 }
+
+/** A API pública usa a origem do painel para manter cookies e políticas de conexão locais. */
+export function browserApiUrl(configuredUrl: string): string {
+  if (typeof window === 'undefined') return configuredUrl;
+  return terminalApiUrl(window.location.hostname, window.location.origin, configuredUrl);
+}
+
+/** Mantém a chave de sessão usada antes da mudança de origem da API. */
+export function configuredAuthStorageKey(configuredUrl: string): string {
+  return `sb-${new URL(configuredUrl).hostname.split('.')[0]}-auth-token`;
+}

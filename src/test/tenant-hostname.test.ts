@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolvePontoHost, terminalApiUrl, validPublicTenantSlug } from '@/services/tenantHostname';
+import { browserApiUrl, configuredAuthStorageKey, resolvePontoHost, terminalApiUrl, validPublicTenantSlug } from '@/services/tenantHostname';
 
 describe('endereços públicos WF Ponto', () => {
   it('distingue site, master, painel e quiosque', () => {
@@ -28,4 +28,10 @@ it('mantém a API na própria origem do dispositivo e preserva o domínio antigo
   expect(terminalApiUrl('wf-teste.wfponto.com.br', 'https://wf-teste.wfponto.com.br', 'https://wfponto.com.br')).toBe('https://wf-teste.wfponto.com.br');
   expect(terminalApiUrl('wfponto.com.br', 'https://wfponto.com.br', 'https://wfponto.com.br')).toBe('https://wfponto.com.br');
   expect(terminalApiUrl('localhost', 'http://localhost:5173', 'https://wfponto.com.br')).toBe('https://wfponto.com.br');
+});
+
+it('preserva a chave das sessões existentes ao usar a origem do painel', () => {
+  expect(configuredAuthStorageKey('https://ponto.wfdigital.com.br')).toBe('sb-ponto-auth-token');
+  expect(configuredAuthStorageKey('https://example.supabase.co')).toBe('sb-example-auth-token');
+  expect(browserApiUrl('https://ponto.wfdigital.com.br')).toBe('https://ponto.wfdigital.com.br');
 });

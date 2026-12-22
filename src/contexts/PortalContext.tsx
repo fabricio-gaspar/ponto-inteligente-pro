@@ -1,5 +1,6 @@
 import { shouldClearPortalSession } from '../../supabase/functions/_shared/employee-confirmation';
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { browserApiUrl } from '@/services/tenantHostname';
 export interface PortalEmployee {
   id: string;
   nome: string;
@@ -37,7 +38,7 @@ export function usePortal() {
 }
 
 const PORTAL_KEY = 'portal_session';
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+const SUPABASE_URL = browserApiUrl(import.meta.env.VITE_SUPABASE_URL);
 
 export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [portalSession, setPortalSession] = useState<{

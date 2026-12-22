@@ -207,11 +207,11 @@ export default function Terminal() {
   const disconnect=async(email:string,password:string)=>{
     if(disconnectingRef.current||view!=='home'||submitting||hasPending()){setDisconnectError('Conclua a identificação ou confira a tentativa pendente antes de desconectar.');return;}
     const apiOrigin=terminalApiUrl(window.location.hostname,window.location.origin,import.meta.env.VITE_SUPABASE_URL);
-    try{const url=new URL(apiOrigin);const authUrl=new URL(import.meta.env.VITE_SUPABASE_URL);const local=window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1';const localAuth=authUrl.hostname==='localhost'||authUrl.hostname==='127.0.0.1';if(url.origin!==window.location.origin||(window.location.protocol!=='https:'&&!local)||(authUrl.protocol!=='https:'&&!(authUrl.protocol==='http:'&&localAuth)))throw new Error();}catch{setDisconnectError('Abra o endereço seguro deste quiosque para desconectar o aparelho.');return;}
+    try{const url=new URL(apiOrigin);const authUrl=new URL(apiOrigin);const local=window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1';const localAuth=authUrl.hostname==='localhost'||authUrl.hostname==='127.0.0.1';if(url.origin!==window.location.origin||(window.location.protocol!=='https:'&&!local)||(authUrl.protocol!=='https:'&&!(authUrl.protocol==='http:'&&localAuth)))throw new Error();}catch{setDisconnectError('Abra o endereço seguro deste quiosque para desconectar o aparelho.');return;}
     disconnectingRef.current=true;setDisconnectBusy(true);setDisconnectError('');let revoked=false;let cleanupFailed=false;
     let authClient:SupabaseClient<Database>|undefined;
     try{
-      authClient=createClient<Database>(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+      authClient=createClient<Database>(apiOrigin,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
       const {data,error}=await authClient.auth.signInWithPassword({email,password});
       if(error||!data.session?.access_token)throw new Error('auth');
       if(hasPending())throw new Error('pending');

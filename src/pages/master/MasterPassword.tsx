@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
+import { browserApiUrl } from '@/services/tenantHostname';
 
 export default function MasterPassword() {
   const { user } = useAuth();
@@ -22,7 +23,7 @@ export default function MasterPassword() {
     }
     setBusy(true);
     try {
-      const verifier = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, {
+      const verifier = createClient(browserApiUrl(import.meta.env.VITE_SUPABASE_URL), import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       });
       const check = await verifier.auth.signInWithPassword({ email: user.email, password: current });

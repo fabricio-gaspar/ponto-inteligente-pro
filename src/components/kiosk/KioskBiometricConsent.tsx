@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import { browserApiUrl } from '@/services/tenantHostname';
 
 type Props = {
   organizationSlug: string;
@@ -22,7 +23,7 @@ async function request<T>(action: string, data: Record<string, unknown> = {}, to
   const timeout = window.setTimeout(() => controller.abort(), 15000);
   let response: Response;
   try {
-    response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/employee-portal`, {
+    response = await fetch(`${browserApiUrl(import.meta.env.VITE_SUPABASE_URL)}/functions/v1/employee-portal`, {
       method: 'POST', signal: controller.signal,
       headers: { 'Content-Type': 'application/json', ...(token ? { 'x-portal-token': token } : {}) },
       body: JSON.stringify({ action, ...data }),
