@@ -36,13 +36,13 @@ export function AlertasCriticos({ alertas }: AlertasCriticosProps) {
         <CardHeader className="pb-3">
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-warning" />
-            Alertas Críticos
+            Pendências de jornada
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8 text-muted-foreground">
             <AlertTriangle className="h-12 w-12 mx-auto mb-2 opacity-20" />
-            <p className="text-sm">Nenhum alerta crítico no momento</p>
+            <p className="text-sm">Nenhuma pendência no momento</p>
           </div>
         </CardContent>
       </Card>
@@ -54,7 +54,7 @@ export function AlertasCriticos({ alertas }: AlertasCriticosProps) {
       <CardHeader className="pb-3">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           <AlertTriangle className="h-4 w-4 text-warning" />
-          Alertas Críticos
+          Pendências de jornada
           <span className="ml-auto text-xs font-normal text-muted-foreground">
             {alertas.length} {alertas.length === 1 ? 'alerta' : 'alertas'}
           </span>

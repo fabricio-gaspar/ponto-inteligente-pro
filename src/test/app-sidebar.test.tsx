@@ -57,16 +57,9 @@ const modules = [
     ['Auditoria de jornada', '/relatorios/auditoria'],
     ['Resumo para escritório', '/relatorios/resumo-escritorio'],
   ] },
-  { title: 'Configurações', links: [
-    ['Geral', '/config/geral'],
-    ['Aparência', '/config/aparencia'],
-    ['Cálculo de extras', '/config/extras'],
-    ['Jornada e dispositivos', '/config/rep'],
-    ['Controle de acesso', '/config/usuarios'],
+  { title: 'Administração', links: [
+    ['Configurações', '/config/geral'],
     ['Minha assinatura', '/config/minha-assinatura'],
-    ['Backup e dados', '/config/backup'],
-    ['Integrações', '/config/integracoes'],
-    ['Biometria facial', '/config/biometria'],
   ] },
 ];
 
@@ -77,15 +70,14 @@ describe('navegação da empresa', () => {
     const navigation = screen.getByRole('navigation', { name: 'Navegação da empresa' });
     expect(within(navigation).getAllByRole('region').map(region => region.getAttribute('aria-label'))).toEqual([
       'Visão geral', 'Empresa e estrutura', 'Pessoas e horários', 'Planejamento e escalas',
-      'Ponto e ajustes', 'Relatórios', 'Acessos', 'Configurações',
+      'Ponto e ajustes', 'Relatórios', 'Acessos', 'Administração',
     ]);
     expect(within(navigation).queryAllByRole('button')).toHaveLength(0);
     expect(within(within(navigation).getByRole('region', { name: 'Ponto e ajustes' })).getAllByRole('link').map(link => link.textContent)).toEqual([
       'Batidas', 'Justificativas', 'Abonos', 'Cartão de ponto',
     ]);
-    expect(within(within(navigation).getByRole('region', { name: 'Configurações' })).getAllByRole('link').map(link => link.textContent)).toEqual([
-      'Geral', 'Aparência', 'Jornada e dispositivos', 'Biometria facial', 'Cálculo de extras',
-      'Controle de acesso', 'Integrações', 'Backup e dados', 'Minha assinatura',
+    expect(within(within(navigation).getByRole('region', { name: 'Administração' })).getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Configurações', 'Minha assinatura',
     ]);
     for (const module of modules) {
       const section = within(navigation).getByRole('region', { name: module.title });
@@ -96,7 +88,7 @@ describe('navegação da empresa', () => {
     expect(within(navigation).getByRole('link', { name: 'Página inicial' })).toHaveAttribute('href', '/dashboard');
     expect(within(navigation).getByRole('link', { name: 'Quiosque' })).toHaveAttribute('href', '/terminal');
     expect(within(navigation).getByRole('link', { name: 'Portal do funcionário' })).toHaveAttribute('href', '/portal');
-    expect(within(navigation).getAllByRole('link')).toHaveLength(31);
+    expect(within(navigation).getAllByRole('link')).toHaveLength(24);
     expect(screen.getByRole('link', { name: 'Ajuda' })).toHaveAttribute('href', '/ajuda');
     expect(screen.getByRole('link', { name: 'Ir para a página inicial' })).toHaveAttribute('href', '/');
   });
@@ -119,8 +111,8 @@ describe('navegação da empresa', () => {
     for (const title of ['Empresa e estrutura', 'Pessoas e horários', 'Planejamento e escalas', 'Ponto e ajustes']) {
       expect(Boolean(screen.queryByRole('region', { name: title }))).toBe(management);
     }
-    expect(Boolean(screen.queryByRole('region', { name: 'Configurações' }))).toBe(administration);
-    expect(Boolean(screen.queryByRole('link', { name: 'Controle de acesso' }))).toBe(administration);
+    expect(Boolean(screen.queryByRole('region', { name: 'Administração' }))).toBe(administration);
+    expect(Boolean(screen.queryByRole('link', { name: 'Configurações' }))).toBe(administration);
   });
 
   it('marca somente a página ativa em rotas semelhantes ou aninhadas', () => {
@@ -132,6 +124,13 @@ describe('navegação da empresa', () => {
     expect(workspaceLocation('/config/extras')).toEqual({ section: 'Configurações', page: 'Cálculo de extras' });
     expect(workspaceLocation('/dashboard')).toEqual({ section: 'Visão geral', page: 'Página inicial' });
     expect(workspaceLocation('/desconhecida')).toEqual({ section: 'Gestão', page: 'Área de trabalho' });
+  });
+
+  it('mantém Configurações ativa ao navegar pelas abas', () => {
+    state.role = 'admin';
+    sidebar('/config/biometria');
+    expect(screen.getByRole('link', { name: 'Configurações' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Minha assinatura' })).not.toHaveAttribute('aria-current');
   });
 
   it('atualiza a página ativa ao navegar, mantendo os demais links visíveis', () => {

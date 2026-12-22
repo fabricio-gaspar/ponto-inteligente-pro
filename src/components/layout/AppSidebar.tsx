@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useOrganization, type OrganizationRole } from '@/contexts/OrganizationContext';
 import { useNavigate } from 'react-router-dom';
 import { kioskNavigationTarget } from '@/services/tenantLinks';
+import { companySettings, isCompanySettingsPath } from './settingsDestinations';
 
 interface MenuItem {
   title: string;
@@ -68,14 +69,7 @@ const menuSections: MenuSection[] = [
   ] },
   { title: 'Administração', items: [
     { title: 'Configurações', icon: Settings, access: 'admin', children: [
-      { title: 'Geral', href: '/config/geral' },
-      { title: 'Aparência', href: '/config/aparencia' },
-      { title: 'Jornada e dispositivos', href: '/config/rep' },
-      { title: 'Biometria facial', href: '/config/biometria' },
-      { title: 'Cálculo de extras', href: '/config/extras' },
-      { title: 'Controle de acesso', href: '/config/usuarios' },
-      { title: 'Integrações', href: '/config/integracoes' },
-      { title: 'Backup e dados', href: '/config/backup' },
+      { title: 'Configurações', href: '/config/geral' },
       { title: 'Minha assinatura', href: '/config/minha-assinatura' },
     ] },
   ] },
@@ -84,6 +78,8 @@ const menuSections: MenuSection[] = [
 const matchesRoute = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
 
 export function workspaceLocation(path: string): { section: string; page: string } {
+  const setting = companySettings.find(({ href }) => matchesRoute(path, href));
+  if (setting) return { section: 'Configurações', page: setting.title };
   const entries = menuSections.flatMap(section => section.items.flatMap(item =>
     item.children
       ? item.children.map(child => ({ section: item.title, page: child.title, href: child.href }))
@@ -128,7 +124,7 @@ export function AppSidebar({ brandName, brandLogo }: AppSidebarProps) {
         (ACCESS_LEVEL[activeRole || 'auditor'] ?? 0) >= REQUIRED_LEVEL[item.access]);
       const direct = items.filter((item) => item.href);
       const groups = items.filter((item) => item.children).map((item) => ({
-        title: item.title,
+        title: section.title === 'Administração' ? section.title : item.title,
         items: item.children!.map((child) => ({ ...child, icon: item.icon })),
       }));
       return [...(direct.length ? [{ title: section.title, items: direct }] : []), ...groups];
@@ -138,7 +134,8 @@ export function AppSidebar({ brandName, brandLogo }: AppSidebarProps) {
   const { config } = useSystemConfig();
   const { signOut } = useAuth();
 
-  const isActive = (href: string) => matchesRoute(location.pathname, href);
+  const isActive = (href: string) => href === '/config/geral'
+    ? isCompanySettingsPath(location.pathname) : matchesRoute(location.pathname, href);
   React.useEffect(() => {
     navigationRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [location.pathname, activeRole]);

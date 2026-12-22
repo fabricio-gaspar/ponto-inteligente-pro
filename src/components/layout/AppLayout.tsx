@@ -7,12 +7,16 @@ import { useTenantBranding } from '@/hooks/useTenantBranding';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { companyDisplayName } from '@/services/displayBrand';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { useLocation } from 'react-router-dom';
+import { CompanySettingsNavigation } from './CompanySettingsNavigation';
+import { isCompanySettingsPath } from './settingsDestinations';
 
 interface AppLayoutProps {
   children: React.ReactNode;
 }
 
 export function AppLayout({ children }: AppLayoutProps) {
+  const { pathname } = useLocation();
   useApplyAppearance();
   const { activeOrganization } = useOrganization();
   const { config } = useSystemConfig();
@@ -53,6 +57,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         
         {/* Page Content */}
         <main className="manager-content flex-1 overflow-auto p-4 lg:p-6">
+          {isCompanySettingsPath(pathname) && <CompanySettingsNavigation />}
           {children}
         </main>
       </div>

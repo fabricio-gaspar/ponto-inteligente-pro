@@ -6,7 +6,7 @@ import { Punch } from '@/types';
 
 interface AuditoriaIACardProps {
   employeeName?: string;
-  punches: Punch[];
+  punches: Pick<Punch, 'timestamp'>[];
   anomalies?: string[];
 }
 

@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOrganization } from '@/contexts/OrganizationContext';
 import { useSystemConfig } from '@/hooks/useSystemConfig';
+import { OrganizationIdentifier } from './OrganizationIdentifier';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -81,6 +82,7 @@ export function AppHeader({ onMenuToggle, showMenuButton = true, brandName }: Ap
         </div>
       </div>
       <div className="workspace-header__actions">
+        {activeOrganizationId && <OrganizationIdentifier key={activeOrganizationId} id={activeOrganizationId} />}
         {organizations.length > 0 && activeOrganizationId && (
           <Select value={activeOrganizationId} onValueChange={switchOrganization}>
             <SelectTrigger
