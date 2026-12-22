@@ -105,6 +105,27 @@ def health(index, commit):
                 raise RuntimeError("Marcador público de versão divergente.")
 
 
+def retain_assets(previous, release):
+    source = previous / "dist/assets"
+    if not source.is_dir():
+        raise RuntimeError("Assets da versão anterior indisponíveis.")
+    for file in source.rglob("*"):
+        if file.is_symlink():
+            raise RuntimeError("Link simbólico nos assets anteriores.")
+        if not file.is_file():
+            continue
+        target = release / "dist/assets" / file.relative_to(source)
+        if target.exists():
+            if sha(target.read_bytes()) != sha(file.read_bytes()):
+                raise RuntimeError("Colisão de conteúdo nos assets.")
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(file, target)
+        except OSError:
+            shutil.copy2(file, target)
+
+
 def restore(record, verify_state=True):
     state = json.loads((record / "state.json").read_text())
     current = BASE / "current"
@@ -123,6 +144,12 @@ def promote(archive, digest, commit, apply):
     text, count = ROOT_PATTERN.subn(r"\1/var/www/wfponto/current/dist;", config.decode())
     if count != 1:
         raise RuntimeError("A raiz Nginx não corresponde ao padrão esperado.")
+    previous_match = re.search(
+        r"(?m)^[ \t]*root[ \t]+/var/www/wfponto/(releases/[a-f0-9]+|current)/dist;", config.decode()
+    )
+    previous_release = (BASE / previous_match.group(1)).resolve()
+    if (BASE / "releases").resolve() not in previous_release.parents:
+        raise RuntimeError("Versão anterior fora do diretório esperado.")
     current = BASE / "current"
     if current.exists() and not current.is_symlink():
         raise RuntimeError("Ponteiro atual inválido.")
@@ -140,6 +167,7 @@ def promote(archive, digest, commit, apply):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         target.chmod(0o644)
+    retain_assets(previous_release, release)
     record = Path(tempfile.mkdtemp(prefix="frontend-" + commit[:12] + "-", dir=RECORDS))
     mode = NGINX.stat().st_mode & 0o777
     (record / "nginx.before").write_bytes(config)

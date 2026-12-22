@@ -26,6 +26,8 @@ class PromotionTest(unittest.TestCase):
             root = Path(tmp)
             base = root / "web"
             (base / "releases").mkdir(parents=True)
+            (base / "releases/abc1234/dist/assets").mkdir(parents=True)
+            (base / "releases/abc1234/dist/assets/old.js").write_text("anterior")
             records = root / "records"
             records.mkdir()
             config = root / "nginx"
@@ -45,6 +47,7 @@ class PromotionTest(unittest.TestCase):
                     frontend.promote(archive, checksum, commit, True)
                 self.assertEqual(config.read_bytes(), original)
                 self.assertFalse((base / "current").exists())
+                self.assertEqual((base / ("releases/" + commit + "/dist/assets/old.js")).read_text(), "anterior")
             # Uma versão retida não pode ser sobrescrita.
             with self.assertRaises(RuntimeError):
                 with patch.multiple(frontend, BASE=base, NGINX=config, RECORDS=records):
