@@ -26,4 +26,6 @@ Nenhum arquivo antigo foi excluído. Dados do PostgreSQL, volumes de armazenamen
 
 ## Verificações
 
+A busca adicional por nomes de releases em configurações Nginx, unidades systemd, executáveis de tarefas e arquivos de implantação encontrou referências a `4b6360c`, `b6d9c9e` e `0f406c8` nos procedimentos de reversão. Os três devem ser preservados por enquanto. Os três candidatos de dezembro pesquisados não tiveram referências textuais nesses locais. Isso não cobre tarefas externas, arquivos binários ou restaurações manuais. O espaço efetivamente liberável ainda depende da revisão dessas rotinas e da retenção de backups.
+
 Foram conferidos os volumes Docker ativos, a configuração da raiz publicada e os caminhos de execução dos dois serviços de tarefas. Os testes do desafio facial passaram com dados sintéticos. O contexto de cópia do Docker foi validado em uma construção isolada. A construção completa da extensão depende da imagem base, ausente neste Mac. A imagem ativa na VPS permanece inalterada. Antes de excluir versões antigas, conferir também referências em timers, scripts de reversão e backups e obter autorização específica.
