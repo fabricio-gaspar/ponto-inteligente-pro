@@ -28,7 +28,7 @@ export default function Auth() {
   const navigate = useNavigate();
   const host = resolvePontoHost(window.location.hostname);
   const requested = host.kind === 'organization' ? host.slug : new URLSearchParams(location.search).get('empresa') || undefined;
-  const { branding, pending, unavailable } = useTenantBranding(validTenantSlug(requested) ? requested : null);
+  const { branding, pending, unavailable, notFound } = useTenantBranding(validTenantSlug(requested) ? requested : null);
   const destination = validTenantSlug(requested) ? tenantPath(requested, 'gestao') : host.kind === 'master' ? '/master' : '/dashboard';
   const { user } = useAuth();
   useEffect(() => { document.title = branding?.name ? `${branding.name} | WF Ponto` : 'WF Ponto | Acesso'; }, [branding?.name]);
@@ -41,15 +41,20 @@ export default function Auth() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: loginEmail,
-      password: loginPassword,
-    });
-    setLoading(false);
-    if (error) {
-      toast({ title: 'Erro ao entrar', description: error.message, variant: 'destructive' });
-    } else {
-      navigate(destination, { replace: true });
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: loginEmail,
+        password: loginPassword,
+      });
+      if (error) {
+        toast({ title: 'Erro ao entrar', description: error.code === 'invalid_credentials' ? 'E-mail ou senha incorretos.' : error.message, variant: 'destructive' });
+      } else {
+        navigate(destination, { replace: true });
+      }
+    } catch {
+      toast({ title: 'Erro ao entrar', description: 'Não foi possível conectar. Verifique a conexão e tente novamente.', variant: 'destructive' });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -155,7 +160,7 @@ export default function Auth() {
                     />
                   </div>
                 </div>
-                {unavailable && <p role="alert" className="text-sm text-destructive">Empresa indisponível neste endereço.</p>}
+                {unavailable && <p role="alert" className="text-sm text-destructive">{notFound ? 'Empresa não encontrada ou indisponível. Confira o endereço completo do painel com o administrador.' : 'Não foi possível identificar a empresa. Confira a conexão e atualize a página.'}</p>}
                 <Button type="submit" className="master-button master-button--primary master-login__submit w-full" disabled={loading || pending || unavailable}>
                   {loading ? 'Entrando...' : 'Entrar no painel'}
                 </Button>

@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { TenantEntry } from '@/components/auth/TenantEntry';
 import { tenantPath, tenantUrl, validTenantSlug } from '@/services/tenantLinks';
 
-const state = vi.hoisted(() => ({ user: {} as object | null, orgs: [] as {id:string;slug:string}[], active: 'a', switchOrg: vi.fn() }));
+const state = vi.hoisted(() => ({ user: {} as object | null, orgs: [] as {id:string;slug:string;domain_slug?:string}[], active: 'a', switchOrg: vi.fn() }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: state.user, loading: false }) }));
 vi.mock('@/contexts/OrganizationContext', () => ({ useOrganization: () => ({ organizations: state.orgs, activeOrganizationId: state.active, switchOrganization: state.switchOrg, loading: false, error: null }) }));
 function Location() { const location = useLocation(); return <div>{location.pathname}{location.search}</div>; }
@@ -26,6 +26,12 @@ describe('endereços por empresa', () => {
   it('não abre a empresa solicitada quando não está entre os vínculos autorizados', () => {
     state.orgs=[{id:'a',slug:'ceasa-embalagens'}]; show('/empresa/outra');
     expect(screen.getByText('Acesso indisponível')).toBeInTheDocument();
+    expect(state.switchOrg).not.toHaveBeenCalled();
+  });
+  it('reconhece o domínio público diferente do identificador interno entre os vínculos autorizados', () => {
+    state.orgs=[{id:'a',slug:'ceasa-embalagens',domain_slug:'seasaembalagens'}];
+    show('/empresa/seasaembalagens');
+    expect(screen.getByText('/dashboard')).toBeInTheDocument();
     expect(state.switchOrg).not.toHaveBeenCalled();
   });
   it('só abre o painel após selecionar o vínculo autorizado', async () => {
