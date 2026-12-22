@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup diario do Sistema de Ponto
+[Timer]
+OnCalendar=*-*-* 03:17:00
+Persistent=true
+RandomizedDelaySec=10min
+Unit=ponto-wfd-backup.service
+[Install]
+WantedBy=timers.target

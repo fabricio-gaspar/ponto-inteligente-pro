@@ -25,6 +25,16 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      - name: Verificar ferramentas de publicação
+        run: |
+          node --test scripts/compare-edge-functions.test.mjs scripts/edge-release.test.mjs scripts/healthcheck.test.mjs
+          bundle="$RUNNER_TEMP/wfponto-edge-release"
+          node scripts/edge-release.mjs build "$bundle"
+          node scripts/edge-release.mjs verify "$bundle"
+          bash -n scripts/verify-postgres-backup.sh
+          bash -n deploy/operations/wfponto-healthcheck.sh
+          bash -n deploy/operations/wfponto-status.sh
+          sh -n deploy/operations/backup-database.sh
       - run: bun run typecheck
       - run: bun run lint --max-warnings=0
       - run: bun run test --maxWorkers=2
@@ -75,3 +85,23 @@ jobs:
         with:
           name: apontamentos-contmatic
           path: scripts/contmatic/target/apontamentos-contmatic-1.0.jar
+
+  platform-release:
+    needs: [application, edge-functions, contmatic]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Gerar pacote central da plataforma
+        run: |
+          node scripts/platform-release.mjs build "$RUNNER_TEMP/wfponto-platform-release"
+          node scripts/platform-release.mjs verify "$RUNNER_TEMP/wfponto-platform-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wfponto-platform-${{ github.sha }}
+          path: ${{ runner.temp }}/wfponto-platform-release
+          retention-days: 14

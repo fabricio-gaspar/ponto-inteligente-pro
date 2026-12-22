@@ -4,6 +4,9 @@ services/**
 !services/uniface/
 services/uniface/**
 !services/uniface/challenge.py
+!services/uniface/tests/
+services/uniface/tests/**
+!services/uniface/tests/test_challenge.py
 !services/uniface-identity/
 services/uniface-identity/**
 !services/uniface-identity/*.py

@@ -1,0 +1,7 @@
+[Unit]
+Description=Backup do banco isolado do Sistema de Ponto
+After=docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+ExecStart=/opt/ponto-sistema-wfd/bin/backup-database

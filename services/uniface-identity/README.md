@@ -21,6 +21,9 @@ A camada base fornece `__init__.py` e `server.py`; esta extensão usa
 `identity_server.py` e `vectors.py`. O ponto de entrada da imagem completa é
 `services.uniface.identity_server`. A composição em duas camadas é intencional;
 não implante a imagem base isolada como se fosse o motor completo.
+O teste do desafio também vem de `services/uniface/tests/test_challenge.py`.
+As cópias antigas da extensão permanecem para compatibilidade histórica e não
+são utilizadas pelo novo Dockerfile.
 
 Confira a imagem candidata ou ativa contra os arquivos do checkout autorizado:
 
