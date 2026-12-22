@@ -121,7 +121,7 @@ def fetch(identity, host, destination, password):
     if not match:
         raise RuntimeError("Backup de banco recente não encontrado.")
     stamp = match.group(1)
-    paths = [latest, f"ponto_arquivos-config-{stamp}.tar.gz"]
+    paths = [latest, f"ponto_arquivos-config-{stamp}.tar.gz", f"ponto_operacao-{stamp}.tar.gz"]
     destination.mkdir(parents=True, exist_ok=True, mode=0o700)
     if destination.is_symlink() or destination.stat().st_mode & 0o077:
         raise RuntimeError("A pasta de backups deve ser privada (0700).")

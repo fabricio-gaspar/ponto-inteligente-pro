@@ -15,6 +15,7 @@ test -s "$database_tmp"
 docker exec -i ponto-supabase-db pg_restore --list < "$database_tmp" > /dev/null
 tar -C /opt/ponto-sistema-wfd -czf "$files_tmp" .env docker-compose.yml docker-compose.ponto.yml volumes/api volumes/functions volumes/storage
 tar -tzf "$files_tmp" > /dev/null
+/opt/ponto-sistema-wfd/bin/backup-operations "$stamp"
 mv "$database_tmp" "$database"
 mv "$files_tmp" "$files"
 sha256sum "$database" > "$database.sha256"
