@@ -1,31 +1,60 @@
-# Dependências e limpeza do WF Ponto
+# Consolidação de dependências do WF Ponto
 
-## Inventário em 22/12/2026
+## Resultado da revisão de 22/12/2026
 
-O Nginx usa `/var/www/wfponto/releases/ca2216e/dist`. O serviço de funções monta `/opt/ponto-sistema-wfd/volumes/functions` em `/home/deno/functions`. Os arquivos implantados são cópias de execução de `supabase/functions`; diferenças de formatação não significam necessariamente diferenças de comportamento. A comparação de hashes encontrou divergências e não comprova equivalência integral. Não substituir a pasta ativa indiscriminadamente.
+A raiz publicada pelo Nginx é `/var/www/wfponto/releases/ca2216e/dist`. O serviço de funções monta `/opt/ponto-sistema-wfd/volumes/functions` em `/home/deno/functions`. São cópias de execução que precisam permanecer até existir um processo de implantação validado para substituí-las.
 
-Os serviços de tarefas comerciais e conciliação Asaas executam `/usr/local/libexec/wfdigital-ponto/run-master-workers.py`. Seu hash coincide com `scripts/run-master-workers.py`. O arquivo de ambiente em `/etc/wfdigital` deve permanecer fora do repositório. Os serviços precisam da cópia instalada para executar com usuário próprio.
+O código-fonte do aplicativo está neste repositório. Os serviços de tarefas comerciais e de conciliação Asaas executam `/usr/local/libexec/wfdigital-ponto/run-master-workers.py`, cujo conteúdo coincide com `scripts/run-master-workers.py`. A instalação separada atende ao usuário de serviço. As variáveis em `/etc/wfdigital` permanecem fora do Git.
 
-O motor facial ativo é uma imagem Docker independente, sem montagem de código do host. O código de construção está em `services/uniface` e `services/uniface-identity`. A construção da extensão agora usa `services/uniface/challenge.py` como fonte do desafio, compartilhada com a base. O verificador de imagem usa a mesma origem. O arquivo antigo da extensão permanece para compatibilidade com construções anteriores. A construção exige primeiro a imagem base local descrita no README.
+O motor facial ativo usa a imagem Docker `ponto-uniface-adaptive:20261215`, sem montagem de código do host. O código de construção está em `services/uniface` e `services/uniface-identity`. A construção da extensão usa `services/uniface/challenge.py` como origem única do desafio. A cópia antiga em `services/uniface-identity/challenge.py` tem o mesmo SHA-256 e foi preservada. O build completo exige a imagem base descrita no README, ausente neste Mac. O contexto de cópia foi validado isoladamente e os testes do desafio passaram com dados sintéticos. A imagem em produção não foi alterada.
 
-## Candidatos para revisão, sem exclusão
+## Dependências externas preservadas
 
-Os tamanhos abaixo são blocos ocupados medidos com `du` na VPS em KiB, exceto quando indicado. Podem incluir blocos compartilhados. São estimativas de ocupação, não garantia de espaço recuperável.
-
-| Caminho original | Uso e destino | Evidência e risco |
+| Origem na VPS | Consumidor e finalidade | Destino e decisão |
 | --- | --- | --- |
-| `services/uniface-identity/challenge.py` (Mac) | Desafio facial. A nova construção usa `services/uniface/challenge.py`. | SHA-256 idêntico na revisão. Consumidores externos e builds antigos não foram descartados. Baixo risco para o novo build, verificar antes de excluir. |
-| `/var/www/wfponto/releases/4b6360c` | Frontend anterior, 19.744 KiB. Atual em `ca2216e`. | Não é a raiz ativa do Nginx, mas é alvo de reversão da versão atual. Manter até encerrar a janela de reversão. |
-| `/var/www/wfponto/releases/b6d9c9e` | Frontend anterior, 17.648 KiB. | Fora da raiz ativa. Pode servir a reversões anteriores; avaliar cadeia de rollback antes de remover. |
-| `/var/www/wfponto/releases/0f406c8` | Frontend anterior, 17.652 KiB. | Fora da raiz ativa. Referenciado por reversões antigas. Risco médio. |
-| `/opt/ponto-sistema-wfd/releases/20261214-build-393c663` | Build antigo, 4.280 KiB. | Não aparece nos volumes dos contêineres ativos examinados. Uso por scripts históricos e recuperação ainda precisa ser descartado. |
-| `/opt/ponto-sistema-wfd/releases/20261214-build-393c663-clean`, `candidato-final-20261214`, `candidato-seguranca-20261214` | Builds anteriores, 3.596 KiB cada. | Não aparecem nos volumes ativos examinados. Não há destino único confirmado para todos os arquivos. Revisar conteúdo e recuperação antes da exclusão. |
-| `/opt/ponto-sistema-wfd/deployments` | Histórico de implantação e reversão, 134.036 KiB no total. | Contém o rollback ativo em `acesso-ca2216e` e a versão anterior em `endereco-4b6360c`. Preservar a pasta e verificar cada implantação separadamente. |
+| `/etc/nginx/conf.d/wfponto.conf` | Nginx, endereços e publicação | Configuração operacional ativa. Preservar junto aos certificados. |
+| `/opt/ponto-sistema-wfd/volumes/functions` | Functions e Studio, execução e visualização | Código mantido em `supabase/functions`; cópia de execução necessária. |
+| `/opt/ponto-sistema-wfd/volumes/db` | PostgreSQL, dados e scripts de inicialização | Migrações no repositório; manter dados e scripts instalados. |
+| `/opt/ponto-sistema-wfd/volumes/storage` | Storage e imgproxy, arquivos de clientes | Dados persistentes. Preservar integralmente. |
+| `/opt/ponto-sistema-wfd/volumes/api`, `volumes/pooler`, `volumes/realtime` e `volumes/snippets` | Gateway, pooler, realtime e Studio | Configurações montadas pelos serviços. Preservar. |
+| `/root/ponto-postgres-backup-cZkGQwCx/database.backup` | Contêiner de backup, cópia montada | Preservar conforme a rotina de recuperação. |
+| `/usr/local/libexec/wfdigital-ponto/run-master-workers.py` | Tarefas comerciais e conciliação Asaas | Origem em `scripts/run-master-workers.py`. Preservar instalação e permissões. |
 
-Nenhum arquivo antigo foi excluído. Dados do PostgreSQL, volumes de armazenamento, segredos, certificados e configurações de serviços ativos ficam fora da lista de limpeza. A ausência de montagem não comprova ausência de consumidores em tarefas agendadas ou procedimentos manuais.
+Os timers de saúde, conciliação, tarefas comerciais e backup estavam presentes. As quatro unidades de serviço apresentaram resultado de última execução `success` e código zero. Isso confirma o estado informado pelo systemd, sem provar uma restauração de backup.
 
-## Verificações
+## Funções e configurações
 
-A busca adicional por nomes de releases em configurações Nginx, unidades systemd, executáveis de tarefas e arquivos de implantação encontrou referências a `4b6360c`, `b6d9c9e` e `0f406c8` nos procedimentos de reversão. Os três devem ser preservados por enquanto. Os três candidatos de dezembro pesquisados não tiveram referências textuais nesses locais. Isso não cobre tarefas externas, arquivos binários ou restaurações manuais. O espaço efetivamente liberável ainda depende da revisão dessas rotinas e da retenção de backups.
+Foram comparados os 53 arquivos TypeScript implantados com o código do repositório. Os resultados foram 21 idênticos, 26 com estrutura JavaScript normalizada semelhante, um com diferença estrutural e cinco presentes somente na VPS. A comparação normalizada remove tipos e comentários e simplifica alguns blocos e imports. Ela serve para triagem e não comprova equivalência de execução.
 
-Foram conferidos os volumes Docker ativos, a configuração da raiz publicada e os caminhos de execução dos dois serviços de tarefas. Os testes do desafio facial passaram com dados sintéticos. O contexto de cópia do Docker foi validado em uma construção isolada. A construção completa da extensão depende da imagem base, ausente neste Mac. A imagem ativa na VPS permanece inalterada. Antes de excluir versões antigas, conferir também referências em timers, scripts de reversão e backups e obter autorização específica.
+- `_shared/http.ts` usa uma expressão regular equivalente para o domínio e inverte a ordem da avaliação da origem configurada e do domínio. Em 48 comparações locais de respostas de origem e preflight, com ambiente simulado, não houve divergência. O comportamento com falhas de leitura do ambiente não foi homologado. Nenhuma versão foi sobrescrita.
+- `main/` contém o despachante do runtime e seus módulos. `hello/index.ts` é um exemplo do runtime. Eles não foram incorporados ao código de negócio e devem ser preservados até validação do runtime.
+- No repositório, `_shared/access_test.ts` e `master-customer-password/workflow_test.ts` são testes. `_shared/aws-face-match.ts` é utilizado por teste em `src/test`. A ausência desses três na cópia implantada não é falha de publicação.
+- Os três `deno.json` implantados coincidem com os arquivos do repositório. `deno.jsonc` contém mapeamentos de imports do runtime e deve ser preservado. Os arquivos `deno.lock` do repositório não estavam na árvore implantada examinada. A reprodução exata da resolução de dependências em produção ainda precisa ser validada antes de mudar o processo de publicação.
+
+Para repetir a comparação em uma cópia autorizada da árvore implantada, execute `node scripts/compare-edge-functions.mjs supabase/functions CAMINHO_DA_COPIA`. O comando é somente leitura e lista caminhos, sem conteúdo dos arquivos. Ele rejeita links simbólicos e não compara arquivos que não sejam TypeScript.
+
+## Candidatos à exclusão
+
+Os tamanhos são blocos ocupados medidos com `du -sk` na VPS. A soma é estimativa, pois blocos compartilhados e o sistema de arquivos podem alterar o espaço recuperado. Não houve exclusão.
+
+| Caminho | KiB | Uso anterior e destino atual | Recomendação |
+| --- | ---: | --- | --- |
+| `/opt/ponto-sistema-wfd/releases/20261214-build-393c663` | 4.280 | Build antigo do frontend. A versão atual está em `ca2216e/dist`. Contém também metadados AppleDouble. | Candidato de baixo risco operacional após confirmar a retenção histórica. |
+| `/opt/ponto-sistema-wfd/releases/20261214-build-393c663-clean` | 3.596 | Build antigo do frontend. A versão atual está em `ca2216e/dist`. | Candidato de baixo risco operacional após confirmar a retenção histórica. |
+| `/opt/ponto-sistema-wfd/releases/candidato-final-20261214` | 3.596 | Candidato antigo do frontend. A versão atual está em `ca2216e/dist`. | Candidato de baixo risco operacional após confirmar a retenção histórica. |
+| `/opt/ponto-sistema-wfd/releases/candidato-seguranca-20261214` | 3.596 | Candidato antigo do frontend. A versão atual está em `ca2216e/dist`. | Candidato de baixo risco operacional após confirmar a retenção histórica. |
+| `/opt/ponto-sistema-wfd/releases/funcoes-final-20261214` | 88 | Quatro arquivos antigos de funções. `portal-password.ts` coincide com a versão ativa. Os três índices diferem da versão ativa e do código atual. | Candidato de risco baixo para a execução atual, médio para recuperação histórica. Arquivar se essa versão precisar ser recuperável. |
+| `/opt/ponto-sistema-wfd/volumes/functions/._asaas-sandbox-probe-7d38fc` | 163 bytes de conteúdo | Identificado pelo sistema como metadado AppleDouble. Não é fonte TypeScript. | Candidato pequeno, baixo risco. Remover somente com autorização específica. |
+
+Os cinco diretórios antigos somam 15.156 KiB, cerca de 14,8 MiB. Foram conferidos os mounts dos contêineres ativos, a raiz Nginx, processos, unidades systemd, cron, links simbólicos e referências textuais nos scripts e históricos de implantação examinados. Não foram encontradas referências aos cinco candidatos nesses locais. Os três índices antigos de funções são versões históricas distintas, sem indicação de que a funcionalidade atual dependa delas. Os builds antigos contêm arquivos diferentes do frontend ativo e não foram tratados como cópias byte a byte. Não foi possível excluir dependências de rotinas externas ou procedimentos manuais de restauração.
+
+## Preservar
+
+- `/var/www/wfponto/releases/ca2216e` é a versão ativa. `4b6360c`, `b6d9c9e` e `0f406c8` são referenciadas por procedimentos de reversão. Preservar enquanto esses procedimentos forem necessários.
+- As demais releases em `/var/www/wfponto/releases` têm referências em históricos de implantação examinados, inclusive inventários antigos. Não há recomendação de exclusão automática. A pasta `/opt/ponto-sistema-wfd/deployments` contém scripts, estados e cópias de reversão.
+- Preservar volumes de PostgreSQL, armazenamento, gateway, funções ativas, imagem facial ativa, backups, certificados e arquivos de ambiente. O backup montado pelo serviço de PostgreSQL continua sendo necessário.
+- Preservar a cópia antiga do desafio facial no repositório até validar construções e consumidores externos. Sua remoção não faz parte desta revisão.
+
+## Verificação
+
+A validação do projeto passou com typecheck, lint, 564 testes aprovados e quatro ignorados, validação das migrações e build. O teste automatizado do comparador passou. A comparação de funções é local e não substitui um teste integrado de publicação. Nenhum dado de cliente foi modificado e nenhuma função foi republicada nesta revisão. Antes da limpeza, confirmar retenção e recuperação dos candidatos e obter autorização para os caminhos específicos.
