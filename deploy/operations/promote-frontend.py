@@ -12,7 +12,6 @@ import sys
 import tarfile
 import tempfile
 import time
-import urllib.request
 from pathlib import Path, PurePosixPath
 
 BASE = Path("/var/www/wfponto")
@@ -94,15 +93,16 @@ def health(index, commit):
     for url in urls:
         if not re.fullmatch(r"https://[a-z0-9.-]*wfponto\.com\.br/?", url):
             raise RuntimeError("Endereço de validação inválido.")
-        request = urllib.request.Request(url.rstrip("/") + "/?wf_release=" + index, headers={"Cache-Control": "no-cache"})
-        with urllib.request.urlopen(request, timeout=25) as response:
-            if response.status != 200 or sha(response.read(1024 * 1024)) != index:
-                raise RuntimeError("Resposta pública não corresponde à versão publicada.")
-        marker = urllib.request.Request(url.rstrip("/") + "/wf-release.json?version=" + commit,
-                                        headers={"Cache-Control": "no-cache"})
-        with urllib.request.urlopen(marker, timeout=25) as response:
-            if json.loads(response.read(2048)).get("commit") != commit:
-                raise RuntimeError("Marcador público de versão divergente.")
+        def fetch(path):
+            return subprocess.check_output([
+                "curl", "--fail", "--silent", "--show-error", "--proto", "=https",
+                "--max-time", "25", "--max-filesize", "1048576",
+                "--header", "Cache-Control: no-cache", url.rstrip("/") + path,
+            ])
+        if sha(fetch("/?wf_release=" + index)) != index:
+            raise RuntimeError("Resposta pública não corresponde à versão publicada.")
+        if json.loads(fetch("/wf-release.json?version=" + commit)).get("commit") != commit:
+            raise RuntimeError("Marcador público de versão divergente.")
 
 
 def retain_assets(previous, release):

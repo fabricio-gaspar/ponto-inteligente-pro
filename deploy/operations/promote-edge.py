@@ -11,7 +11,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path, PurePosixPath
 
 LIVE = Path("/opt/ponto-sistema-wfd/volumes/functions")
@@ -92,11 +91,18 @@ def restart_and_check():
     else:
         raise RuntimeError("O runtime não ficou saudável.")
     for function in SMOKE:
-        request = urllib.request.Request(ORIGIN + "/functions/v1/" + function, method="OPTIONS",
-                                         headers={"Origin": ORIGIN, "Access-Control-Request-Method": "POST"})
-        with urllib.request.urlopen(request, timeout=25) as response:
-            if response.status != 204 or response.headers.get("Access-Control-Allow-Origin") != ORIGIN:
-                raise RuntimeError("Verificação pública do runtime falhou.")
+        response = subprocess.check_output([
+            "curl", "--silent", "--show-error", "--proto", "=https", "--max-time", "25",
+            "--request", "OPTIONS", "--header", "Origin: " + ORIGIN,
+            "--header", "Access-Control-Request-Method: POST", "--dump-header", "-",
+            "--output", "/dev/null", "--write-out", "\n%{http_code}",
+            ORIGIN + "/functions/v1/" + function,
+        ], text=True)
+        headers, status = response.rsplit("\n", 1)
+        origins = [line.split(":", 1)[1].strip() for line in headers.splitlines()
+                   if line.lower().startswith("access-control-allow-origin:")]
+        if status != "204" or not origins or origins[-1] != ORIGIN:
+            raise RuntimeError("Verificação pública do runtime falhou.")
 
 
 def rollback(record):

@@ -20,6 +20,31 @@ def load(name):
 
 
 class PromotionTest(unittest.TestCase):
+    def test_verificadores_https(self):
+        edge = load("promote-edge")
+        frontend = load("promote-frontend")
+        real = subprocess.check_output
+
+        def responses(args, **kwargs):
+            if args[0] == "docker":
+                return "healthy"
+            if args[0] == "curl":
+                return "HTTP/2 204\r\naccess-control-allow-origin: " + edge.ORIGIN + "\r\n\r\n\n204"
+            return real(args, **kwargs)
+
+        with patch.object(edge.subprocess, "run"), patch.object(edge.subprocess, "check_output", side_effect=responses):
+            edge.restart_and_check()
+        with tempfile.TemporaryDirectory() as tmp:
+            targets = Path(tmp) / "targets"
+            targets.write_text("https://wfponto.com.br/\n")
+            commit = "a" * 40
+            data = b"pagina"
+            def frontend_response(args):
+                return json.dumps({"commit": commit}).encode() if "wf-release.json" in args[-1] else data
+            with patch.object(frontend, "TARGETS", targets), \
+                    patch.object(frontend.subprocess, "check_output", side_effect=frontend_response):
+                frontend.health(hashlib.sha256(data).hexdigest(), commit)
+
     def test_frontend_rollback(self):
         frontend = load("promote-frontend")
         with tempfile.TemporaryDirectory() as tmp:
