@@ -1,4 +1,7 @@
-import { readDeviceCredentials } from "./device-credentials.ts";
+import {
+  isForeignBrowserDeviceRequest,
+  readDeviceCredentials,
+} from "./device-credentials.ts";
 export { hasDeviceCredentials } from "./device-credentials.ts";
 import {
   createClient,
@@ -122,6 +125,13 @@ export async function authorizeDevice(
   req: Request,
   expectedOrganizationId?: string,
 ): Promise<DeviceAccess> {
+  if (isForeignBrowserDeviceRequest(req)) {
+    throw new HttpError(
+      403,
+      "Solicitação do dispositivo recusada por origem incompatível.",
+      "DEVICE_ORIGIN_MISMATCH",
+    );
+  }
   const credentials = readDeviceCredentials(req);
   const publicId = credentials?.publicId;
   const secret = credentials?.secret;

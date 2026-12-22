@@ -5,6 +5,11 @@ import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
+  // Chrome 106 is the last release available on Android 6. Keep the other
+  // browser targets at Vite 8's baseline while compiling compatible syntax.
+  build: {
+    target: ['chrome106', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'],
+  },
   server: {
     host: "::",
     port: 8080,

@@ -7,6 +7,16 @@ function cookieValue(req: Request): string | null {
 export function hasTerminalCookie(req: Request): boolean {
   return cookieValue(req) !== null;
 }
+/** Defense in depth for browser cookies; credential and tenant checks still apply. */
+export function isForeignBrowserDeviceRequest(req: Request): boolean {
+  // Explicit device headers take precedence over cookies in readDeviceCredentials.
+  if (req.headers.has("x-device-id") || req.headers.has("x-device-secret")) {
+    return false;
+  }
+  const site = req.headers.get("sec-fetch-site")?.toLowerCase();
+  return hasTerminalCookie(req) && !!site && site !== "same-origin" &&
+    site !== "none";
+}
 export function hasDeviceCredentials(req: Request): boolean {
   return req.headers.has("x-device-id") || req.headers.has("x-device-secret") ||
     cookieValue(req) !== null;
