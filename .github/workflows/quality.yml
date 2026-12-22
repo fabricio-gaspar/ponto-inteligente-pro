@@ -35,6 +35,8 @@ jobs:
           bash -n deploy/operations/wfponto-healthcheck.sh
           bash -n deploy/operations/wfponto-status.sh
           sh -n deploy/operations/backup-database.sh
+          bash -n scripts/verify-files-backup.sh
+          python3 scripts/test-promotions.py
       - run: bun run typecheck
       - run: bun run lint --max-warnings=0
       - run: bun run test --maxWorkers=2

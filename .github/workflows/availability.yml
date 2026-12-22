@@ -1,0 +1,26 @@
+name: Disponibilidade WF Ponto
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/availability.yml
+      - deploy/operations/health-targets.example
+      - deploy/operations/wfponto-healthcheck.sh
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wfponto-availability
+  cancel-in-progress: false
+jobs:
+  https:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar endereços públicos
+        env:
+          WF_PONTO_HEALTH_TARGETS: deploy/operations/health-targets.example
+        run: bash deploy/operations/wfponto-healthcheck.sh

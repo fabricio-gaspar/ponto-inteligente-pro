@@ -62,4 +62,27 @@ Na VPS, `/usr/local/sbin/wfponto-status` reúne estado dos serviços, timers, co
 
 O Dockerfile da extensão usa o desafio e seus testes da origem `services/uniface`. As cópias antigas foram preservadas por compatibilidade histórica e podem ser avaliadas para limpeza mediante autorização. Em 22/12/2026, o build da extensão e seus testes passaram sem rede em uma imagem descartável baseada na imagem ativa. Isso não substitui uma reconstrução completa da imagem base e não alterou a imagem em produção.
 
+## Publicação controlada
+
+O coordenador `deploy/operations/promote-platform.py` verifica a base ativa, publica funções e frontend e reverte as funções se a publicação do frontend falhar. Os promotores preservam os arquivos anteriores e validam a resposta HTTPS. As operações exigem administrador na VPS e pacotes do mesmo commit aprovado. Os testes de reversão são executados em diretórios temporários na CI.
+
+O fingerprint de esquema compara os arquivos versionados em `supabase/migrations` e `database/postgresql` com a base aprovada em `/etc/wfponto/schema-source.sha256`. Mudanças de esquema exigem migração e homologação próprias antes de atualizar essa base. O fingerprint não demonstra que o banco em execução coincide integralmente com o código. O coordenador não aplica SQL automaticamente.
+
+1. Gere o pacote central de um checkout limpo do commit aprovado.
+2. Construa o frontend com a URL e a chave pública do ambiente correto. Nunca inclua a chave de serviço no build.
+3. Gere o pacote com `scripts/frontend-bundle.py` e confira o SHA-256.
+4. Transfira por SSH o pacote de funções, o frontend e os três promotores para uma pasta temporária privada na VPS.
+5. Execute o coordenador com `check` e os parâmetros `--edge`, `--frontend`, `--frontend-sha256`, `--commit` e `--schema-sha256`. Depois execute com `apply`.
+6. Confira os registros de reversão em `/opt/ponto-sistema-wfd/deployments`. Os promotores individuais aceitam `rollback REGISTRO` e recusam alterações posteriores incompatíveis.
+
+O processo não publica automaticamente em cada push. A CI produz o pacote aprovado. A promoção em produção exige execução explícita e preservação dos backups. A validação HTTP confirma os endpoints verificados, sem comprovar todos os fluxos autenticados.
+
+## Cópia externa e alertas
+
+O Mac mantém cópias criptografadas e autenticadas em `~/Library/Application Support/WF Ponto/backups`. A tarefa `com.wfponto.offsite-backup` roda às 07h do horário local, quando o Mac e o Chaveiro estão disponíveis. A chave de criptografia permanece no Chaveiro. A chave SSH dedicada só aceita leitura dos backups autorizados pelo comando forçado na VPS. Não inclua o Chaveiro ou a chave privada SSH no Git.
+
+O comando `python3 scripts/offsite-backup.py verify ARQUIVO` verifica autenticação e conteúdo. `stream ARQUIVO` entrega o conteúdo descriptografado ao processo de restauração por um pipe. Redirecionar essa saída para um arquivo cria dados sensíveis em claro. Em 22/12/2026, o dump externo foi restaurado em PostgreSQL descartável no Mac e os 69 arquivos do pacote foram extraídos em contêiner isolado.
+
+Ainda é necessário manter uma cópia independente da chave de recuperação em local seguro e validar a execução periódica quando o Mac estiver desligado ou bloqueado. A rotina não apaga backups antigos automaticamente. O workflow externo `Disponibilidade WF Ponto` verifica os endereços HTTPS a cada hora e falha no GitHub quando há erro. A entrega de notificações depende das preferências da conta GitHub. Agendamentos do GitHub podem sofrer atrasos.
+
 A instalação inicial do monitoramento exige o estado anterior conhecido e salva uma cópia da verificação existente em `/opt/ponto-sistema-wfd/deployments`. Se a validação falhar, o instalador restaura a versão anterior. Não execute novamente sem revisar o estado do host.

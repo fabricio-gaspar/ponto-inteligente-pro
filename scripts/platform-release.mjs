@@ -49,7 +49,8 @@ try {
     writeFileSync(path.join(dir, "source.tar.gz"), gzipSync(archive));
     edge("build", path.join(dir, "edge"));
     const files = Object.fromEntries(inventory(dir).map((name) => [name, hash(path.join(dir, name))]));
-    writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ version: 1, commit, files }, null, 2) + "\n");
+    const schemaSha256 = execFileSync("python3", ["scripts/schema-fingerprint.py", commit], { encoding: "utf8" }).trim();
+    writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ version: 1, commit, schemaSha256, files }, null, 2) + "\n");
   }
   verify(dir);
 } catch (error) {
